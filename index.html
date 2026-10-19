@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b5121b">
+<meta name="description" content="Głos Uczniów SLO7 — szkolna platforma do ankiet, pomysłów, wydarzeń i informacji zwrotnej.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Głos Uczniów — SLO7</title>
+<style>
+:root{--red:#b5121b;--red2:#8f0d15;--ink:#171717;--muted:#6f7277;--bg:#f6f6f4;--card:#fff;--line:#e8e8e5;--green:#238b57;--yellow:#c68a00;--dark:#171717}
+*{box-sizing:border-box} body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,textarea,select{font:inherit} button{cursor:pointer}
+.app{display:flex;min-height:100vh}.sidebar{width:252px;background:#fff;border-right:1px solid var(--line);padding:24px 16px;position:fixed;inset:0 auto 0 0;z-index:10}
+.logo{display:flex;align-items:center;gap:11px;padding:5px 9px 24px}.logo-mark{width:38px;height:38px;background:var(--red);color:white;border-radius:11px;display:grid;place-items:center;font-weight:900}.logo b{font-size:14px;letter-spacing:.08em}.logo small{display:block;color:var(--muted);font-size:10px;margin-top:2px}
+.nav{display:grid;gap:5px}.nav button{border:0;background:transparent;text-align:left;padding:12px 13px;border-radius:10px;color:#444;display:flex;gap:11px;align-items:center}.nav button:hover{background:#f5f5f3}.nav button.active{background:#f8e8e9;color:var(--red);font-weight:700}
+.nav-section{padding:15px 12px 6px;color:#9a9b9f;font-size:9px;font-weight:850;letter-spacing:.12em;text-transform:uppercase}.nav-ideas{margin:10px 0 4px;padding:1px;border:1px solid #f0d7d9;border-radius:13px;background:linear-gradient(180deg,#fffafa,#fff);box-shadow:0 3px 12px rgba(181,18,27,.035)}.nav-ideas .nav-ideas-label{padding:9px 12px 3px;color:#b5121b;font-size:9px;font-weight:900;letter-spacing:.11em;text-transform:uppercase}.nav-ideas button{margin:3px;width:calc(100% - 6px);font-weight:750}.nav-ideas button.active{background:#f8e8e9;color:var(--red)}.nav-ideas .ideas-nav-mark{width:25px;height:25px;border-radius:8px;background:#f8e8e9;color:var(--red);display:grid;place-items:center;font-size:14px;font-weight:900;flex:none}.point-mini{position:relative;z-index:1;margin-top:8px;font-size:10px;color:#909196;line-height:1.4}.activity-zone{margin-top:26px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,#fff,#fbfbfa);padding:18px}.activity-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:13px}.activity-head h2{margin:2px 0 0;font-size:19px}.activity-sub{font-size:12px;color:var(--muted);max-width:540px}.activity-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.activity-card{border:1px solid var(--line);background:#fff;border-radius:14px;padding:15px;text-align:left;min-height:132px;display:flex;flex-direction:column;justify-content:space-between;transition:transform .14s ease,box-shadow .14s ease,border-color .14s ease}.activity-card:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.055);border-color:#ddd}.activity-icon{width:36px;height:36px;border-radius:11px;background:#f8e8e9;color:var(--red);display:grid;place-items:center;font-weight:900;font-size:17px}.activity-card b{display:block;font-size:14px;margin-top:10px}.activity-card span{font-size:11px;color:var(--muted);line-height:1.4}.activity-card .activity-bottom{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}.activity-card .activity-bottom small{font-size:10px;color:#8b8d91}.activity-arrow{font-size:16px;color:#9a9b9f}.quick button,.activity-card,.class-row{transition:transform .14s ease,box-shadow .14s ease,border-color .14s ease}.quick button:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(0,0,0,.045);border-color:#ddd}.section-head h2{letter-spacing:-.01em}.stat{position:relative;overflow:hidden}.stat:after{content:"";position:absolute;right:-18px;bottom:-28px;width:82px;height:82px;border-radius:50%;background:#faf0f0}.stat .n{position:relative;z-index:1}.section-divider{height:1px;background:var(--line);margin:28px 0 0}@media(max-width:980px){.activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.activity-grid{grid-template-columns:1fr}.activity-head{display:block}.activity-sub{margin-top:5px}.nav-section{padding-top:11px}}
+.main{margin-left:252px;width:calc(100% - 252px);padding:28px 34px 50px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:25px}.eyebrow{color:var(--red);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.title{font-size:31px;line-height:1.05;margin:5px 0 0;font-weight:850}.top-actions{display:flex;gap:9px;align-items:center}.pill{background:#fff;border:1px solid var(--line);padding:9px 12px;border-radius:999px;font-size:12px}
+.grid{display:grid;gap:16px}.grid4{grid-template-columns:repeat(4,minmax(0,1fr))}.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:19px;box-shadow:0 3px 12px rgba(0,0,0,.025)}.stat{min-height:118px}.stat .n{font-size:31px;font-weight:850;margin-top:9px}.muted{color:var(--muted);font-size:13px}.section-head{display:flex;justify-content:space-between;align-items:center;margin:27px 0 12px}.section-head h2{font-size:19px;margin:0}.btn{border:0;border-radius:10px;padding:10px 14px;font-weight:750}.btn.red{background:var(--red);color:white}.btn.dark{background:var(--dark);color:#fff}.btn.ghost{background:#fff;border:1px solid var(--line)}.btn:active{transform:translateY(1px)}
+.hero{background:linear-gradient(135deg,#191919,#282828);color:#fff;border-radius:18px;padding:25px;display:flex;justify-content:space-between;gap:20px;align-items:center}.hero h2{font-size:25px;margin:5px 0 8px}.hero p{color:#d5d5d5;margin:0;max-width:620px}.hero .big7{font-size:82px;font-weight:950;opacity:.15;line-height:.7}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:15px}.quick button{padding:15px;border:1px solid var(--line);background:#fff;border-radius:12px;text-align:left}.quick b{display:block;margin-bottom:4px}.quick span{font-size:12px;color:var(--muted)}
+.item{padding:15px 0;border-bottom:1px solid var(--line)}.item:last-child{border-bottom:0;padding-bottom:0}.row{display:flex;justify-content:space-between;gap:14px;align-items:center}.tag{font-size:10px;font-weight:800;letter-spacing:.05em;padding:5px 8px;border-radius:999px;background:#f2f2f0;color:#555}.tag.red{background:#fae6e7;color:var(--red)}.tag.green{background:#e5f5ec;color:#197245}.tag.yellow{background:#fff3d7;color:#916600}
+.progress{height:7px;background:#eee;border-radius:999px;overflow:hidden;margin:11px 0}.progress i{display:block;height:100%;background:var(--red);border-radius:999px}
+.class-rank{margin-top:20px;overflow:hidden}.class-rank-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:16px}.class-rank-title{display:flex;align-items:center;gap:10px}.class-rank-badge{width:38px;height:38px;border-radius:12px;background:#f8e8e9;color:var(--red);display:grid;place-items:center;font-weight:900;font-size:18px}.class-rank-note{font-size:12px;color:var(--muted);text-align:right;max-width:300px}.class-rank-board{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;align-items:stretch}.class-podium{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:10px;padding:12px 4px 4px}.podium-card{position:relative;border:1px solid var(--line);border-radius:16px 16px 12px 12px;background:linear-gradient(180deg,#fff,#f7f7f5);padding:18px 10px 14px;text-align:center;min-height:136px;display:flex;flex-direction:column;justify-content:flex-end}.podium-card.first{min-height:168px}.podium-rank{position:absolute;top:10px;left:50%;transform:translateX(-50%);font-size:18px}.podium-class{font-size:20px;font-weight:900;margin-top:15px}.podium-points{font-size:12px;color:var(--muted);margin-top:4px}.class-list{border:1px solid var(--line);border-radius:16px;padding:8px 15px;background:#fff;display:grid;align-content:center}.class-row{padding:11px 0;border-bottom:1px solid var(--line)}.class-row:last-child{border-bottom:0}.class-row-top{display:flex;justify-content:space-between;gap:12px;align-items:center}.class-row-name{font-weight:800;display:flex;gap:8px;align-items:center}.class-position{font-size:11px;color:var(--muted);width:25px}.class-row.you .class-row-name{color:var(--red)}.class-row.you{background:#fff8f8;margin:0 -8px;padding:11px 8px;border-radius:10px}.class-bar{height:6px;background:#eee;border-radius:99px;overflow:hidden;margin-top:8px}.class-bar i{display:block;height:100%;background:var(--red);border-radius:99px}.class-rank-foot{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:12px}.class-rank-foot strong{color:var(--red)}
+@media(max-width:900px){.class-rank-board{grid-template-columns:1fr}.class-rank-note{text-align:left}}
+@media(max-width:500px){.class-podium{grid-template-columns:1fr 1fr 1fr;gap:7px}.podium-card{min-height:118px;padding:14px 6px 11px}.podium-card.first{min-height:136px}.podium-class{font-size:17px}.class-rank-head{display:block}.class-rank-note{margin-top:6px}}
+.form{display:grid;gap:12px}.form label{font-size:12px;font-weight:750}.form input,.form textarea,.form select{width:100%;border:1px solid #ddd;border-radius:10px;padding:11px;background:#fff;outline:none}.form textarea{min-height:105px;resize:vertical}.form input:focus,.form textarea:focus,.form select:focus{border-color:var(--red);box-shadow:0 0 0 3px #b5121b12}
+.modal{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;padding:18px;z-index:30}.modal.open{display:flex}.modalbox{background:#fff;border-radius:18px;width:min(570px,100%);max-height:90vh;overflow:auto;padding:23px}.modalhead{display:flex;justify-content:space-between;align-items:center}.close{border:0;background:#f2f2f0;border-radius:50%;width:34px;height:34px}
+.mobile-nav{display:none}.hidden{display:none!important}.table{width:100%;border-collapse:collapse;font-size:13px}.table th,.table td{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line)}.table th{font-size:11px;text-transform:uppercase;color:var(--muted)}
+.login{min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at top,#fff,#eee);padding:20px}.loginbox{width:min(430px,100%);background:#fff;border:1px solid var(--line);border-radius:22px;padding:30px;box-shadow:0 18px 60px #00000012}.loginlogo{display:flex;gap:12px;align-items:center;margin-bottom:25px}.loginlogo .logo-mark{width:46px;height:46px}.switch{display:flex;background:#f2f2f0;border-radius:11px;padding:3px;margin-bottom:17px}.switch button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px}.switch button.on{background:#fff;font-weight:800;box-shadow:0 2px 8px #00000010}
+.notice{padding:11px 13px;border-radius:10px;background:#fff7df;color:#775900;font-size:12px;margin-top:10px}.success{padding:11px 13px;border-radius:10px;background:#e8f7ee;color:#1d7148;font-size:12px}
+@media(max-width:900px){.sidebar{display:none}.main{margin:0;width:100%;padding:20px 16px 90px}.grid4{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.quick{grid-template-columns:repeat(2,1fr)}.mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);z-index:20;padding:5px 5px calc(5px + env(safe-area-inset-bottom));gap:2px;justify-content:space-between;align-items:stretch;box-shadow:0 -5px 18px rgba(0,0,0,.035)}.mobile-nav button{flex:1;min-width:0;min-height:49px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;border-radius:11px;padding:5px 0;font-size:9px;line-height:1.05;color:#666;white-space:normal}.mobile-nav .mobile-nav-icon{display:block;height:16px;font-size:15px;line-height:1.05}.mobile-nav .mobile-nav-label{display:block;text-align:center;line-height:1.05}.mobile-nav button.active{color:var(--red);font-weight:800;background:#fff7f7}.mobile-nav button:focus-visible{outline:2px solid var(--red);outline-offset:-2px}.hero{padding:20px}.hero .big7{font-size:55px}.title{font-size:26px}}@media(max-width:360px){.mobile-nav{gap:0;padding-left:3px;padding-right:3px}.mobile-nav button{font-size:8px}.mobile-nav .mobile-nav-icon{font-size:14px}}
+@media(max-width:500px){.grid4{grid-template-columns:1fr 1fr}.stat{min-height:105px;padding:14px}.stat .n{font-size:24px}.top{align-items:flex-start}.top-actions .pill{display:none}.quick{grid-template-columns:1fr 1fr}.hero{display:block}.hero .big7{display:none}}
+
+.admin-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mini-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mini-stat{background:#f7f7f5;border:1px solid var(--line);border-radius:12px;padding:12px}
+.mini-stat b{font-size:22px;display:block;margin-top:3px}
+.vote-list{display:grid;gap:7px;margin-top:12px}
+.vote-row{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.feedback-stars{font-size:22px;letter-spacing:2px}
+.feedback-note{background:#fafafa;border:1px dashed #ddd;border-radius:10px;padding:10px;margin-top:8px;font-size:12px}
+@media(max-width:900px){.mini-grid{grid-template-columns:1fr 1fr}}
+
+.feedback-card{border-left:4px solid var(--red)}
+.question-list{display:grid;gap:10px;margin-top:12px}
+.question-box{border:1px solid var(--line);border-radius:12px;padding:13px;background:#fff}
+.question-box .qmeta{font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+.rating-big{font-size:25px;letter-spacing:2px}
+.choice-list{display:grid;gap:7px;margin-top:8px}.choice-pill{padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fafafa}
+.builder{display:grid;grid-template-columns:1.5fr .8fr auto;gap:8px;align-items:end}
+
+.registration-hero{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px 24px;display:flex;justify-content:space-between;gap:20px;align-items:center}
+.registration-hero h2{margin:4px 0 7px;font-size:25px}.registration-hero p{margin:0;max-width:720px;color:var(--muted)}
+.registration-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.registration-card h3{margin:14px 0 7px}.registration-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.registration-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.registration-list{display:grid;gap:7px}.registration-person{display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:#fafafa}
+.registration-person .person{display:flex;gap:10px;align-items:center}.person-avatar{width:32px;height:32px;border-radius:50%;background:#f1f1f1;display:grid;place-items:center;font-weight:800}
+.capacity{height:7px;border-radius:99px;background:#eee;overflow:hidden;margin-top:12px}.capacity i{display:block;height:100%;background:var(--red);border-radius:99px}
+@media(max-width:900px){.registration-summary{grid-template-columns:1fr 1fr}}
+@media(max-width:500px){.registration-summary{grid-template-columns:1fr}}
+.feedback-hero{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px 24px;display:flex;justify-content:space-between;gap:20px;align-items:center}
+.feedback-hero h2{margin:4px 0 7px;font-size:25px}.feedback-hero p{margin:0;max-width:720px;color:var(--muted)}
+.feedback-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.feedback-filter{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}.feedback-filter button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:750}.feedback-filter button.active{background:#f8e8e9;color:var(--red);border-color:#f0c9cc}
+.feedback-card h3{margin:14px 0 7px}.feedback-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.feedback-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.feedback-card .statebar{margin-top:13px;padding-top:12px;border-top:1px solid var(--line)}
+.builder-row{display:grid;grid-template-columns:1fr 170px auto;gap:8px;align-items:end}.builder-row small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+.answer-summary{display:grid;gap:8px}.answer-chip{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fafafa}
+@media(max-width:900px){.feedback-summary{grid-template-columns:1fr 1fr}.builder-row{grid-template-columns:1fr}}
+@media(max-width:500px){.feedback-summary{grid-template-columns:1fr}}
+
+.preview-panel{background:#f7f7f5;border-radius:14px;padding:15px;margin-top:14px}
+@media(max-width:900px){.builder{grid-template-columns:1fr}.preview-panel{padding:12px}}
+
+/* v7.2 visual polish: clarity, hierarchy, survey focus */
+.survey-card{position:relative;overflow:hidden;padding:20px;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}.survey-card:before{content:'';position:absolute;inset:0 0 auto 0;height:3px;background:var(--red);opacity:.9}.survey-card:hover{transform:translateY(-2px);box-shadow:0 9px 25px rgba(0,0,0,.06);border-color:#ddd}.survey-card.is-done{background:linear-gradient(180deg,#fff,#fcfcfb)}.survey-topline{display:flex;align-items:center;gap:10px;min-height:38px}.survey-icon{width:36px;height:36px;border-radius:12px;background:#f8e8e9;color:var(--red);display:grid;place-items:center;font-weight:900}.survey-labels{display:flex;gap:6px;flex-wrap:wrap}.survey-done{margin-left:auto;font-size:10px;font-weight:850;letter-spacing:.05em;padding:7px 9px;border-radius:999px;background:#e5f5ec;color:#197245}.survey-card h3{font-size:18px;line-height:1.25;margin:16px 0 7px}.survey-desc{line-height:1.55;min-height:42px;margin:0}.survey-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:13px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}.survey-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px}.survey-cta .btn{display:inline-flex;align-items:center;gap:8px}.survey-modal-intro{background:#fafafa;border:1px solid var(--line);border-radius:14px;padding:15px;margin-bottom:14px}.survey-modal-badges{display:flex;gap:6px;flex-wrap:wrap}.survey-modal-intro p{margin:11px 0 0;line-height:1.55;color:#4e5155;font-size:13px}.survey-form{gap:14px}.survey-question-list{display:grid;gap:10px}.survey-question{display:grid;grid-template-columns:38px 1fr;gap:12px;border:1px solid var(--line);border-radius:14px;padding:13px;background:#fff}.question-number{width:30px;height:30px;border-radius:10px;background:#f2f2f0;color:#666;display:grid;place-items:center;font-size:10px;font-weight:850}.question-content label{display:block;font-size:11px;font-weight:800;color:#666;line-height:1.25}.question-label{display:block;color:var(--ink);font-size:14px;font-weight:750;margin-top:5px}.question-required{float:right;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--red);background:#fae6e7;padding:4px 6px;border-radius:999px}.survey-question select,.survey-question textarea{margin-top:10px}.survey-submit{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px}.idea-card{transition:transform .16s ease,box-shadow .16s ease}.idea-card:hover{transform:translateY(-2px);box-shadow:0 9px 25px rgba(0,0,0,.05)}.ideas-shell{display:grid;gap:18px}.ideas-hero{background:linear-gradient(135deg,#171717 0%,#252525 72%,#3a1114 100%);color:#fff;border-radius:20px;padding:25px;display:grid;grid-template-columns:1fr auto;gap:20px;align-items:center;box-shadow:0 12px 30px rgba(0,0,0,.08)}.ideas-hero h2{font-size:28px;margin:5px 0 8px;letter-spacing:-.025em}.ideas-hero p{margin:0;color:#d7d7d7;max-width:690px;line-height:1.55}.ideas-hero-mark{width:72px;height:72px;border-radius:22px;background:#b5121b;color:#fff;display:grid;place-items:center;font-size:38px;font-weight:300;box-shadow:0 10px 28px rgba(181,18,27,.25)}.ideas-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ideas-summary .card{padding:15px 17px}.ideas-summary .summary-n{font-size:25px;font-weight:900;margin-top:3px}.ideas-summary .summary-label{font-size:11px;color:var(--muted)}.ideas-section{display:flex;justify-content:space-between;align-items:end;gap:14px;margin:4px 0 0}.ideas-section h2{margin:0;font-size:20px}.ideas-section p{margin:4px 0 0;color:var(--muted);font-size:12px}.idea-feature{display:grid;grid-template-columns:1.3fr .7fr;gap:0;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.025)}.idea-feature-main{padding:21px}.idea-feature-side{padding:21px;background:#faf6f6;border-left:1px solid #f0e0e1;display:flex;flex-direction:column;justify-content:center}.idea-feature h3{font-size:22px;margin:12px 0 7px}.idea-feature p{line-height:1.55}.idea-feature-side .support-number{font-size:38px;font-weight:900;color:var(--red);line-height:1}.idea-feature-side .support-label{font-size:11px;color:var(--muted);margin-top:4px}.ideas-list-head{display:flex;justify-content:space-between;align-items:center;margin-top:2px}.ideas-count{font-size:11px;color:var(--muted)}.ideas-empty{padding:30px;text-align:center}.idea-support{flex-wrap:wrap}.idea-status{margin-top:13px}.idea-page-hero,.idea-toolbar{display:none}@media(max-width:700px){.ideas-hero{grid-template-columns:1fr;padding:20px}.ideas-hero-mark{display:none}.ideas-summary{grid-template-columns:1fr 1fr}.ideas-summary .card:last-child{grid-column:1/-1}.idea-feature{grid-template-columns:1fr}.idea-feature-side{border-left:0;border-top:1px solid #f0e0e1}.ideas-section{display:block}.ideas-section .btn{margin-top:12px;width:100%}}.main{max-width:1500px}.section-head{margin-top:30px;margin-bottom:14px}.card{box-shadow:0 2px 10px rgba(0,0,0,.022)}.btn{transition:background .15s ease,border-color .15s ease,transform .15s ease}.btn.ghost:hover{border-color:#d6d6d1;background:#fafaf8}.nav button{transition:background .15s ease,color .15s ease}.hero{box-shadow:0 10px 30px rgba(0,0,0,.08)}
+@media(max-width:700px){.survey-cta{align-items:stretch;flex-direction:column}.survey-cta .btn{justify-content:center}.survey-question{grid-template-columns:32px 1fr;padding:11px}.survey-icon{width:32px;height:32px;border-radius:10px}.survey-done{margin-left:auto}}
+
+
+/* v7.4: student ideas / voice polish */
+.voice-strip{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 22px;background:#fff;border:1px solid var(--line);border-radius:18px;margin-top:22px;box-shadow:0 2px 12px rgba(0,0,0,.025)}
+.voice-intro{display:flex;align-items:center;gap:13px;min-width:0}.voice-icon{width:42px;height:42px;border-radius:13px;background:#f8e8e9;color:var(--red);display:grid;place-items:center;font-size:20px;font-weight:900;flex:0 0 auto}.voice-copy b{display:block;font-size:16px}.voice-copy span{display:block;color:var(--muted);font-size:12px;line-height:1.45;margin-top:3px}.voice-actions{display:flex;gap:8px;align-items:center;flex:0 0 auto}.voice-featured{display:grid;grid-template-columns:1.15fr .85fr;gap:12px;margin-top:12px}.idea-feature{border:1px solid var(--line);border-radius:15px;padding:15px;background:#fff;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}.idea-feature:hover{transform:translateY(-2px);box-shadow:0 9px 25px rgba(0,0,0,.05);border-color:#ddd}.idea-feature h3{margin:9px 0 6px;font-size:15px}.idea-feature p{margin:0;color:var(--muted);font-size:12px;line-height:1.45}.idea-feature-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.idea-support-count{font-weight:850;font-size:12px}.idea-page-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 24px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 7px 24px rgba(0,0,0,.04)}.idea-page-hero h2{margin:3px 0 7px}.idea-page-hero p{margin:0;max-width:720px;color:var(--muted);line-height:1.55}.idea-page-mark{width:52px;height:52px;border-radius:16px;background:#f8e8e9;color:var(--red);display:grid;place-items:center;font-size:24px;font-weight:900;flex:0 0 auto}.idea-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 12px}.idea-sort{display:flex;gap:7px;flex-wrap:wrap}.idea-sort button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 11px;font-size:11px;font-weight:750}.idea-sort button.active{background:#f8e8e9;color:var(--red);border-color:#f0c9cc}.idea-card{padding:18px}.idea-card h3{font-size:18px;line-height:1.3;margin:13px 0 7px}.idea-card p{line-height:1.5;min-height:42px}.idea-progress-label{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:10px;color:var(--muted)}.idea-progress-label b{font-size:12px;color:var(--ink)}.idea-support{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}.idea-support .btn{min-width:108px}.idea-status{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}@media(max-width:760px){.voice-strip,.idea-page-hero{align-items:flex-start;flex-direction:column}.voice-actions{width:100%}.voice-actions .btn{flex:1;justify-content:center}.voice-featured{grid-template-columns:1fr}.idea-toolbar{align-items:flex-start;flex-direction:column}}
+
+/* Wersja webowa 2.0 — spójne zachowanie na telefonie, tablecie i komputerze */
+html{scroll-behavior:smooth;scroll-padding-top:18px}
+body{min-width:320px;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#root,.app,.main,.card,.hero,.ideas-shell,.ideas-hero,.idea-feature,.activity-zone{min-width:0}
+img,svg,video,canvas{max-width:100%}
+button,input,select,textarea{touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #b5121b55;outline-offset:2px}
+.btn{min-height:42px}
+.form input,.form textarea,.form select{max-width:100%}
+.card:has(.table),.modalbox:has(.table){max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.table{min-width:560px}
+.modal{overflow-y:auto;overscroll-behavior:contain;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+.modalbox{width:min(640px,100%);max-height:min(88vh,880px);max-height:min(88dvh,880px);overscroll-behavior:contain}
+.login{min-height:100vh;min-height:100svh;padding:max(18px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom))}
+.loginbox{min-width:0}
+.question-content,.question-box,.activity-card,.idea-card,.survey-card{min-width:0;overflow-wrap:anywhere}
+.tag,.pill{max-width:100%;overflow-wrap:anywhere}
+.notice,.success{line-height:1.5}
+@media(max-width:900px){
+ .main{max-width:none;padding-left:clamp(12px,3.5vw,22px);padding-right:clamp(12px,3.5vw,22px);padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+ .top{align-items:flex-start;gap:12px;flex-wrap:wrap}
+ .top>div:first-child{min-width:0;flex:1 1 100%}
+ .top-actions{min-width:0;flex-wrap:wrap;gap:7px}
+ .top-actions .btn{max-width:100%}
+ .section-head{align-items:flex-start;gap:10px;flex-wrap:wrap}
+ .section-head>.btn{max-width:100%}
+ .row{min-width:0}
+ .mobile-nav{padding-bottom:calc(5px + env(safe-area-inset-bottom));backdrop-filter:saturate(130%) blur(12px)}
+ .mobile-nav button{min-height:52px;font-size:10px}
+ .mobile-nav .mobile-nav-label{max-width:100%;overflow-wrap:anywhere}
+}
+@media(max-width:600px){
+ .main{padding-top:17px}
+ .title{font-size:clamp(24px,7vw,29px);line-height:1.1;overflow-wrap:anywhere}
+ .eyebrow{font-size:10px}
+ .card{padding:15px;border-radius:14px}
+ .hero,.ideas-hero{padding:19px;border-radius:16px}
+ .hero h2,.ideas-hero h2{font-size:22px}
+ .grid{gap:11px}
+ .grid4,.quick{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .grid2{grid-template-columns:minmax(0,1fr)}
+ .grid2>.card{min-width:0}
+ .stat{min-height:96px;padding:14px}
+ .stat .n{font-size:clamp(22px,6vw,28px)}
+ .form input,.form textarea,.form select,input,select,textarea{font-size:16px}
+ .form .btn{width:100%;justify-content:center}
+ .modal{align-items:flex-start;padding-left:9px;padding-right:9px}
+ .modalbox{padding:17px;border-radius:16px;margin:auto 0}
+ .modalhead h2{font-size:20px;line-height:1.2;padding-right:8px}
+ .survey-question{min-width:0}
+ .class-rank{padding:14px!important}
+ .loginbox{padding:22px;border-radius:18px}
+ .loginlogo{align-items:flex-start}
+ .mobile-nav button{padding-left:1px;padding-right:1px}
+}
+@media(max-width:380px){
+ .grid4,.quick{grid-template-columns:minmax(0,1fr)}
+ .grid2{grid-template-columns:minmax(0,1fr)}
+ .grid4 .stat{min-height:80px}
+ .mobile-nav{gap:0;padding-left:2px;padding-right:2px}
+ .mobile-nav button{font-size:9px}
+ .mobile-nav .mobile-nav-icon{font-size:14px}
+ .class-podium{gap:5px}
+ .podium-class{font-size:15px}
+}
+@media(max-height:540px) and (max-width:900px){
+ .modalbox{max-height:82vh;max-height:82dvh}
+ .mobile-nav{position:static;box-shadow:none;border-radius:0}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+const state={role:null,page:'start',student:{id:null,name:'',class:'—',points:0,surveyVotes:[],ideaSupports:[],submittedFeedbackIds:[],registeredEvents:[],myIdeaIds:[]},mode:'student',surveys:[],events:[],feedbackForms:[],ideas:[],impact:[],students:[],pointLog:[],classRanking:[],audit:[]};
+let _previewBackup=null;
+let serverAvailable=true;
+async function api(path, options={}){
+ const init={credentials:'same-origin',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}};
+ if(options.body && typeof options.body!=='string') init.body=JSON.stringify(options.body);
+ let response;
+ try{response=await fetch(path,init)}catch(e){const error=new Error('Nie można połączyć się z serwerem. Sprawdź połączenie internetowe albo spróbuj ponownie za chwilę.');error.status=0;throw error}
+ let payload={};try{payload=await response.json()}catch{}
+ if(!response.ok){const error=new Error(payload.message||`Błąd żądania (${response.status}).`);error.status=response.status;throw error}
+ return payload;
+}
+function setUiError(message){alert(message||'Nie udało się wykonać operacji.');}
+function applyWorkspace(d){
+ const u=d.user||{}; state.role=u.role==='admin'?'admin':'student';
+ state.student={id:u.id,name:u.name||'Uczeń',class:u.class||'—',points:Number(u.points)||0,surveyVotes:d.votedSurveyIds||[],ideaSupports:d.supportedIdeaIds||[],submittedFeedbackIds:d.submittedFeedbackIds||[],registeredEvents:d.myEventIds||[],myIdeaIds:d.myIdeaIds||[]};
+ state.surveys=(d.surveys||[]).map(s=>({id:Number(s.id),title:s.title,desc:s.desc,type:s.type,points:Number(s.points)||0,questions:s.questions,questionSet:s.questionSet||[],status:s.status,done:!!s.done,votes:s.votes||{},classVotes:s.classVotes||{},voters:s.voters||[],anonymous:!!s.anonymous}));
+ state.events=(d.events||[]).map(e=>({id:Number(e.id),title:e.title,date:e.date,time:e.time,place:e.place,desc:e.desc,joined:!!e.joined,capacity:Number(e.capacity)||0,registrations:e.registrations||[],feedback:e.feedback||null,status:e.status}));
+ state.feedbackForms=(d.feedbackForms||[]).map(f=>({id:Number(f.id),title:f.title,description:f.description,event:f.event,relatedEvent:f.relatedEvent||'',category:f.category||'Konsultacje',short:!!f.short,status:f.status,points:Number(f.points)||0,anonymous:f.anonymous!==false,done:!!f.done,questions:f.questions||[],results:f.results||{responses:0,avg:0,classBreakdown:{},answers:{}}}));
+ state.ideas=(d.ideas||[]).map(i=>({id:Number(i.id),title:i.title,desc:i.desc,cat:i.cat,support:Number(i.support)||0,status:i.status,msg:i.msg||'',userId:i.userId,own:!!i.own}));
+ state.impact=d.impact||[]; state.students=d.students||[]; state.pointLog=d.pointLog||[]; state.classRanking=d.classRanking||[]; state.audit=d.audit||[];
+}
+async function refreshWorkspace(shouldRender=true){const data=await api('/api/state');applyWorkspace(data);if(shouldRender)render();return data;}
+const icons={start:'⌂',surveys:'✓',events:'◫',registrations:'♙',ideas:'＋',impact:'↗',profile:'○',dash:'▦',students:'♙',points:'★',log:'≡',feedback:'★'};
+function esc(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
+function navItem(id,label){return `<button class="${state.page===id?'active':''}" onclick="go('${id}')"><span>${icons[id]||'•'}</span>${label}</button>`}
+function sidebar(){
+ const ideasNav=`<div class="nav-ideas"><div class="nav-ideas-label">Osobna przestrzeń</div><button class="${state.page==='ideas'?'active':''}" onclick="go('ideas')"><span class="ideas-nav-mark">＋</span>Pomysły uczniów</button></div>`;
+ const studentNav=`${navItem('start','Start')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('registrations','Zapisy na wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Wpływ</div>${navItem('impact','Tablica wpływu')}<div class="nav-section">Konto</div>${navItem('profile','Mój profil')}`;
+ const adminNav=`${navItem('dash','Dashboard')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('registrations','Zapisy na wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Nadzór</div>${navItem('students','Uczniowie')}${navItem('points','Punkty i klasy')}${navItem('impact','Tablica wpływu')}${navItem('log','Dziennik zmian')}`;
+ const nav=state.role==='admin'?adminNav:studentNav;
+ return `<aside class="sidebar"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div></div><nav class="nav">${nav}</nav><div style="position:absolute;bottom:20px;left:16px;right:16px"><button class="btn ghost" style="width:100%" onclick="logout()">Wyloguj</button></div></aside>`;
+}
+function mobileNav(){const ids=state.role==='admin'?['dash','surveys','ideas','registrations','feedback','impact']:['start','surveys','ideas','events','feedback','impact'];const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Odpowiedzi zwrotne',ideas:'Pomysły',impact:'Wpływ'};return `<nav class="mobile-nav" aria-label="Nawigacja mobilna">${ids.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${id==='feedback'?'Odpowiedzi<br>zwrotne':labels[id]}</span></button>`).join('')}</nav>`}
+function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions"><span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':state.student.name}</span></div></div>${content}</main>${mobileNav()}</div>`}
+function hasVotedSurvey(id){return Array.isArray(state.student.surveyVotes)&&state.student.surveyVotes.includes(id)}
+function cardSurvey(s){const voted=hasVotedSurvey(s.id);return `<div class="card survey-card ${voted?'is-done':''}"><div class="survey-topline"><div class="survey-icon">✓</div><div class="survey-labels"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span><span class="tag">${s.points?`+${s.points} pkt`:''}</span></div>${voted?'<span class="survey-done">ODDANO ✓</span>':''}</div><h3>${esc(s.title)}</h3><p class="muted survey-desc">${esc(s.desc)}</p><div class="survey-meta"><span>${s.questions} ${s.questions===1?'pytanie':'pytania'}</span><span>⏱ ${s.questions<=2?'1–2':'3–5'} min</span><span>•</span><span>${s.type==='ANONIMOWA'?'anonimowa':'udział zapisany'}</span></div><div class="survey-cta">${voted?'<span class="muted">Dziękujemy za udział w tej ankiecie.</span>':'<button class="btn red" onclick="openSurvey('+s.id+')">Otwórz ankietę <span aria-hidden="true">→</span></button>'}</div></div>`}
+function startPage(){let active=state.surveys.filter(s=>!hasVotedSurvey(s.id)).length;return layout(`
+<div class="hero"><div><div class="eyebrow" style="color:#f26b73">TWOJA SZKOŁA. TWÓJ GŁOS.</div><h2>Cześć, ${esc(state.student.name.split(' ')[0])} 👋</h2><p>Sprawdź, co dzieje się w szkole, wyraź opinię i zobacz, jaki wpływ mają głosy uczniów.</p></div><div class="big7">7</div></div>
+<div class="section-head"><h2>Twoja aktywność</h2></div>
+<div class="grid grid4"><div class="card stat"><span class="muted">Punkty</span><div class="n">${state.student.points}</div><span class="muted">aktywny udział</span><div class="point-mini">Ankiety +1 · Wydarzenia +3 · Pomysły +2 · Zwrotne +2</div></div><div class="card stat"><span class="muted">Ankiety</span><div class="n">${state.student.surveyVotes.length}</div><span class="muted">oddanych</span></div><div class="card stat"><span class="muted">Odpowiedzi</span><div class="n">${state.feedbackForms.filter(f=>f.done).length}</div><span class="muted">formularzy</span></div><div class="card stat"><span class="muted">Pomysły</span><div class="n">${state.ideas.filter(i=>i.own).length}</div><span class="muted">zgłoszone przez Ciebie</span></div></div>
+<div class="card class-rank"><div class="class-rank-head"><div><div class="class-rank-title"><div class="class-rank-badge">★</div><div><div class="eyebrow">AKTYWNOŚĆ SZKOŁY</div><h2 style="margin:3px 0 0;font-size:21px">Ranking najbardziej aktywnych klas</h2></div></div></div><div class="class-rank-note">Każda ankieta, wydarzenie, pomysł i opinia dokłada punkty do wyniku klasy.</div></div>
+<div class="class-rank-board">${state.classRanking.length?`<div class="class-podium">${state.classRanking.slice(0,3).map((x,i)=>`<div class="podium-card ${i===0?'first':''}"><div class="podium-rank">${['🥇','🥈','🥉'][i]}</div><div class="podium-class">${esc(x.className)}</div><div class="podium-points">${x.points} pkt</div></div>`).join('')}</div><div class="class-list">${state.classRanking.slice(3).map((x,i)=>`<div class="class-row"><div class="class-row-top"><div class="class-row-name"><span class="class-position">${i+4}.</span>${esc(x.className)}</div><b>${x.points} pkt</b></div><div class="class-bar"><i style="width:${Math.max(2,Math.round(x.points/Math.max(1,state.classRanking[0].points)*100))}%"></i></div></div>`).join('')}</div>`:`<div class="notice">Ranking pojawi się po utworzeniu kont uczniów i zdobyciu pierwszych punktów. Wyniki będą pochodziły z zapisanych działań.</div>`}</div>
+<div class="class-rank-foot"><span>Twoja klasa: <strong>${esc(state.student.class||'—')}</strong>${state.classRanking.length&&state.student.class&&state.classRanking.findIndex(x=>x.className===state.student.class)>=0?` • ${state.classRanking.findIndex(x=>x.className===state.student.class)+1}. miejsce`:''}</span><span>Twój wkład: <strong>${state.student.points} pkt</strong></span></div></div>
+<div class="activity-zone"><div class="activity-head"><div><div class="eyebrow">WEŹ UDZIAŁ</div><h2>Strefa aktywności</h2><div class="activity-sub">Wszystkie najważniejsze sposoby, w jakie możesz dziś zaangażować się w życie szkoły.</div></div><button class="btn ghost" onclick="go('profile')">Moja aktywność →</button></div><div class="activity-grid"><button class="activity-card" onclick="go('surveys')"><div class="activity-icon">✓</div><div><b>Ankiety</b><span>${active} ${active===1?'aktywna ankieta':'aktywnych ankiet'} do wypełnienia.</span></div><div class="activity-bottom"><small>+1 pkt za udział</small><span class="activity-arrow">→</span></div></button><button class="activity-card" onclick="go('events')"><div class="activity-icon">◫</div><div><b>Wydarzenia</b><span>Nadchodzące akcje i wydarzenia organizowane przez Samorząd.</span></div><div class="activity-bottom"><small>+3 pkt za zapis</small><span class="activity-arrow">→</span></div></button><button class="activity-card" onclick="go('registrations')"><div class="activity-icon">♙</div><div><b>Zapisy</b><span>${state.events.filter(e=>e.joined).length} ${state.events.filter(e=>e.joined).length===1?'wydarzenie zapisane':'wydarzenia zapisane'} w Twoim koncie.</span></div><div class="activity-bottom"><small>Sprawdź swoje zapisy</small><span class="activity-arrow">→</span></div></button><button class="activity-card" onclick="go('feedback')"><div class="activity-icon">★</div><div><b>Odpowiedzi zwrotne</b><span>${state.feedbackForms.filter(f=>f.status==='Aktywna'&&!f.done).length} aktywne formularze czekają na Twoją opinię.</span></div><div class="activity-bottom"><small>+2 pkt za udział</small><span class="activity-arrow">→</span></div></button></div></div>
+<div class="voice-strip"><div class="voice-intro"><div class="voice-icon">＋</div><div class="voice-copy"><b>Masz pomysł na szkołę?</b><span>Dodaj propozycję albo poprzyj pomysł innego ucznia. Wszystkie propozycje mają własną przestrzeń i jasny status.</span></div></div><div class="voice-actions"><button class="btn red" onclick="openIdea()">＋ Zgłoś pomysł</button><button class="btn ghost" onclick="go('ideas')">Przejdź do pomysłów →</button></div></div><div class="voice-featured">${state.ideas.slice().sort((a,b)=>b.support-a.support).slice(0,2).map(i=>`<div class="idea-feature"><div class="row"><span class="tag">${esc(i.cat)}</span><span class="tag ${i.status==='W trakcie'?'yellow':i.status==='Zrealizowany'?'green':i.status==='Nie możemy zrealizować'?'red':''}">${esc(i.status)}</span></div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p><div class="idea-feature-foot"><span class="idea-support-count">♡ ${i.support} poparć</span><button class="btn ghost" onclick="go('ideas')">Otwórz →</button></div></div>`).join('')}</div>
+<div class="section-head"><h2>Ostatnio na tablicy wpływu</h2><button class="btn ghost" onclick="go('impact')">Zobacz wszystko</button></div>
+<div class="grid grid2">${state.impact.slice(0,2).map(i=>`<div class="card"><span class="tag ${i.status==='ZREALIZOWANY'?'green':i.status==='W TRAKCIE'?'yellow':'red'}">${i.status}</span><h3>${esc(i.title)}</h3><p class="muted">${esc(i.text)}</p></div>`).join('')}</div>
+`,'Start');}
+async function toggleSurvey(id){const s=state.surveys.find(x=>x.id===id);if(!s)return;try{await api(`/api/admin/surveys/${id}/status`,{method:'PATCH',body:{status:s.status==='Aktywna'?'closed':'active'}});await refreshWorkspace();toast('Zapisano status ankiety.')}catch(err){setUiError(err.message)}}
+function toggleEvent(id){const e=state.events.find(x=>x.id===id);if(!e)return;api(`/api/admin/events/${id}/status`,{method:'PATCH',body:{status:e.status==='Otwarte'?'closed':'open'}}).then(()=>refreshWorkspace()).catch(err=>setUiError(err.message))}
+function surveysPage(){
+ const admin=state.role==='admin';
+ const cards=state.surveys.map(s=>{
+   if(!admin) return cardSurvey(s);
+   const total=Object.values(s.votes||{}).reduce((a,b)=>a+b,0);
+   return `<div class="card">
+      <div class="row"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span><span class="tag">${s.status}</span></div>
+      <h3>${esc(s.title)}</h3><p class="muted">${esc(s.desc)}</p>
+      <div class="mini-grid">
+        <div class="mini-stat"><span class="muted">Głosów</span><b>${total}</b></div>
+        <div class="mini-stat"><span class="muted">Klas</span><b>${Object.keys(s.classVotes||{}).length}</b></div>
+        <div class="mini-stat"><span class="muted">Punkty</span><b>+${s.points}</b></div>
+      </div>
+      <div class="admin-tools">
+        <button class="btn red" onclick="adminSurveyView(${s.id})">👁 Podgląd</button>
+        <button class="btn ghost" onclick="adminSurveyStats(${s.id})">📊 Statystyki</button>
+        ${s.type==='ZWYKŁA'?`<button class="btn ghost" onclick="adminSurveyVoters(${s.id})">👤 Kto głosował</button>`:`<button class="btn ghost" onclick="adminAnonymousInfo(${s.id})">🔒 Anonimowość</button>`}
+        <button class="btn ghost" onclick="toggleSurvey(${s.id})">${s.status==='Aktywna'?'Zamknij ankietę':'Otwórz ponownie'}</button>
+      </div>
+   </div>`;
+ });
+ return layout(`<div class="card"><div class="row"><div><b>Centrum ankiet</b><p class="muted">${admin?'Administrator ma pełny podgląd ankiet, wyników i frekwencji klas.':'Tu znajdziesz aktywne ankiety Samorządu Uczniowskiego.'}</p></div>${admin?'<span class="tag green">PODGLĄD ADMINISTRATORA</span>':''}</div></div>
+ <div class="section-head"><h2>${admin?'Wszystkie ankiety':'Aktywne ankiety'}</h2>${admin?'<button class="btn red" onclick="newSurvey()">＋ Nowa ankieta</button>':''}</div>
+ <div class="grid grid2">${cards.join('')}</div>`, 'Ankiety', admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
+}
+
+function eventsPage(){
+ const admin=state.role==='admin';
+ return layout(`<div class="card"><div class="row"><div><b>${admin?'Centrum wydarzeń':'Nadchodzące wydarzenia'}</b><p class="muted">${admin?'Zarządzaj wydarzeniami i przechodź do powiązanych formularzy opinii.':'Zapisz się na wydarzenie, a później znajdź powiązany formularz w zakładce Odpowiedzi zwrotne.'}</p></div>${admin?'<button class="btn red" onclick="newEvent()">＋ Nowe wydarzenie</button>':''}</div></div>
+ <div class="section-head"><h2>${admin?'Wszystkie wydarzenia':'Nadchodzące wydarzenia'}</h2><span class="muted">${state.events.length} pozycji</span></div>
+ <div class="grid grid2">${state.events.map(e=>{
+   const f=(state.feedbackForms||[]).find(x=>x.relatedEvent===e.title || x.event===e.title);
+   return `<div class="card">
+      <div class="row"><span class="tag red">${esc(e.date)}</span><span class="muted">${esc(e.time)}</span></div>
+      <h3>${esc(e.title)}</h3><p class="muted">📍 ${esc(e.place)}</p><p>${esc(e.desc)}</p>
+      ${admin?
+       `<div class="mini-grid">
+         <div class="mini-stat"><span class="muted">Zapisy</span><b>${(e.registrations||[]).length}</b></div>
+         <div class="mini-stat"><span class="muted">Feedback</span><b>${f?(f.results?.responses||0):0}</b></div>
+         <div class="mini-stat"><span class="muted">Status opinii</span><b style="font-size:13px">${f?esc(f.status):'Brak formularza'}</b></div>
+       </div>
+       <div class="admin-tools">
+         <button class="btn red" onclick="adminEventView(${e.id})">👁 Podgląd</button>
+         ${f?`<button class="btn ghost" onclick="adminFeedbackFormView(${f.id})">★ Formularz opinii</button>`:'<button class="btn ghost" onclick="newFeedback()">＋ Utwórz formularz</button>'}
+         <button class="btn ghost" onclick="eventAttendees(${e.id})">👤 Zapisy</button><button class="btn ghost" onclick="toggleEvent(${e.id})">${e.status==='Otwarte'?'Zamknij zapisy':'Otwórz zapisy'}</button>
+       </div>`
+       :`<div class="row" style="margin-top:16px"><button class="btn ${e.joined?'ghost':'red'}" onclick="joinEvent(${e.id})">${e.joined?'ZAPISANO ✓':'ZAPISZ SIĘ'}</button><button class="btn ghost" onclick="go('registrations')">♙ Zapisy</button><span class="muted">+3 pkt za udział</span></div>
+          ${e.joined && f?`<div class="admin-tools"><button class="btn ghost" onclick="studentFeedbackView(${f.id})">★ Przejdź do odpowiedzi zwrotnej</button></div>`:`<div class="notice" style="margin-top:12px">Po wydarzeniu sprawdź zakładkę „Odpowiedzi zwrotne”, aby wypełnić formularz opinii.</div>`}`
+      }
+   </div>`;}).join('')}</div>`, 'Wydarzenia', admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
+}
+
+
+let feedbackFilter='active';
+function setFeedbackFilter(v){feedbackFilter=v;render()}
+function feedbackCardStudent(f){
+ const done=f.done;
+ return `<div class="card feedback-card">
+   <div class="row"><span class="tag red">${esc(f.category||'Konsultacje')}</span><span class="tag ${f.status==='Aktywna'?'green':'red'}">${esc(f.status)}</span></div>
+   <h3>${esc(f.title)}</h3><p class="muted">${esc(f.description)}</p>
+   <div class="feedback-meta"><span class="tag">${f.questions.length} ${f.questions.length===1?'pytanie':'pytań'}</span><span class="tag">⏱ ${f.questions.length<=3?'2–3':'5–7'} min</span><span class="tag">+${f.points} pkt</span>${f.relatedEvent?`<span class="tag">◫ ${esc(f.relatedEvent)}</span>`:''}</div>
+   <div class="statebar">${done?'<span class="tag green">WYPEŁNIONO ✓</span>':`<button class="btn red" onclick="studentFeedbackView(${f.id})">Otwórz formularz</button>`}</div>
+ </div>`;
+}
+function feedbackCardAdmin(f){
+ const r=f.results||{responses:0,avg:0};
+ return `<div class="card feedback-card">
+   <div class="row"><span class="tag red">${esc(f.category||'Konsultacje')}</span><span class="tag ${f.status==='Aktywna'?'green':'red'}">${esc(f.status)}</span></div>
+   <h3>${esc(f.title)}</h3><p class="muted">${esc(f.description)}</p>
+   <div class="feedback-meta"><span class="tag">${f.questions.length} ${f.questions.length===1?'pytanie':'pytań'}</span><span class="tag">+${f.points} pkt</span>${f.relatedEvent?`<span class="tag">◫ ${esc(f.relatedEvent)}</span>`:'<span class="tag">Konsultacja ogólna</span>'}</div>
+   <div class="feedback-summary"><div class="mini-stat"><span class="muted">Odpowiedzi</span><b>${r.responses}</b></div><div class="mini-stat"><span class="muted">Średnia</span><b>${r.avg?`${r.avg}/5`:'—'}</b></div><div class="mini-stat"><span class="muted">Klasy</span><b>${Object.keys(r.classBreakdown||{}).length}</b></div></div>
+   <div class="feedback-actions">
+     <button class="btn red" onclick="adminFeedbackFormView(${f.id})">👁 Podgląd</button>
+     <button class="btn ghost" onclick="adminFeedbackStats(${f.id})">📊 Statystyki</button>
+     <button class="btn ghost" onclick="editFeedback(${f.id})">✏️ Edytuj</button>
+     <button class="btn ghost" onclick="toggleFeedback(${f.id})">${f.status==='Aktywna'?'🔴 Zamknij':'🟢 Aktywuj'}</button>
+     <button class="btn ghost" onclick="studentFeedbackView(${f.id})">▶️ Wypełnij jako uczeń</button>
+   </div>
+ </div>`;
+}
+
+function registrationsPage(){
+ const admin=state.role==='admin';
+ const events=state.events||[];
+ const total=events.reduce((n,e)=>n+(e.registrations||[]).length,0);
+ const joined=events.filter(e=>e.joined).length;
+ const open=events.filter(e=>(e.registrations||[]).length < (e.capacity||9999)).length;
+ return layout(`
+ <div class="registration-hero">
+   <div><div class="eyebrow">CENTRUM ZAPISÓW</div><h2>Zapisy na wydarzenia</h2><p>Osobny moduł do zapisów uczniów. Uczeń wybiera wydarzenie i potwierdza udział, a Samorząd widzi aktualną listę zapisanych osób.</p></div>
+   <div class="big7">♙</div>
+ </div>
+ <div class="registration-summary">
+   <div class="card stat"><span class="muted">${admin?'Łącznie zapisów':'Twoje zapisy'}</span><div class="n">${admin?total:joined}</div><span class="muted">${admin?'na wszystkie wydarzenia':'nadchodzących wydarzeń'}</span></div>
+   <div class="card stat"><span class="muted">Wydarzenia</span><div class="n">${events.length}</div><span class="muted">z aktywnymi zapisami</span></div>
+   <div class="card stat"><span class="muted">Wolne miejsca</span><div class="n">${open}</div><span class="muted">wydarzeń ma wolne miejsca</span></div>
+ </div>
+ <div class="section-head"><h2>${admin?'Zarządzanie zapisami':'Wybierz wydarzenie'}</h2><span class="muted">${events.length} wydarzenia</span></div>
+ <div class="grid grid2">
+ ${events.map(e=>{
+   const regs=e.registrations||[];
+   const cap=e.capacity||9999;
+   const pct=Math.min(100,Math.round(regs.length/cap*100));
+   return `<div class="card registration-card">
+     <div class="row"><span class="tag red">${esc(e.date)}</span><span class="muted">${esc(e.time)}</span></div>
+     <h3>${esc(e.title)}</h3><p class="muted">📍 ${esc(e.place)}</p><p>${esc(e.desc)}</p>
+     <div class="registration-meta"><span class="tag">♙ ${regs.length}/${cap} miejsc</span><span class="tag">${e.joined?'ZAPISANY ✓':'NIE ZAPISANO'}</span></div>
+     <div class="capacity"><i style="width:${pct}%"></i></div>
+     ${admin
+       ? `<div class="registration-actions"><button class="btn red" onclick="eventRegistrants(${e.id})">👥 Zobacz zapisanych (${regs.length})</button><button class="btn ghost" onclick="adminEventView(${e.id})">👁 Podgląd wydarzenia</button></div>`
+       : `<div class="registration-actions"><button class="btn ${e.joined?'ghost':'red'}" onclick="joinEvent(${e.id})">${e.joined?'ZAPISANO ✓':'ZAPISZ SIĘ'}</button><button class="btn ghost" onclick="go('events')">◫ Szczegóły wydarzenia</button></div>`
+     }
+   </div>`;
+ }).join('')}
+ </div>
+ ${admin?'<div class="notice" style="margin-top:15px">Lista zapisów jest dostępna osobno od wydarzeń i od formularzy opinii. Administrator widzi imię, nazwisko i klasę każdego zapisującego się ucznia.</div>':'<div class="notice" style="margin-top:15px">Po zapisaniu wydarzenie pojawi się jako „ZAPISANY ✓”. Zapis i przyznane punkty są zapisywane na serwerze.</div>'}
+ `,'Zapisy na wydarzenia',admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
+}
+
+function eventRegistrants(id){
+ const e=state.events.find(x=>x.id===id); if(!e)return;
+ const regs=e.registrations||[];
+ const byClass={};
+ regs.forEach(r=>byClass[r.class]=(byClass[r.class]||0)+1);
+ openModal('Zapisani na wydarzenie',`
+   <div class="row"><div><b>${esc(e.title)}</b><div class="muted">${esc(e.date)} • ${esc(e.time)} • ${esc(e.place)}</div></div><span class="tag red">${regs.length}/${e.capacity||'∞'} miejsc</span></div>
+   <div class="mini-grid" style="margin-top:12px">
+     <div class="mini-stat"><span class="muted">Zapisanych</span><b>${regs.length}</b></div>
+     <div class="mini-stat"><span class="muted">Wolnych miejsc</span><b>${Math.max(0,(e.capacity||regs.length)-regs.length)}</b></div>
+     <div class="mini-stat"><span class="muted">Klasy</span><b>${Object.keys(byClass).length}</b></div>
+   </div>
+   <div class="section-head"><h3 style="margin:0">Lista uczniów</h3></div>
+   <div class="registration-list">${regs.map((r,i)=>`<div class="registration-person"><div class="person"><span class="person-avatar">${esc(r.name.split(' ').map(x=>x[0]).join('').slice(0,2))}</span><span><b>${esc(r.name)}</b><small class="muted" style="display:block">${esc(r.class)}</small></span></div><span class="tag">${i+1}</span></div>`).join('')||'<div class="muted">Brak zapisanych osób.</div>'}</div>
+   <div class="section-head"><h3 style="margin:0">Udział klas</h3></div>
+   ${Object.entries(byClass).map(([c,n])=>`<div class="row" style="padding:7px 0"><span>${esc(c)}</span><b>${n} osób</b></div>`).join('')||'<div class="muted">Brak danych.</div>'}
+ `);
+}
+
+function feedbackPage(){
+ const admin=state.role==='admin';
+ const forms=state.feedbackForms||[];
+ const filtered=feedbackFilter==='all'?forms:feedbackFilter==='active'?forms.filter(f=>f.status==='Aktywna'):feedbackFilter==='event'?forms.filter(f=>(f.category||'')==='Po wydarzeniu'):feedbackFilter==='consult'?forms.filter(f=>(f.category||'')!=='Po wydarzeniu'):forms.filter(f=>f.status!=='Aktywna');
+ const active=forms.filter(f=>f.status==='Aktywna').length;
+ const eventCount=forms.filter(f=>(f.category||'')==='Po wydarzeniu').length;
+ const consultCount=forms.filter(f=>(f.category||'')!=='Po wydarzeniu').length;
+ return layout(`
+ <div class="feedback-hero"><div><div class="eyebrow">CENTRUM OPINII UCZNIÓW</div><h2>Odpowiedzi zwrotne</h2><p>Osobny moduł na większe formularze, konsultacje i opinie po wydarzeniach. Tutaj uczniowie odpowiadają, a samorząd analizuje wyniki i przekuwa je w działania.</p></div><div class="big7">★</div></div>
+ <div class="feedback-summary"><div class="card stat"><span class="muted">Aktywne formularze</span><div class="n">${active}</div><span class="muted">czekają na odpowiedzi</span></div><div class="card stat"><span class="muted">Po wydarzeniach</span><div class="n">${eventCount}</div><span class="muted">krótsze formularze</span></div><div class="card stat"><span class="muted">Konsultacje</span><div class="n">${consultCount}</div><span class="muted">większe formularze</span></div></div>
+ <div class="feedback-filter">${[['active','Aktywne'],['all','Wszystkie'],['event','Po wydarzeniach'],['consult','Konsultacje'],['closed','Zakończone']].map(([v,l])=>`<button class="${feedbackFilter===v?'active':''}" onclick="setFeedbackFilter('${v}')">${l}</button>`).join('')}</div>
+ <div class="section-head"><h2>${admin?'Formularze w systemie':'Formularze dla uczniów'}</h2>${admin?'<button class="btn red" onclick="newFeedback()">＋ Utwórz odpowiedź zwrotną</button>':''}</div>
+ <div class="grid grid2">${filtered.map(f=>admin?feedbackCardAdmin(f):feedbackCardStudent(f)).join('')||'<div class="card"><b>Brak formularzy w tym widoku.</b><p class="muted">Zmień filtr albo poczekaj, aż Samorząd opublikuje nowy formularz.</p></div>'}</div>
+ ${admin?'<div class="notice" style="margin-top:15px">W tym module umieszczaj większe ankiety opinii, konsultacje i formularze po wydarzeniach. Zwykłe szybkie głosowania pozostają w „Ankietach”.</div>':'<div class="notice" style="margin-top:15px">Duże konsultacje i opinie po wydarzeniach znajdziesz właśnie tutaj.</div>'}
+ `,'Odpowiedzi zwrotne',admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
+}
+
+
+function ideasPage(){const sorted=state.ideas.slice().sort((a,b)=>b.support-a.support);const totalSupport=sorted.reduce((sum,i)=>sum+i.support,0);const active=sorted.filter(i=>i.status==='W trakcie'||i.status==='Analizujemy').length;const top=sorted[0];return layout(`<div class="ideas-shell"><div class="ideas-hero"><div><div class="eyebrow" style="color:#f26b73">OSOBNA PRZESTRZEŃ DLA UCZNIÓW</div><h2>Pomysły uczniów</h2><p>To tutaj uczniowie zgłaszają własne propozycje, popierają pomysły innych i sprawdzają, co odpowiada na nie Samorząd. Bez mieszania z ankietami i wydarzeniami.</p></div><div class="ideas-hero-mark">＋</div></div><div class="ideas-summary"><div class="card"><span class="summary-label">Wszystkie pomysły</span><div class="summary-n">${state.ideas.length}</div></div><div class="card"><span class="summary-label">Łączne poparcia</span><div class="summary-n">${totalSupport}</div></div><div class="card"><span class="summary-label">W trakcie / analizie</span><div class="summary-n">${active}</div></div></div><div class="ideas-section"><div><h2>Najmocniejszy pomysł</h2><p>Propozycja z największym poparciem uczniów.</p></div><button class="btn red" onclick="openIdea()">＋ Zgłoś pomysł</button></div>${top?`<div class="idea-feature"><div class="idea-feature-main"><div class="row"><span class="tag">${esc(top.cat)}</span><span class="tag ${top.status==='W trakcie'?'yellow':top.status==='Zrealizowany'?'green':top.status==='Nie możemy zrealizować'?'red':''}">${esc(top.status)}</span></div><h3>${esc(top.title)}</h3><p>${esc(top.desc)}</p><div class="progress"><i style="width:${Math.min(100,top.support)}%"></i></div><div class="muted">${top.support} poparć uczniów • jedno poparcie na ucznia</div></div><div class="idea-feature-side"><div class="support-number">${top.support}</div><div class="support-label">poparć</div>${state.role==='admin'?`<button class="btn ghost" style="margin-top:15px" onclick="manageIdea(${top.id})">Zarządzaj pomysłem</button>`:top.own?`<span class="tag" style="margin-top:15px;width:max-content">Twój pomysł</span>`:hasSupportedIdea(top.id)?`<span class="tag green" style="margin-top:15px;width:max-content">POPARTO ✓</span>`:`<button class="btn ghost" style="margin-top:15px" onclick="supportIdea(${top.id})">♡ Poprzyj pomysł</button>`}</div></div>`:''}<div class="ideas-list-head"><div><h2 style="margin:0">Wszystkie pomysły</h2><div class="ideas-count">${state.ideas.length} propozycji w systemie</div></div></div><div class="grid">${sorted.map(i=>{const supported=hasSupportedIdea(i.id);return `<div class="card idea-card"><div class="row"><span class="tag">${esc(i.cat)}</span><span class="tag ${i.status==='W trakcie'?'yellow':i.status==='Zrealizowany'?'green':i.status==='Nie możemy zrealizować'?'red':''}">${esc(i.status)}</span></div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p><div class="idea-progress-label"><span>Poparcie uczniów</span><b>${i.support}</b></div><div class="progress"><i style="width:${Math.min(100,i.support)}%"></i></div><div class="idea-support">${state.role==='admin'?`<button class="btn ghost" onclick="manageIdea(${i.id})">Zarządzaj</button>`:i.own?`<span class="tag">Twój pomysł</span>`:supported?`<span class="tag green">POPARTO ✓</span>`:`<button class="btn ghost" onclick="supportIdea(${i.id})">♡ Poprzyj pomysł</button>`}<span class="muted">${supported?'Twój głos został zapisany':'Jedno poparcie na ucznia'}</span></div>${i.msg?`<div class="idea-status"><div class="muted">Odpowiedź Samorządu</div><div style="margin-top:5px">💬 ${esc(i.msg)}</div></div>`:''}</div>`}).join('')}</div></div>`, 'Pomysły uczniów');}
+function impactPage(){return layout(`<div class="hero"><div><div class="eyebrow" style="color:#f26b73">SERCE PLATFORMY</div><h2>Tablica wpływu</h2><p>Tu widać, co stało się z opiniami i pomysłami uczniów. Głos nie kończy się na kliknięciu „wyślij”.</p></div><div class="big7">↗</div></div><div class="section-head"><h2>Co udało się zmienić?</h2>${state.role==='admin'?'<button class="btn red" onclick="newImpact()">＋ Opublikuj rezultat</button>':''}</div><div class="grid grid2">${state.impact.map(i=>`<div class="card"><span class="tag ${i.status==='ZREALIZOWANY'?'green':i.status==='W TRAKCIE'?'yellow':'red'}">${esc(i.status)}</span><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p><div class="muted">Samorząd • ${i.createdAt?new Date(i.createdAt*1000).toLocaleDateString('pl-PL'):'—'}</div></div>`).join('')}</div>`, 'Tablica wpływu');}
+function profilePage(){return layout(`<div class="card"><div style="display:flex;gap:16px;align-items:center"><div class="logo-mark" style="width:58px;height:58px;border-radius:16px">${esc(state.student.name[0])}</div><div><h2 style="margin:0">${esc(state.student.name)}</h2><div class="muted">Klasa ${esc(state.student.class)}</div></div></div><div class="section-head"><h2>Twoje punkty</h2><b style="font-size:28px">${state.student.points} pkt</b></div><div class="grid grid4"><div><b>${state.student.surveyVotes.length}</b><div class="muted">Ankiety</div></div><div><b>${state.student.registeredEvents.length}</b><div class="muted">Wydarzenia</div></div><div><b>${state.ideas.filter(i=>i.own).length}</b><div class="muted">Pomysły</div></div><div><b>${state.student.submittedFeedbackIds.length}</b><div class="muted">Opinie</div></div></div></div><div class="section-head"><h2>Moje pomysły</h2></div>${state.ideas.filter(i=>i.own).map(i=>`<div class="card"><div class="row"><b>${esc(i.title)}</b><span class="tag yellow">${esc(i.status)}</span></div><p class="muted">${i.support} poparć • ${esc(i.msg)}</p></div>`).join('')||'<div class="card muted">Nie zgłoszono jeszcze żadnych pomysłów.</div>'}`, 'Mój profil');}
+function adminDashboard(){const activeSurveys=state.surveys.filter(x=>x.status==='Aktywna').length,activeEvents=state.events.filter(x=>x.status==='Otwarte').length,activeForms=state.feedbackForms.filter(x=>x.status==='Aktywna').length;return layout(`<div class="grid grid4"><div class="card stat"><span class="muted">Uczniowie</span><div class="n">${state.students.length}</div></div><div class="card stat"><span class="muted">Aktywne ankiety</span><div class="n">${activeSurveys}</div></div><div class="card stat"><span class="muted">Wydarzenia</span><div class="n">${activeEvents}</div></div><div class="card stat"><span class="muted">Pomysły</span><div class="n">${state.ideas.length}</div></div><div class="card stat"><span class="muted">Odpowiedzi zwrotne</span><div class="n">${activeForms}</div><span class="muted">aktywnych formularzy</span></div></div><div class="section-head"><h2>Centrum działania</h2></div><div class="grid grid2"><div class="card"><h3>Najnowsze pomysły</h3>${state.ideas.slice(0,8).map(i=>`<div class="item"><div class="row"><b>${esc(i.title)}</b><span class="tag">${i.support} poparć</span></div><div class="muted">${esc(i.cat)} • ${esc(i.status)}</div></div>`).join('')||'<div class="muted">Nie dodano jeszcze pomysłów.</div>'}</div><div class="card"><h3>Szybkie akcje</h3><div class="quick" style="grid-template-columns:1fr 1fr"><button onclick="newSurvey()">＋<b>Nowa ankieta</b></button><button onclick="newEvent()">◫<b>Nowe wydarzenie</b></button><button onclick="newFeedback()">★<b>Nowy feedback</b></button><button onclick="openIdea()">＋<b>Dodaj pomysł</b></button><button onclick="newImpact()">↗<b>Publikuj wpływ</b></button><button onclick="newStudent()">♙<b>Dodaj ucznia</b></button></div><div class="success" style="margin-top:16px">Dane są zapisywane na serwerze. Puste listy oznaczają brak utworzonych jeszcze elementów.</div></div></div><div class="section-head"><h2>Ostatnie działania</h2><button class="btn ghost" onclick="go('log')">Pełny dziennik →</button></div><div class="card"><table class="table"><tr><th>Data</th><th>Działanie</th><th>Użytkownik</th></tr>${state.audit.slice(0,8).map(a=>`<tr><td>${new Date(a.created_at*1000).toLocaleString('pl-PL')}</td><td>${esc(a.action)} · ${esc(a.entity_type)}</td><td>${esc(a.name||'—')}</td></tr>`).join('')||'<tr><td colspan="3">Brak zapisanych działań.</td></tr>'}</table></div>`, 'Dashboard','PANEL ADMINISTRATORA');}
+function studentsPage(){return layout(`<div class="card"><div class="row"><div><b>Konta uczniów (${state.students.length})</b><p class="muted">Generuj osobne kody i PIN-y. PIN jest pokazywany jednorazowo, a jego reset unieważnia poprzedni.</p></div><button class="btn red" onclick="newStudent()">＋ Dodaj ucznia</button></div><table class="table" style="margin-top:15px"><tr><th>Uczeń</th><th>Klasa</th><th>E-mail odzyskiwania</th><th>Kod</th><th>Punkty</th><th>Status</th><th>Akcje</th></tr>${state.students.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.class||'—')}</td><td>${esc(s.email||'Brak e-maila')}</td><td><code>${esc(s.loginCode)}</code></td><td>${s.points}</td><td>${!s.active?'Nieaktywne':(s.registrationCompletedAt?'Aktywne':'Oczekuje na rejestrację')}</td><td>${s.active&&s.registrationCompletedAt?`<button class="btn ghost" onclick="resetStudentPin(${s.id})">Nowy PIN</button>`:''} <button class="btn ghost" onclick="setStudentEmail(${s.id})">E-mail</button> <button class="btn ghost" onclick="setStudentActive(${s.id},${s.active?'false':'true'})">${s.active?'Dezaktywuj':'Aktywuj'}</button></td></tr>`).join('')||'<tr><td colspan="7">Nie utworzono jeszcze kont uczniów.</td></tr>'}</table></div>`, 'Uczniowie','PANEL ADMINISTRATORA');}
+function pointsPage(){return layout(`<div class="grid grid2"><div class="card"><h3>Punkty za aktywność</h3>${[['Ankieta','punkty ustawione dla ankiety'],['Zapisanie się na wydarzenie','+3 pkt'],['Zgłoszenie pomysłu','+2 pkt'],['Opinia po wydarzeniu','+2 pkt'],['Odpowiedź zwrotna','punkty ustawione dla formularza']].map(x=>`<div class="item"><div class="row"><span>${x[0]}</span><b>${x[1]}</b></div></div>`).join('')}</div><div class="card"><h3>Aktywność klas</h3>${state.classRanking.map((x,i)=>`<div class="item"><div class="row"><b>${i+1}. ${esc(x.className)}</b><b>${x.points} pkt</b></div><div class="progress"><i style="width:${Math.min(100,Math.round(x.points/Math.max(1,state.classRanking[0]?.points||1)*100))}%"></i></div><div class="muted">${x.studentCount} kont uczniów</div></div>`).join('')||'<div class="muted">Ranking pojawi się po utworzeniu kont uczniów i zarejestrowaniu aktywności.</div>'}</div></div><div class="section-head"><h2>Ostatnio naliczone punkty</h2></div><div class="card"><table class="table"><tr><th>Uczeń</th><th>Klasa</th><th>Działanie</th><th>Punkty</th></tr>${state.pointLog.slice(0,100).map(p=>`<tr><td>${esc(p.name||state.student.name)}</td><td>${esc(p.class||'—')}</td><td>${esc(p.action)}</td><td>${p.points>0?'+':''}${p.points}</td></tr>`).join('')||'<tr><td colspan="4">Brak zapisanych punktów.</td></tr>'}</table></div>`, 'Punkty i klasy','PANEL ADMINISTRATORA');}
+function logPage(){return layout(`<div class="card"><h3>Dziennik zmian</h3><table class="table"><tr><th>Data</th><th>Działanie</th><th>Obiekt</th><th>Użytkownik</th></tr>${state.audit.map(a=>`<tr><td>${new Date(a.created_at*1000).toLocaleString('pl-PL')}</td><td>${esc(a.action)}</td><td>${esc(a.entity_type)} ${a.entity_id||''}</td><td>${esc(a.name||'—')}</td></tr>`).join('')||'<tr><td colspan="4">Brak zapisanych zmian.</td></tr>'}</table></div>`, 'Dziennik zmian','PANEL ADMINISTRATORA');}
+function newStudent(){openModal('Dodaj konto ucznia',`<form class="form" onsubmit="createStudent(event)"><label>Imię i nazwisko<input id="stname" required minlength="2" maxlength="100" placeholder="Imię i nazwisko ucznia"></label><label>Klasa<input id="stclass" required maxlength="12" placeholder="np. 1A"></label><button class="btn red">Wygeneruj kod rejestracji</button></form><div class="notice">Po utworzeniu przekaż uczniowi wygenerowany kod prywatnie. Uczeń sam zarejestruje konto, ustawi PIN i poda swój e-mail odzyskiwania.</div>`)}
+async function createStudent(e){e.preventDefault();try{const c=await api('/api/admin/students',{method:'POST',body:{name:document.getElementById('stname').value,className:document.getElementById('stclass').value}});closeModal();await refreshWorkspace(false);openModal('Kod rejestracji ucznia',`<div class="success">Konto utworzono. Przekaż kod bezpiecznie wskazanemu uczniowi.</div><div class="item"><small class="muted">Uczeń</small><h3>${esc(c.name)} · klasa ${esc(c.class)}</h3></div><div class="item"><small class="muted">Kod rejestracji / późniejszego logowania</small><h3 style="overflow-wrap:anywhere">${esc(c.loginCode)}</h3><button class="btn ghost" onclick="copyText('${esc(c.loginCode)}')">Kopiuj kod</button></div><div class="notice">Uczeń wybierze swój PIN oraz doda adres e-mail w przycisku „Zarejestruj się”. Kod nie wystarczy do logowania bez PIN-u.</div>`);render();}catch(err){setUiError(err.message)}}
+async function resetStudentPin(id){try{const c=await api(`/api/admin/students/${id}/reset-pin`,{method:'POST',body:{}});openModal('Nowy PIN ucznia',`<div class="item"><small class="muted">${esc(c.name)} · klasa ${esc(c.class)}</small><h3>Kod: ${esc(c.loginCode)}</h3><h2>PIN: ${esc(c.pin)}</h2><button class="btn ghost" onclick="copyText('${esc(c.pin)}')">Kopiuj PIN</button></div><div class="notice">Poprzedni PIN przestał działać.</div>`)}catch(err){setUiError(err.message)}}
+function setStudentEmail(id){const student=state.students.find(s=>Number(s.id)===Number(id));const currentEmail=student?.email||'';openModal('E-mail odzyskiwania ucznia',`<p class="muted">Na ten adres będą wysyłane przypomnienia kodu oraz linki do zmiany PIN-u. Użyj adresu, do którego uczeń ma dostęp.</p><form class="form" onsubmit="saveStudentEmail(event,${id})"><label>E-mail<input id="studentRecoveryEmail" type="email" maxlength="254" autocomplete="email" value="${esc(currentEmail)}" required></label><button class="btn red">Zapisz e-mail</button></form>`)}
+async function saveStudentEmail(e,id){e.preventDefault();try{const email=document.getElementById('studentRecoveryEmail').value;const r=await api(`/api/admin/students/${id}/email`,{method:'PATCH',body:{email}});closeModal();await refreshWorkspace(false);toast(r.message)}catch(err){setUiError(err.message)}}
+async function setStudentActive(id,active){try{await api(`/api/admin/students/${id}/active`,{method:'PATCH',body:{active:active===true||active==='true'}});await refreshWorkspace();}catch(err){setUiError(err.message)}}
+async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Skopiowano.')}catch{prompt('Skopiuj tekst:',text)}}
+function go(p){state.page=p;render()}
+function render(){if(!state.role){renderLogin();return}let c=state.role==='admin'?(state.page==='dash'?adminDashboard():state.page==='students'?studentsPage():state.page==='points'?pointsPage():state.page==='log'?logPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():adminDashboard()):(state.page==='start'?startPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():state.page==='profile'?profilePage():startPage());document.getElementById('root').innerHTML=c}
+function renderPinResetView(token){document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • bezpieczna zmiana PIN-u</div></div></div><h2>Ustaw nowy PIN</h2><p class="muted">Link jest jednorazowy i ważny przez 30 minut. Nowy PIN będzie miał od 6 do 12 cyfr.</p><form id="resetPinForm" class="form" onsubmit="completePinReset(event)"><input id="resetToken" type="hidden" value="${esc(token)}"><label for="newPin">Nowy PIN<input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><label for="newPinConfirm">Powtórz nowy PIN<input id="newPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><button class="btn red" type="submit">Zmień PIN</button></form><div id="resetPinMessage" role="status" aria-live="polite"></div><button class="btn ghost" style="width:100%;margin-top:12px" onclick="history.replaceState({},'',location.pathname);renderLogin()">Wróć do logowania</button></div></div>`}
+function renderLogin(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){renderPinResetView(resetToken);return}document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • szkolna platforma online</div></div></div><h2 style="margin-bottom:7px">Witaj</h2><p class="muted">Zaloguj się osobistym kodem i PIN-em.</p><div class="switch" role="group" aria-label="Wybierz typ konta"><button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button><button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button></div><form class="form" onsubmit="login(event)"><label for="code">Kod logowania<input id="code" name="code" autocomplete="username" placeholder="Wpisz swój kod" required></label><label for="pin">PIN<input id="pin" name="pin" autocomplete="current-password" inputmode="numeric" type="password" placeholder="Wpisz PIN" required></label><label for="rememberMe" style="display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.45;cursor:pointer"><input id="rememberMe" type="checkbox" style="width:17px;height:17px;flex:0 0 auto;margin:1px 0 0;accent-color:#b5121b"><span><b>Pamiętaj mnie na tym urządzeniu</b><br><span class="muted">Pozostaniesz zalogowany/a do 30 dni. Na komputerze współdzielonym zostaw opcję odznaczoną.</span></span></label><button class="btn red" type="submit">Zaloguj się</button></form><div style="display:grid;gap:8px;margin-top:13px"><button type="button" class="btn ghost" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>${loginRole==='student'?`<button type="button" class="btn ghost" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button><button type="button" class="btn ghost" onclick="openStudentRegistration()">Zarejestruj się</button>`:''}</div><div class="notice">${loginRole==='student'?'Pierwsze logowanie? Wybierz „Zarejestruj się”, wpisz przydzielony kod ucznia, ustaw PIN i dodaj swój e-mail.':'Dostęp administratora jest tworzony przez konfigurator platformy.'}</div>${serverAvailable?'':`<div class="notice" role="status" style="background:#fdebec;color:#8f0d15"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Spróbuj ponownie po chwili.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}<div class="muted" style="text-align:center;margin-top:18px;font-size:11px">Głos Uczniów • SLO7</div></div></div>`}
+function openStudentRegistration(){if(loginRole!=='student'){toast('Rejestracja jest dostępna dla uczniów.');return}openModal('Zarejestruj konto ucznia',`<p class="muted">Użyj kodu przydzielonego przez szkołę. Ustaw własny PIN i podaj e-mail, do którego masz dostęp — na ten adres będziesz otrzymywać przypomnienie kodu i link do zmiany PIN-u.</p><form class="form" onsubmit="registerStudent(event)"><label for="regCode">Kod ucznia<input id="regCode" autocomplete="one-time-code" required minlength="6" maxlength="48" placeholder="Kod otrzymany od szkoły"></label><label for="regPin">Utwórz PIN (6–12 cyfr)<input id="regPin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wybierz własny PIN"></label><label for="regPinConfirm">Powtórz PIN<input id="regPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz ten sam PIN ponownie"></label><label for="regEmail">Twój e-mail<input id="regEmail" type="email" autocomplete="email" required maxlength="254" placeholder="Adres, do którego masz dostęp"></label><label for="regEmailConfirm">Powtórz e-mail<input id="regEmailConfirm" type="email" autocomplete="email" required maxlength="254" placeholder="Wpisz ten sam adres ponownie"></label><button class="btn red" type="submit">Aktywuj konto</button></form><div id="registrationMessage" role="status" aria-live="polite"></div><div class="notice">Nie udostępniaj kodu ucznia innym osobom. Po aktywacji kod pozostaje Twoim loginem, ale do logowania potrzebny będzie także PIN.</div>`)}
+async function registerStudent(e){e.preventDefault();const box=document.getElementById('registrationMessage');const code=document.getElementById('regCode').value.trim(),pin=document.getElementById('regPin').value.trim(),pinConfirm=document.getElementById('regPinConfirm').value.trim(),email=document.getElementById('regEmail').value.trim(),emailConfirm=document.getElementById('regEmailConfirm').value.trim();if(pin!==pinConfirm){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">PIN-y nie są identyczne.</div>';return}if(email.toLowerCase()!==emailConfirm.toLowerCase()){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Adresy e-mail nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Aktywowanie konta…</p>';try{const r=await api('/api/register-student',{method:'POST',body:{code,pin,email,emailConfirm}});closeModal();renderLogin();const codeInput=document.getElementById('code');if(codeInput)codeInput.value=code;openModal('Konto aktywowane',`<div class="success">${esc(r.message)}</div><p class="muted">Twój kod ucznia wpisaliśmy w formularzu logowania. Uzupełnij swój nowy PIN i zaloguj się.</p><button class="btn red" style="width:100%" onclick="closeModal();document.getElementById('pin')?.focus()">Przejdź do logowania</button>`)}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
+function forgotPin(){openModal('Odzyskaj dostęp',`<p class="muted">Podaj kod logowania i e-mail przypisany do konta. Na ten adres wyślemy jednorazowy link do ustawienia nowego PIN-u.</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpCode">Kod logowania<input id="rpCode" autocomplete="username" required maxlength="48" placeholder="Kod ucznia lub administratora"></label><label for="rpEmail">E-mail przypisany do konta<input id="rpEmail" type="email" autocomplete="email" required maxlength="254" placeholder="np. uczen@example.com"></label><button class="btn red" type="submit">Wyślij link resetujący</button></form><div id="recoveryPinMessage" role="status" aria-live="polite"></div><div class="notice">Link będzie jednorazowy i wygaśnie po 30 minutach. Nie wysyłamy PIN-u w wiadomości e-mail.</div>`)}
+function forgotStudentCode(){openModal('Przypomnij kod ucznia',`<p class="muted">Dla bezpieczeństwa kod wysyłamy wyłącznie na e-mail zapisany na koncie ucznia. Wpisz dokładnie dane przypisane do Twojego konta.</p><form class="form" onsubmit="requestStudentCode(event)"><label for="rcFirst">Imię<input id="rcFirst" autocomplete="given-name" required maxlength="60"></label><label for="rcLast">Nazwisko<input id="rcLast" autocomplete="family-name" required maxlength="80"></label><label for="rcClass">Klasa<input id="rcClass" required maxlength="12" placeholder="np. 3B"></label><label for="rcEmail">E-mail przypisany do konta<input id="rcEmail" type="email" autocomplete="email" required maxlength="254"></label><button class="btn red" type="submit">Wyślij kod na e-mail</button></form><div id="recoveryCodeMessage" role="status" aria-live="polite"></div><div class="notice">Dane muszą zgadzać się z rekordem ucznia, w tym z przypisanym e-mailem.</div>`)}
+async function requestPinReset(e){e.preventDefault();const box=document.getElementById('recoveryPinMessage');box.innerHTML='<p class="muted">Przetwarzanie prośby…</p>';try{const r=await api('/api/recovery/forgot-pin',{method:'POST',body:{code:document.getElementById('rpCode').value,email:document.getElementById('rpEmail').value}});box.innerHTML=`<div class="success">${esc(r.message)}</div>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
+async function requestStudentCode(e){e.preventDefault();const box=document.getElementById('recoveryCodeMessage');box.innerHTML='<p class="muted">Przetwarzanie prośby…</p>';try{const r=await api('/api/recovery/forgot-student-code',{method:'POST',body:{firstName:document.getElementById('rcFirst').value,lastName:document.getElementById('rcLast').value,className:document.getElementById('rcClass').value,email:document.getElementById('rcEmail').value}});box.innerHTML=`<div class="success">${esc(r.message)}</div>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
+async function completePinReset(e){e.preventDefault();const pin=document.getElementById('newPin').value,confirmPin=document.getElementById('newPinConfirm').value,box=document.getElementById('resetPinMessage');if(pin!==confirmPin){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Wpisane PIN-y nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Zapisywanie nowego PIN-u…</p>';try{const r=await api('/api/recovery/reset-pin',{method:'POST',body:{token:document.getElementById('resetToken').value,pin}});document.getElementById('resetPinForm').style.display='none';history.replaceState({},'',location.pathname);box.innerHTML=`<div class="success">${esc(r.message)}</div><button class="btn red" style="width:100%;margin-top:12px" onclick="renderLogin()">Przejdź do logowania</button>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
+let loginRole='student';
+async function login(e){e.preventDefault();const code=document.getElementById('code').value.trim(),pin=document.getElementById('pin').value.trim(),rememberMe=document.getElementById('rememberMe')?.checked===true;try{await api('/api/login',{method:'POST',body:{role:loginRole,code,pin,rememberMe}});serverAvailable=true;await refreshWorkspace(false);state.page=state.role==='admin'?'dash':'start';state.mode='normal';render()}catch(err){if(err.status===0){serverAvailable=false;renderLogin()}setUiError(err.message)}}
+async function checkServer(){try{await api('/api/health');serverAvailable=true;await init()}catch{serverAvailable=false;renderLogin()}}
+
+function previewStudent(){
+ _previewBackup={role:state.role,page:state.page,surveys:state.surveys,events:state.events,feedbackForms:state.feedbackForms,student:{...state.student},mode:state.mode};
+ state.mode='preview'; state.role='student'; state.page='start'; state.surveys=state.surveys.filter(s=>s.status==='Aktywna');state.events=state.events.filter(e=>e.status==='Otwarte');state.feedbackForms=state.feedbackForms.filter(f=>f.status==='Aktywna');render();
+ const banner=document.createElement('div');
+ banner.id='previewBanner';
+ banner.innerHTML=`<div style="position:fixed;top:0;left:0;right:0;z-index:60;background:#171717;color:#fff;padding:8px 14px;text-align:center;font-size:12px;font-weight:800">TRYB PODGLĄDU UCZNIA • <button style="margin-left:10px;border:1px solid #555;background:transparent;color:#fff;padding:5px 9px;border-radius:7px" onclick="exitStudentPreview()">Wróć do panelu administratora</button></div>`;
+ document.body.appendChild(banner);
+ document.body.style.paddingTop='35px';
+}
+function exitStudentPreview(){document.getElementById('previewBanner')?.remove();document.body.style.paddingTop='0';if(_previewBackup){state.role=_previewBackup.role;state.page=_previewBackup.page;state.surveys=_previewBackup.surveys;state.events=_previewBackup.events;state.feedbackForms=_previewBackup.feedbackForms;state.student=_previewBackup.student;state.mode=_previewBackup.mode;_previewBackup=null;}else{state.mode='normal';state.role='admin';state.page='dash'}render()}
+
+async function logout(){if(state.mode==='preview'){exitStudentPreview();return}try{await api('/api/logout',{method:'POST',body:{}})}catch{}state.role=null;state.page='start';state.student={id:null,name:'',class:'—',points:0,surveyVotes:[],ideaSupports:[],submittedFeedbackIds:[],registeredEvents:[],myIdeaIds:[]};state.surveys=[];state.events=[];state.feedbackForms=[];state.ideas=[];state.impact=[];state.students=[];render()}
+
+function adminSurveyView(id){
+ const s=state.surveys.find(x=>x.id===id);
+ const total=Object.values(s.votes||{}).reduce((a,b)=>a+b,0);
+ openModal('Podgląd ankiety — administrator',`
+   <div class="notice">TRYB PODGLĄDU • Administrator widzi strukturę, wyniki i udział. Dla ankiet anonimowych nie pokazujemy tożsamości odpowiedzi.</div>
+   <h3>${esc(s.title)}</h3><p>${esc(s.desc)}</p>
+   ${s.questionSet?`<div class="section-head"><h3 style="margin:0">Struktura ankiety</h3></div><div class="question-list">${s.questionSet.map(questionPreview).join('')}</div>`:''}
+   <div class="admin-tools">
+     <button class="btn red" onclick="adminSurveyStats(${id})">📊 Statystyki</button>
+     ${s.type==='ZWYKŁA'?`<button class="btn ghost" onclick="adminSurveyVoters(${id})">👤 Kto głosował</button>`:''}
+   </div>
+   <div class="section-head"><h3 style="margin:0">Odpowiedzi</h3><span class="muted">${total} głosów</span></div>
+   ${Object.entries(s.votes||{}).map(([k,v])=>`<div class="item"><div class="row"><b>${esc(k)}</b><span>${v} (${total?Math.round(v/total*100):0}%)</span></div><div class="progress"><i style="width:${total?Math.round(v/total*100):0}%"></i></div></div>`).join('')}
+ `);
+}
+function adminSurveyStats(id){
+ const s=state.surveys.find(x=>x.id===id);
+ const total=Object.values(s.votes||{}).reduce((a,b)=>a+b,0);
+ openModal('Statystyki ankiety',`
+   <div class="mini-grid">
+     <div class="mini-stat"><span class="muted">Łącznie głosów</span><b>${total}</b></div>
+     <div class="mini-stat"><span class="muted">Klasy</span><b>${Object.keys(s.classVotes||{}).length}</b></div>
+     <div class="mini-stat"><span class="muted">Typ</span><b style="font-size:14px">${s.type}</b></div>
+   </div>
+   <div class="section-head"><h3 style="margin:0">Udział wg klas</h3></div>
+   ${Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="item"><div class="row"><b>${k}</b><span>${v} głosów</span></div><div class="progress"><i style="width:${total?Math.round(v/total*100):0}%"></i></div></div>`).join('')}
+   <div class="section-head"><h3 style="margin:0">Rozkład odpowiedzi</h3></div>
+   ${Object.entries(s.votes||{}).map(([k,v])=>`<div class="row" style="padding:7px 0"><span>${esc(k)}</span><b>${v}</b></div>`).join('')}
+ `);
+}
+function adminSurveyVoters(id){
+ const s=state.surveys.find(x=>x.id===id);
+ if(s.type==='ANONIMOWA'){adminAnonymousInfo(id);return;}
+ openModal('Kto oddał głos — ankieta zwykła',`
+   <div class="notice">Ta ankieta nie jest anonimowa. Administrator może zobaczyć listę osób, które oddały głos, ale widok nie ujawnia treści ich odpowiedzi w tej becie.</div>
+   <div class="vote-list">${(s.voters||[]).map(v=>`<div class="vote-row"><span>${esc(v.name)}</span><b>${esc(v.class)}</b></div>`).join('')||'<div class="muted">Brak zapisanych głosujących.</div>'}</div>
+ `);
+}
+function adminAnonymousInfo(id){
+ const s=state.surveys.find(x=>x.id===id);
+ const total=Object.values(s.votes||{}).reduce((a,b)=>a+b,0);
+ openModal('Anonimowa ankieta — podgląd administratora',`
+   <div class="success"><b>Tożsamość odpowiedzi jest odseparowana od treści głosu.</b><br>Administrator może sprawdzić udział i wyniki, ale nie może przypisać konkretnej odpowiedzi do ucznia.</div>
+   <div class="mini-grid" style="margin-top:12px">
+     <div class="mini-stat"><span class="muted">Oddane głosy</span><b>${total}</b></div>
+     <div class="mini-stat"><span class="muted">Najwięcej</span><b>${Object.entries(s.votes||{}).sort((a,b)=>b[1]-a[1])[0]?.[0]||'—'}</b></div>
+     <div class="mini-stat"><span class="muted">Klasy</span><b>${Object.keys(s.classVotes||{}).length}</b></div>
+   </div>
+   <div class="section-head"><h3 style="margin:0">Frekwencja klas</h3></div>
+   ${Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="row" style="padding:7px 0"><span>${k}</span><b>${v} głosów</b></div>`).join('')}
+ `);
+}
+function adminEventView(id){
+ const e=state.events.find(x=>x.id===id);
+ openModal('Podgląd wydarzenia — administrator',`
+   <div class="notice">TRYB PODGLĄDU • To jest dokładny widok informacji, które widzi uczeń, uzupełniony o narzędzia administracyjne.</div>
+   <h3>${esc(e.title)}</h3>
+   <p>${esc(e.desc)}</p>
+   <div class="mini-grid">
+    <div class="mini-stat"><span class="muted">Data</span><b style="font-size:14px">${esc(e.date)}</b></div>
+    <div class="mini-stat"><span class="muted">Godzina</span><b style="font-size:14px">${esc(e.time)}</b></div>
+    <div class="mini-stat"><span class="muted">Miejsce</span><b style="font-size:14px">${esc(e.place)}</b></div>
+    <div class="mini-stat"><span class="muted">Zapisy</span><b style="font-size:14px">${(e.registrations||[]).length}/${e.capacity||'∞'}</b></div>
+   </div>
+   <div class="admin-tools"><button class="btn red" onclick="adminFeedbackView(${id})">⭐ Otwórz feedback</button><button class="btn ghost" onclick="eventAttendees(${id})">👤 Zobacz zapisy</button></div>
+ `);
+}
+function eventAttendees(id){eventRegistrants(id)}
+function adminFeedbackView(id){
+ const e=state.events.find(x=>x.id===id);
+ const f=e.feedback;
+ openModal('Feedback wydarzenia — administrator',`
+  ${f?`<div class="mini-grid">
+    <div class="mini-stat"><span class="muted">Średnia</span><b>${f.avg}/5</b></div>
+    <div class="mini-stat"><span class="muted">Liczba opinii</span><b>${f.count}</b></div>
+    <div class="mini-stat"><span class="muted">Status</span><b style="font-size:14px">ZEBRANY</b></div>
+  </div>
+  <div class="section-head"><h3 style="margin:0">Ocena</h3></div>
+  <div class="feedback-stars">★★★★★</div>
+  <div class="feedback-note">${esc(f.note)}</div>`
+  :`<div class="notice">Feedback nie został jeszcze opublikowany. Administrator może uruchomić zbieranie ocen po zakończeniu wydarzenia.</div>
+    <div class="form"><button class="btn red" onclick="enableFeedback(${id})">＋ Włącz feedback po wydarzeniu</button></div>`}
+ `);
+}
+async function enableFeedback(id){try{await api(`/api/admin/events/${id}/feedback/open`,{method:'POST',body:{}});closeModal();await refreshWorkspace();toast('Feedback został włączony.')}catch(err){setUiError(err.message)}}
+function openFeedback(id){
+ if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}
+ const e=state.events.find(x=>x.id===id);
+ openModal('Oceń wydarzenie',`
+   <p><b>${esc(e.title)}</b></p>
+   <form class="form" onsubmit="submitFeedback(event,${id})">
+    <label>Ocena (1–5)
+      <select id="frating"><option value="5">★★★★★ — 5</option><option value="4">★★★★☆ — 4</option><option value="3">★★★☆☆ — 3</option><option value="2">★★☆☆☆ — 2</option><option value="1">★☆☆☆☆ — 1</option></select>
+    </label>
+    <label>Krótka notatka
+      <textarea id="fnote" placeholder="Co było dobre? Co można poprawić?"></textarea>
+    </label>
+    <button class="btn red">Wyślij opinię</button>
+   </form>
+ `);
+}
+async function submitFeedback(e,id){e.preventDefault();try{const result=await api('/api/student/event-feedback',{method:'POST',body:{eventId:id,rating:Number(document.getElementById('frating').value),note:document.getElementById('fnote').value.trim()}});closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+
+
+function questionTypeLabel(t){return t==='rating'?'Ocena 1–5':t==='single'?'Jednokrotny wybór':'Odpowiedź tekstowa'}
+function questionPreview(q,idx){
+ if(q.type==='rating') return `<div class="question-box"><div class="qmeta">Pytanie ${idx+1} • OCENA</div><b>${esc(q.label)}</b><div class="rating-big">☆ ☆ ☆ ☆ ☆</div></div>`;
+ if(q.type==='single') return `<div class="question-box"><div class="qmeta">Pytanie ${idx+1} • WYBÓR</div><b>${esc(q.label)}</b><div class="choice-list">${(q.options||[]).map(o=>`<div class="choice-pill">◯ ${esc(o)}</div>`).join('')}</div></div>`;
+ return `<div class="question-box"><div class="qmeta">Pytanie ${idx+1} • TEKST</div><b>${esc(q.label)}</b><div class="preview-panel muted">Miejsce na odpowiedź ucznia…</div></div>`;
+}
+function adminFeedbackFormView(id){
+ const f=state.feedbackForms.find(x=>x.id===id);if(!f)return;
+ openModal('Podgląd formularza — administrator',`<div class="notice">TRYB PODGLĄDU • Tak wygląda formularz dla ucznia.</div><div class="row"><span class="tag red">${esc(f.category||'Konsultacje')}</span><span class="tag ${f.status==='Aktywna'?'green':'red'}">${esc(f.status)}</span></div><h3>${esc(f.title)}</h3><p class="muted">${esc(f.description)}</p><div class="feedback-meta">${f.questions.length} pytań • +${f.points} pkt${f.relatedEvent?` • wydarzenie: ${esc(f.relatedEvent)}`:''}</div><div class="question-list">${f.questions.map(questionPreview).join('')}</div><div class="admin-tools"><button class="btn red" onclick="adminFeedbackStats(${id})">📊 Otwórz wyniki</button><button class="btn ghost" onclick="editFeedback(${id})">✏️ Edytuj</button></div>`);
+}
+function adminFeedbackStats(id){
+ const f=state.feedbackForms.find(x=>x.id===id),r=f?.results||{responses:0,avg:0,classBreakdown:{},answers:{}};if(!f)return;
+ openModal('Statystyki odpowiedzi zwrotnej',`<div class="mini-grid"><div class="mini-stat"><span class="muted">Odpowiedzi</span><b>${r.responses}</b></div><div class="mini-stat"><span class="muted">Średnia ocen</span><b>${r.avg?`${r.avg}/5`:'—'}</b></div><div class="mini-stat"><span class="muted">Pytań</span><b>${f.questions.length}</b></div></div><div class="section-head"><h3 style="margin:0">Udział klas</h3></div>${Object.entries(r.classBreakdown||{}).map(([k,v])=>`<div class="item"><div class="row"><b>${k}</b><span>${v} odpowiedzi</span></div><div class="progress"><i style="width:${Math.min(100,v*2.5)}%"></i></div></div>`).join('')||'<div class="muted">Brak odpowiedzi.</div>'}<div class="section-head"><h3 style="margin:0">Odpowiedzi tekstowe</h3></div><div class="answer-summary">${Object.entries(r.answers||{}).map(([q,vals])=>`<div class="answer-chip"><b>${esc(q)}</b>${(vals||[]).slice(0,6).map(v=>`<div class="feedback-note">“${esc(v)}”</div>`).join('')}</div>`).join('')||'<div class="muted">Brak odpowiedzi tekstowych.</div>'}</div>`);
+}
+function studentFeedbackView(id){
+ const f=state.feedbackForms.find(x=>x.id===id);if(!f)return;
+ if(f.status!=='Aktywna'){openModal('Formularz zamknięty','<div class="notice">Ten formularz nie przyjmuje już odpowiedzi.</div>');return;}
+ if(f.done){openModal('Twoja odpowiedź','<div class="success">Dziękujemy. Ten formularz został już przez Ciebie wypełniony.</div>');return;}
+ const fields=f.questions.map((q,i)=>q.type==='rating'
+  ? `<label>Pytanie ${i+1}. ${esc(q.label)}${q.required?' *':''}<select data-q="${q.id}"><option value="">Wybierz ocenę</option><option value="5">★★★★★ — 5</option><option value="4">★★★★☆ — 4</option><option value="3">★★★☆☆ — 3</option><option value="2">★★☆☆☆ — 2</option><option value="1">★☆☆☆☆ — 1</option></select></label>`
+  : q.type==='single'
+  ? `<label>Pytanie ${i+1}. ${esc(q.label)}${q.required?' *':''}<select data-q="${q.id}"><option value="">Wybierz odpowiedź</option>${(q.options||[]).map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`
+  : `<label>Pytanie ${i+1}. ${esc(q.label)}${q.required?' *':''}<textarea data-q="${q.id}" placeholder="Napisz swoją odpowiedź…"></textarea></label>`).join('');
+ openModal(esc(f.title),`<div class="feedback-meta">${f.questions.length} pytań • ${f.questions.length<=3?'2–3':'5–7'} min${f.relatedEvent?` • ${esc(f.relatedEvent)}`:''}</div><form class="form" onsubmit="submitFeedbackForm(event,${id})">${fields}<button class="btn red">Wyślij odpowiedzi • +${f.points} pkt</button></form><div class="notice">To formularz „Odpowiedzi zwrotne”, a nie szybka ankieta. Jedno wysłanie na ucznia w tej becie.</div>`);
+}
+async function submitFeedbackForm(e,id){e.preventDefault();const f=state.feedbackForms.find(x=>x.id===id);if(!f||f.done)return;for(const q of f.questions.filter(q=>q.required)){const el=document.querySelector(`[data-q="${q.id}"]`);if(!el||!el.value){alert('Uzupełnij wszystkie wymagane pytania.');return;}}const answers=f.questions.map(q=>({questionId:q.id,answer:document.querySelector(`[data-q="${q.id}"]`)?.value?.trim?.()||''}));try{const result=await api(`/api/student/feedback/${id}/submit`,{method:'POST',body:{answers}});closeModal();feedbackFilter='active';await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+function openFeedbackForEvent(eventId){
+ const e=state.events.find(x=>x.id===eventId);const f=state.feedbackForms.find(x=>x.relatedEvent===e.title||x.event===e.title);go('feedback');setTimeout(()=>f&&studentFeedbackView(f.id),0);
+}
+
+function addBuilderQuestion(){
+ const label=document.getElementById('bqlabel').value.trim(),type=document.getElementById('bqtype').value;
+ if(!label){alert('Wpisz treść pytania.');return;}
+ const qs=window.builderQuestions||(window.builderQuestions=[]);
+ const q={id:'q'+(qs.length+1),type,label,required:document.getElementById('bqrequired')?.checked??true};
+ if(type==='single')q.options=(document.getElementById('bqoptions')?.value||'Tak\nNie\nNie wiem').split('\n').map(x=>x.trim()).filter(Boolean);
+ qs.push(q);document.getElementById('bqlabel').value='';if(document.getElementById('bqoptions'))document.getElementById('bqoptions').value='';renderBuilderQuestions();renderBuilderPreview();
+}
+function renderBuilderQuestions(){
+ const box=document.getElementById('builderQuestions');if(!box)return;
+ box.innerHTML=(window.builderQuestions||[]).map((q,i)=>`<div class="question-box"><div class="row"><div><div class="qmeta">PYTANIE ${i+1} • ${questionTypeLabel(q.type)}${q.required?' • WYMAGANE':''}</div><b>${esc(q.label)}</b></div><button type="button" class="btn ghost" onclick="removeBuilderQuestion(${i})">Usuń</button></div>${q.type==='single'?`<div class="muted" style="margin-top:6px">Opcje: ${(q.options||[]).map(esc).join(' • ')}</div>`:''}</div>`).join('')||'<div class="muted">Dodaj pierwsze pytanie do formularza.</div>';
+}
+function renderBuilderPreview(){
+ const box=document.getElementById('builderPreview');if(!box)return;
+ box.innerHTML=(window.builderQuestions||[]).map((q,i)=>questionPreview(q,i)).join('')||'<div class="muted">Podgląd pojawi się po dodaniu pytań.</div>';
+}
+function removeBuilderQuestion(i){window.builderQuestions.splice(i,1);renderBuilderQuestions();renderBuilderPreview()}
+function feedbackBuilderHTML(f=null){
+ const isEdit=!!f;
+ window.builderQuestions=f?f.questions.map(q=>({...q,options:q.options?[...q.options]:undefined})):[{id:'q1',type:'rating',label:'Jak oceniasz wydarzenie / temat?',required:true},{id:'q2',type:'text',label:'Co było najlepsze?',required:false}];
+ return `<form class="form" onsubmit="${isEdit?`saveFeedbackEdit(event,${f.id})`:'createFeedbackForm(event)'}">
+   <label>Tytuł formularza<input id="btitle" value="${isEdit?esc(f.title):''}" placeholder="np. Głos uczniów — życie szkoły" required></label>
+   <label>Opis / cel<input id="bdesc" value="${isEdit?esc(f.description):''}" placeholder="Co chcesz sprawdzić?" required></label>
+   <div class="builder-row">
+     <label>Kategoria<select id="bcategory"><option ${isEdit&&f.category==='Po wydarzeniu'?'selected':''}>Po wydarzeniu</option><option ${isEdit&&f.category==='Życie szkoły'?'selected':''}>Życie szkoły</option><option ${isEdit&&f.category==='Konsultacje'?'selected':''}>Konsultacje</option><option ${isEdit&&f.category==='Pomysły'?'selected':''}>Pomysły</option><option ${isEdit&&f.category==='Inne'?'selected':''}>Inne</option></select></label>
+     <label>Punkty<input id="bpoints" type="number" min="0" value="${isEdit?f.points:2}"></label>
+     <label>Wydarzenie powiązane<input id="bevent" value="${isEdit?esc(f.relatedEvent||''):''}" placeholder="np. Mam Talent"></label>
+   </div>
+   <label style="display:flex;align-items:center;gap:8px"><input id="bshort" type="checkbox" ${isEdit?(f.short?'checked':''):'checked'} style="width:auto"> Formularz po wydarzeniu / krótki</label><label style="display:flex;align-items:center;gap:8px"><input id="banonymous" type="checkbox" ${isEdit?(f.anonymous?'checked':''):'checked'} style="width:auto"> Odpowiedzi anonimowe</label>
+   <div class="section-head"><h3 style="margin:0">Pytania</h3><span class="muted">Tu tworzysz większe formularze.</span></div>
+   <div class="builder-row">
+     <label>Treść pytania<input id="bqlabel" placeholder="Np. Co warto zmienić w szkole?"></label>
+     <label>Typ<select id="bqtype" onchange="toggleBuilderOptions()"><option value="rating">Ocena 1–5</option><option value="single">Jednokrotny wybór</option><option value="text">Odpowiedź tekstowa</option></select></label>
+     <button type="button" class="btn dark" onclick="addBuilderQuestion()">＋ Dodaj</button>
+   </div>
+   <div id="builderOptionsWrap" class="hidden"><label>Opcje odpowiedzi<input id="bqoptions" placeholder="Jedna opcja w linii"></label></div>
+   <label style="display:flex;align-items:center;gap:8px"><input id="bqrequired" type="checkbox" checked style="width:auto"> Pytanie wymagane</label>
+   <div id="builderQuestions" class="question-list"></div>
+   <div class="preview-panel"><b>Podgląd formularza</b><div id="builderPreview" class="question-list"></div></div>
+   <button class="btn red" style="margin-top:12px">${isEdit?'Zapisz zmiany':'Opublikuj formularz'}</button>
+ </form>`;
+}
+function toggleBuilderOptions(){document.getElementById('builderOptionsWrap')?.classList.toggle('hidden',document.getElementById('bqtype').value!=='single')}
+function newFeedback(){window.builderQuestions=[];openModal('Utwórz odpowiedź zwrotną',feedbackBuilderHTML());setTimeout(()=>{renderBuilderQuestions();renderBuilderPreview();},0)}
+function editFeedback(id){const f=state.feedbackForms.find(x=>x.id===id);if(!f)return;window.builderQuestions=[];openModal('Edytuj odpowiedź zwrotną',feedbackBuilderHTML(f));setTimeout(()=>{renderBuilderQuestions();renderBuilderPreview();},0)}
+async function createFeedbackForm(e){e.preventDefault();if(!(window.builderQuestions||[]).length){alert('Dodaj przynajmniej jedno pytanie.');return;}const payload={title:document.getElementById('btitle').value.trim(),description:document.getElementById('bdesc').value.trim(),category:document.getElementById('bcategory').value,relatedEvent:document.getElementById('bevent').value.trim(),short:document.getElementById('bshort').checked,anonymous:document.getElementById('banonymous')?.checked!==false,points:Number(document.getElementById('bpoints').value||0),questions:window.builderQuestions.map(q=>({...q,options:q.options?[...q.options]:undefined}))};try{await api('/api/admin/feedback',{method:'POST',body:payload});window.builderQuestions=[];closeModal();feedbackFilter='active';await refreshWorkspace();toast('Odpowiedź zwrotna została opublikowana.')}catch(err){setUiError(err.message)}}
+async function saveFeedbackEdit(e,id){e.preventDefault();const f=state.feedbackForms.find(x=>x.id===id);if(!f)return;if(!(window.builderQuestions||[]).length){alert('Dodaj przynajmniej jedno pytanie.');return;}const payload={title:document.getElementById('btitle').value.trim(),description:document.getElementById('bdesc').value.trim(),category:document.getElementById('bcategory').value,relatedEvent:document.getElementById('bevent').value.trim(),short:document.getElementById('bshort').checked,anonymous:document.getElementById('banonymous')?.checked!==false,points:Number(document.getElementById('bpoints').value||0),questions:window.builderQuestions.map(q=>({...q,options:q.options?[...q.options]:undefined}))};try{await api(`/api/admin/feedback/${id}`,{method:'PUT',body:payload});window.builderQuestions=[];closeModal();await refreshWorkspace();toast('Formularz został zaktualizowany.')}catch(err){setUiError(err.message)}}
+async function toggleFeedback(id){const f=state.feedbackForms.find(x=>x.id===id);if(!f)return;const status=f.status==='Aktywna'?'closed':'active';try{await api(`/api/admin/feedback/${id}/status`,{method:'PATCH',body:{status}});await refreshWorkspace();toast(status==='active'?'Formularz został aktywowany.':'Formularz został zamknięty.')}catch(err){setUiError(err.message)}}
+function openModal(title,body){document.body.insertAdjacentHTML('beforeend',`<div class="modal open" id="modal"><div class="modalbox"><div class="modalhead"><h2 style="margin:0">${title}</h2><button class="close" onclick="closeModal()">×</button></div><div style="margin-top:18px">${body}</div></div></div>`)}
+function closeModal(){document.getElementById('modal')?.remove()}
+function openSurvey(id){
+ let s=state.surveys.find(x=>x.id===id);
+ if(!s)return;
+ if(hasVotedSurvey(id)){openModal('Ankieta już oddana','<div class="success"><b>Ten głos został już oddany.</b><br>Każdy uczeń może oddać głos tylko raz w tej ankiecie.</div>');return;}
+ const qs=s.questionSet||[{id:'q1',type:'single',label:'Wybierz odpowiedź',options:['Tak','Nie','Nie wiem'],required:true}];
+ const fields=qs.map((q,i)=>{
+  const required=q.required?'<span class="question-required">wymagane</span>':'';
+  if(q.type==='rating') return `<div class="survey-question"><div class="question-number">0${i+1}</div><div class="question-content"><label>Pytanie ${i+1} ${required}<span class="question-label">${esc(q.label)}</span><select data-survey-q="${q.id}"><option value="">Wybierz ocenę</option><option value="5">★★★★★ — 5</option><option value="4">★★★★☆ — 4</option><option value="3">★★★☆☆ — 3</option><option value="2">★★☆☆☆ — 2</option><option value="1">★☆☆☆☆ — 1</option></select></label></div></div>`;
+  if(q.type==='text') return `<div class="survey-question"><div class="question-number">0${i+1}</div><div class="question-content"><label>Pytanie ${i+1} ${required}<span class="question-label">${esc(q.label)}</span><textarea data-survey-q="${q.id}" placeholder="Twoja odpowiedź…"></textarea></label></div></div>`;
+  return `<div class="survey-question"><div class="question-number">0${i+1}</div><div class="question-content"><label>Pytanie ${i+1} ${required}<span class="question-label">${esc(q.label)}</span><select data-survey-q="${q.id}"><option value="">Wybierz odpowiedź</option>${(q.options||['Tak','Nie','Nie wiem']).map(o=>`<option>${esc(o)}</option>`).join('')}</select></label></div></div>`;
+ }).join('');
+ openModal(esc(s.title),`<div class="survey-modal-intro"><div class="survey-modal-badges"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span><span class="tag">+${s.points} pkt</span><span class="tag">${qs.length} ${qs.length===1?'pytanie':'pytań'}</span></div><p>${esc(s.desc)}</p></div><form class="form survey-form" onsubmit="answerSurvey(event,${id})"><div class="survey-question-list">${fields}</div><button class="btn red survey-submit">Oddaj odpowiedzi <span aria-hidden="true">→</span></button></form><div class="notice">${s.type==='ANONIMOWA'?'🔒 Ankieta anonimowa — odpowiedzi nie są przypisywane do konkretnego ucznia.':'✓ Twój udział jest zapisywany tylko po to, aby zapobiec wielokrotnemu głosowaniu.'}</div>`);
+}
+async function answerSurvey(e,id){e.preventDefault();if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const s=state.surveys.find(x=>x.id===id);if(!s)return;if(hasVotedSurvey(id)){closeModal();toast('W tej ankiecie możesz zagłosować tylko raz.');return;}const qs=s.questionSet||[];for(const q of qs.filter(q=>q.required)){const el=document.querySelector(`[data-survey-q="${q.id}"]`);if(!el||!el.value){alert('Uzupełnij wszystkie wymagane pytania.');return;}}const answers=qs.map(q=>({questionId:q.id,answer:document.querySelector(`[data-survey-q="${q.id}"]`)?.value||''}));try{const result=await api('/api/student/vote',{method:'POST',body:{surveyId:id,answers}});closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+async function joinEvent(id){if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const e=state.events.find(x=>x.id===id);if(!e)return;if(e.joined){go('registrations');toast('Jesteś już zapisany na to wydarzenie.');return}try{const result=await api('/api/student/register',{method:'POST',body:{eventId:id}});await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+function hasSupportedIdea(id){return Array.isArray(state.student.ideaSupports)&&state.student.ideaSupports.includes(id)}
+async function supportIdea(id){if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const i=state.ideas.find(x=>x.id===id);if(!i)return;if(i.own){toast('Nie możesz poprzeć własnego pomysłu.');return}if(hasSupportedIdea(id)){toast('Ten pomysł został już przez Ciebie poparty.');return}try{const result=await api(`/api/student/ideas/${id}/support`,{method:'POST',body:{}});await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+function openIdea(){if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}openModal('Zgłoś pomysł',`<form class="form" onsubmit="submitIdea(event)"><label>Tytuł<input id="ititle" placeholder="np. Turniej piłki nożnej" required></label><label>Opis<textarea id="idesc" placeholder="Na czym polega pomysł i dlaczego warto go zrealizować?" required></textarea></label><label>Kategoria<select id="icat"><option>Sport</option><option>Wydarzenia</option><option>Szkoła</option><option>Integracja</option><option>Nauka</option><option>Inne</option></select></label><button class="btn red">Wyślij pomysł</button></form><div class="notice">Twój pomysł otrzyma status „Analizujemy”, gdy samorząd go zobaczy.</div>`)}
+async function submitIdea(e){e.preventDefault();if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const admin=state.role==='admin';try{const result=await api(admin?'/api/admin/ideas':'/api/student/ideas',{method:'POST',body:{title:document.getElementById('ititle').value,description:document.getElementById('idesc').value,category:document.getElementById('icat').value}});closeModal();await refreshWorkspace(false);state.page='ideas';render();toast(result.message)}catch(err){setUiError(err.message)}}
+function manageIdea(id){let i=state.ideas.find(x=>x.id===id);openModal('Zarządzaj pomysłem',`<div class="form"><label>Status<select id="istat"><option ${i.status==='Analizujemy'?'selected':''}>Analizujemy</option><option ${i.status==='W trakcie'?'selected':''}>W trakcie</option><option ${i.status==='Zrealizowany'?'selected':''}>Zrealizowany</option><option ${i.status==='Nie możemy zrealizować'?'selected':''}>Nie możemy zrealizować</option></select></label><label>Informacja dla uczniów<textarea id="imsg">${esc(i.msg)}</textarea></label><button class="btn red" onclick="saveIdea(${id})">Zapisz zmianę</button></div>`)}
+async function saveIdea(id){const status=document.getElementById('istat').value,reply=document.getElementById('imsg').value;try{await api(`/api/admin/ideas/${id}`,{method:'PATCH',body:{status,reply}});closeModal();await refreshWorkspace();toast('Zaktualizowano status pomysłu.')}catch(err){setUiError(err.message)}}
+function newSurvey(){
+ window.surveyQuestions=[
+  {id:'q1',type:'single',label:'Czy chcesz szkolny turniej piłki nożnej?',options:['Tak','Nie','Nie wiem'],required:true}
+ ];
+ openModal('Nowa ankieta',`
+  <form class="form" onsubmit="createSurvey(event)">
+   <label>Tytuł<input id="nt" placeholder="np. Czy chcesz szkolny turniej?" required></label>
+   <label>Opis<input id="nd" placeholder="Krótki opis ankiety" required></label>
+   <label>Typ<select id="nty"><option>ANONIMOWA</option><option>ZWYKŁA</option></select></label>
+   <label>Punkty<input id="np" type="number" value="1" min="0"></label>
+   <div class="section-head"><h3 style="margin:0">Pytania ankiety</h3></div>
+   <div class="builder">
+    <input id="sq" placeholder="Treść pytania">
+    <select id="sqt"><option value="single">Jednokrotny wybór</option><option value="rating">Ocena 1–5</option><option value="text">Odpowiedź tekstowa</option></select>
+    <button type="button" class="btn dark" onclick="addSurveyBuilderQuestion()">＋ Dodaj</button>
+   </div>
+   <div id="surveyQuestions" class="question-list"></div>
+   <div class="notice">Możesz stworzyć większą ankietę z wieloma pytaniami. Dla ankiety anonimowej odpowiedzi nie są przypisywane do konkretnych uczniów.</div>
+   <button class="btn red">Opublikuj ankietę</button>
+  </form>
+ `);
+ setTimeout(renderSurveyBuilderQuestions,0);
+}
+function addSurveyBuilderQuestion(){
+ const label=document.getElementById('sq').value.trim(), type=document.getElementById('sqt').value;
+ if(!label)return;
+ const q={id:'q'+(window.surveyQuestions.length+1),type,label,required:true};
+ if(type==='single') q.options=['Tak','Nie','Nie wiem'];
+ window.surveyQuestions.push(q);document.getElementById('sq').value='';renderSurveyBuilderQuestions();
+}
+function renderSurveyBuilderQuestions(){
+ const box=document.getElementById('surveyQuestions');if(!box)return;
+ box.innerHTML=(window.surveyQuestions||[]).map((q,i)=>`<div class="question-box"><div class="row"><div><div class="qmeta">PYTANIE ${i+1} • ${questionTypeLabel(q.type)}</div><b>${esc(q.label)}</b></div><button type="button" class="btn ghost" onclick="removeSurveyBuilderQuestion(${i})">Usuń</button></div>${q.type==='single'?`<div class="muted" style="margin-top:6px">Odpowiedzi: ${(q.options||[]).map(esc).join(' • ')}</div>`:''}</div>`).join('');
+}
+function removeSurveyBuilderQuestion(i){window.surveyQuestions.splice(i,1);renderSurveyBuilderQuestions()}
+async function createSurvey(e){e.preventDefault();if(!(window.surveyQuestions||[]).length){alert('Dodaj przynajmniej jedno pytanie.');return}try{const result=await api('/api/admin/surveys',{method:'POST',body:{title:document.getElementById('nt').value,description:document.getElementById('nd').value,type:document.getElementById('nty').value,points:Number(document.getElementById('np').value||1),questions:window.surveyQuestions}});window.surveyQuestions=[];closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+
+function newEvent(){openModal('Nowe wydarzenie',`<form class="form" onsubmit="createEvent(event)"><label>Nazwa<input id="et" placeholder="Nazwa wydarzenia" required></label><label>Data<input id="ed" placeholder="np. 20 października" required></label><label>Godzina<input id="eh" placeholder="15:30" required></label><label>Miejsce<input id="ep" placeholder="np. Aula" required></label><label>Opis<textarea id="ex"></textarea></label><label>Limit miejsc<input id="ecap" type="number" min="1" max="1000" value="30" required></label><button class="btn red">Opublikuj wydarzenie</button></form>`)}
+async function createEvent(e){e.preventDefault();try{const result=await api('/api/admin/events',{method:'POST',body:{title:document.getElementById('et').value,date:document.getElementById('ed').value,time:document.getElementById('eh').value,place:document.getElementById('ep').value,description:document.getElementById('ex').value,capacity:Number(document.getElementById('ecap')?.value||30)}});closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+function newImpact(){openModal('Opublikuj rezultat',`<form class="form" onsubmit="createImpact(event)"><label>Tytuł<input id="pt" placeholder="np. Turniej piłki nożnej" required></label><label>Status<select id="ps"><option>ZREALIZOWANY</option><option>W TRAKCIE</option><option>ANALIZUJEMY</option><option>NIE MOŻEMY ZREALIZOWAĆ</option></select></label><label>Komunikat<textarea id="px" required></textarea></label><button class="btn red">Opublikuj</button></form>`)}
+async function createImpact(e){e.preventDefault();if(state.role!=='admin'){toast('Ta funkcja jest dostępna tylko administratorowi.');return}try{await api('/api/admin/impact',{method:'POST',body:{title:document.getElementById('pt').value,status:document.getElementById('ps').value,description:document.getElementById('px').value}});closeModal();await refreshWorkspace();toast('Rezultat opublikowany na Tablicy wpływu.')}catch(err){setUiError(err.message)}}
+function toast(msg){let x=document.createElement('div');x.className='toast';x.setAttribute('role','status');x.textContent=msg;x.style='position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));max-width:min(420px,calc(100vw - 24px));z-index:50;background:#171717;color:#fff;padding:12px 16px;border-radius:11px;font-weight:700;font-size:13px;line-height:1.4;box-shadow:0 10px 30px #0003';document.body.appendChild(x);setTimeout(()=>x.remove(),2200)}
+async function init(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){state.role=null;renderPinResetView(resetToken);return}try{await refreshWorkspace(false);serverAvailable=true;state.page=state.role==='admin'?'dash':'start';render()}catch(err){state.role=null;serverAvailable=err.status===401?true:false;renderLogin()}}
+init();
+</script>
+</body>
+</html>

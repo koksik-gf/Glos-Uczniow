@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: glos-uczniow-slo7
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /var/data/glos.sqlite
+      - key: APP_SECRET
+        generateValue: true
+    disk:
+      name: glos-uczniow-data
+      mountPath: /var/data
+      sizeGB: 1
