@@ -13,7 +13,7 @@
 - konfigurator kodu administratora (generuje losowy kod, gdy zostawisz pole puste) i e-mail odzyskiwania dla administratora;
 - tworzenie uczniowi kodu rejestracyjnego w panelu administratora; uczniowie ustawiają PIN podczas rejestracji, więc PIN nie jest przekazywany przez administratora;
 - konto testowe „Uczeń Testowy” z klasy 3B tworzone osobnym poleceniem i gotowe do pierwszej rejestracji;
-- ankiety, zapisy na wydarzenia, formularze informacji zwrotnej, pomysły i ich statusy, Tablica wpływu, punkty, ranking klas i dziennik zmian;
+- ankiety; jeden moduł „Wydarzenia” łączący listę wydarzeń, zapisy, limity miejsc, listy uczestników i powiązane opinie; formularze informacji zwrotnej, pomysły i ich statusy, Tablica wpływu, punkty, ranking klas i dziennik zmian;
 - komunikaty stanu połączenia, żeby awaria serwera nie wyglądała jak zwykły ekran logowania;
 - konfiguracja wdrożenia (`render.yaml.example`, `Dockerfile`) i instrukcje.
 
