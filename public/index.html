@@ -154,6 +154,30 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 
+
+/* Wydarzenia i zapisy — jeden spójny moduł */
+.events-hero .event-hero-side{display:flex;align-items:center;gap:12px;flex:0 0 auto}
+.events-hero .event-hero-mark{width:58px;height:58px;display:grid;place-items:center;border-radius:16px;background:#f8e8e9;color:var(--red);font-size:28px;font-weight:900;line-height:1;flex:none}
+.event-filterbar{align-items:center}
+.event-filterbar button{display:inline-flex;align-items:center;gap:8px}
+.event-filter-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#f2f2f0;color:#555;font-size:10px;font-weight:850}
+.event-filterbar button.active .event-filter-count{background:#f1ccd0;color:var(--red)}
+.event-card{display:flex;flex-direction:column;min-width:0;box-shadow:0 3px 14px rgba(0,0,0,.025);transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.event-card:hover{border-color:#ddd;box-shadow:0 9px 25px rgba(0,0,0,.045);transform:translateY(-1px)}
+.event-card h3{margin:14px 0 7px;font-size:19px;line-height:1.25;letter-spacing:-.02em;overflow-wrap:anywhere}
+.event-description{margin:0;line-height:1.55;overflow-wrap:anywhere}
+.event-card .registration-actions{margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
+.event-card .btn[disabled]{cursor:not-allowed;opacity:.58;transform:none}
+.event-card .capacity{margin-top:12px}
+.event-card .event-admin-stats{margin-top:14px}
+.event-empty{grid-column:1/-1;text-align:center;padding:34px 22px}
+.event-empty-mark{width:52px;height:52px;display:grid;place-items:center;margin:0 auto 12px;border-radius:16px;background:#f8e8e9;color:var(--red);font-size:25px;font-weight:900}
+.event-empty p{max-width:480px;margin:8px auto 16px;line-height:1.55}
+.event-detail-meta{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.event-detail-description{padding:14px;border:1px solid var(--line);border-radius:12px;background:#fafafa;line-height:1.65;overflow-wrap:anywhere}
+@media(max-width:760px){.events-hero .event-hero-side{width:100%;justify-content:space-between}.events-hero .event-hero-side .btn{flex:1}.event-card .registration-actions .btn{flex:1}.event-card .registration-actions{gap:7px}}
+@media(max-width:500px){.events-hero .event-hero-mark{width:44px;height:44px;font-size:24px}.event-filterbar{gap:6px}.event-filterbar button{flex:1;justify-content:center}.event-card .event-admin-stats{grid-template-columns:1fr 1fr}}
+
 </style>
 </head>
 <body>
@@ -184,16 +208,17 @@ function applyWorkspace(d){
 }
 async function refreshWorkspace(shouldRender=true){const data=await api('/api/state');applyWorkspace(data);if(shouldRender)render();return data;}
 const icons={start:'⌂',surveys:'✓',events:'◫',registrations:'♙',ideas:'＋',impact:'↗',profile:'○',dash:'▦',students:'♙',points:'★',log:'≡',feedback:'★'};
+let eventFilter='all';
 function esc(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
 function navItem(id,label){return `<button class="${state.page===id?'active':''}" onclick="go('${id}')"><span>${icons[id]||'•'}</span>${label}</button>`}
 function sidebar(){
  const ideasNav=`<div class="nav-ideas"><div class="nav-ideas-label">Osobna przestrzeń</div><button class="${state.page==='ideas'?'active':''}" onclick="go('ideas')"><span class="ideas-nav-mark">＋</span>Pomysły uczniów</button></div>`;
- const studentNav=`${navItem('start','Start')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('registrations','Zapisy na wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Wpływ</div>${navItem('impact','Tablica wpływu')}<div class="nav-section">Konto</div>${navItem('profile','Mój profil')}`;
- const adminNav=`${navItem('dash','Dashboard')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('registrations','Zapisy na wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Nadzór</div>${navItem('students','Uczniowie')}${navItem('points','Punkty i klasy')}${navItem('impact','Tablica wpływu')}${navItem('log','Dziennik zmian')}`;
+ const studentNav=`${navItem('start','Start')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Wpływ</div>${navItem('impact','Tablica wpływu')}<div class="nav-section">Konto</div>${navItem('profile','Mój profil')}`;
+ const adminNav=`${navItem('dash','Dashboard')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Nadzór</div>${navItem('students','Uczniowie')}${navItem('points','Punkty i klasy')}${navItem('impact','Tablica wpływu')}${navItem('log','Dziennik zmian')}`;
  const nav=state.role==='admin'?adminNav:studentNav;
  return `<aside class="sidebar"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div></div><nav class="nav">${nav}</nav><div style="position:absolute;bottom:20px;left:16px;right:16px"><button class="btn ghost" style="width:100%" onclick="logout()">Wyloguj</button></div></aside>`;
 }
-function mobileNav(){const ids=state.role==='admin'?['dash','surveys','ideas','registrations','feedback','impact']:['start','surveys','ideas','events','feedback','impact'];const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Odpowiedzi zwrotne',ideas:'Pomysły',impact:'Wpływ'};return `<nav class="mobile-nav" aria-label="Nawigacja mobilna">${ids.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${id==='feedback'?'Odpowiedzi<br>zwrotne':labels[id]}</span></button>`).join('')}</nav>`}
+function mobileNav(){const ids=state.role==='admin'?['dash','surveys','ideas','events','feedback','impact']:['start','surveys','ideas','events','feedback','impact'];const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Odpowiedzi zwrotne',ideas:'Pomysły',impact:'Wpływ'};return `<nav class="mobile-nav" aria-label="Nawigacja mobilna">${ids.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${id==='feedback'?'Odpowiedzi<br>zwrotne':labels[id]}</span></button>`).join('')}</nav>`}
 function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions"><span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':state.student.name}</span></div></div>${content}</main>${mobileNav()}</div>`}
 function hasVotedSurvey(id){return Array.isArray(state.student.surveyVotes)&&state.student.surveyVotes.includes(id)}
 function cardSurvey(s){const voted=hasVotedSurvey(s.id);return `<div class="card survey-card ${voted?'is-done':''}"><div class="survey-topline"><div class="survey-icon">✓</div><div class="survey-labels"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span><span class="tag">${s.points?`+${s.points} pkt`:''}</span></div>${voted?'<span class="survey-done">ODDANO ✓</span>':''}</div><h3>${esc(s.title)}</h3><p class="muted survey-desc">${esc(s.desc)}</p><div class="survey-meta"><span>${s.questions} ${s.questions===1?'pytanie':'pytania'}</span><span>⏱ ${s.questions<=2?'1–2':'3–5'} min</span><span>•</span><span>${s.type==='ANONIMOWA'?'anonimowa':'udział zapisany'}</span></div><div class="survey-cta">${voted?'<span class="muted">Dziękujemy za udział w tej ankiecie.</span>':'<button class="btn red" onclick="openSurvey('+s.id+')">Otwórz ankietę <span aria-hidden="true">→</span></button>'}</div></div>`}
@@ -204,7 +229,7 @@ function startPage(){let active=state.surveys.filter(s=>!hasVotedSurvey(s.id)).l
 <div class="card class-rank"><div class="class-rank-head"><div><div class="class-rank-title"><div class="class-rank-badge">★</div><div><div class="eyebrow">AKTYWNOŚĆ SZKOŁY</div><h2 style="margin:3px 0 0;font-size:21px">Ranking najbardziej aktywnych klas</h2></div></div></div><div class="class-rank-note">Każda ankieta, wydarzenie, pomysł i opinia dokłada punkty do wyniku klasy.</div></div>
 <div class="class-rank-board">${state.classRanking.length?`<div class="class-podium">${state.classRanking.slice(0,3).map((x,i)=>`<div class="podium-card ${i===0?'first':''}"><div class="podium-rank">${['🥇','🥈','🥉'][i]}</div><div class="podium-class">${esc(x.className)}</div><div class="podium-points">${x.points} pkt</div></div>`).join('')}</div><div class="class-list">${state.classRanking.slice(3).map((x,i)=>`<div class="class-row"><div class="class-row-top"><div class="class-row-name"><span class="class-position">${i+4}.</span>${esc(x.className)}</div><b>${x.points} pkt</b></div><div class="class-bar"><i style="width:${Math.max(2,Math.round(x.points/Math.max(1,state.classRanking[0].points)*100))}%"></i></div></div>`).join('')}</div>`:`<div class="notice">Ranking pojawi się po utworzeniu kont uczniów i zdobyciu pierwszych punktów. Wyniki będą pochodziły z zapisanych działań.</div>`}</div>
 <div class="class-rank-foot"><span>Twoja klasa: <strong>${esc(state.student.class||'—')}</strong>${state.classRanking.length&&state.student.class&&state.classRanking.findIndex(x=>x.className===state.student.class)>=0?` • ${state.classRanking.findIndex(x=>x.className===state.student.class)+1}. miejsce`:''}</span><span>Twój wkład: <strong>${state.student.points} pkt</strong></span></div></div>
-<div class="activity-zone"><div class="activity-head"><div><div class="eyebrow">WEŹ UDZIAŁ</div><h2>Strefa aktywności</h2><div class="activity-sub">Wszystkie najważniejsze sposoby, w jakie możesz dziś zaangażować się w życie szkoły.</div></div><button class="btn ghost" onclick="go('profile')">Moja aktywność →</button></div><div class="activity-grid"><button class="activity-card" onclick="go('surveys')"><div class="activity-icon">✓</div><div><b>Ankiety</b><span>${active} ${active===1?'aktywna ankieta':'aktywnych ankiet'} do wypełnienia.</span></div><div class="activity-bottom"><small>+1 pkt za udział</small><span class="activity-arrow">→</span></div></button><button class="activity-card" onclick="go('events')"><div class="activity-icon">◫</div><div><b>Wydarzenia</b><span>Nadchodzące akcje i wydarzenia organizowane przez Samorząd.</span></div><div class="activity-bottom"><small>+3 pkt za zapis</small><span class="activity-arrow">→</span></div></button><button class="activity-card" onclick="go('registrations')"><div class="activity-icon">♙</div><div><b>Zapisy</b><span>${state.events.filter(e=>e.joined).length} ${state.events.filter(e=>e.joined).length===1?'wydarzenie zapisane':'wydarzenia zapisane'} w Twoim koncie.</span></div><div class="activity-bottom"><small>Sprawdź swoje zapisy</small><span class="activity-arrow">→</span></div></button><button class="activity-card" onclick="go('feedback')"><div class="activity-icon">★</div><div><b>Odpowiedzi zwrotne</b><span>${state.feedbackForms.filter(f=>f.status==='Aktywna'&&!f.done).length} aktywne formularze czekają na Twoją opinię.</span></div><div class="activity-bottom"><small>+2 pkt za udział</small><span class="activity-arrow">→</span></div></button></div></div>
+<div class="activity-zone"><div class="activity-head"><div><div class="eyebrow">WEŹ UDZIAŁ</div><h2>Strefa aktywności</h2><div class="activity-sub">Wszystkie najważniejsze sposoby, w jakie możesz dziś zaangażować się w życie szkoły.</div></div><button class="btn ghost" onclick="go('profile')">Moja aktywność →</button></div><div class="activity-grid"><button class="activity-card" onclick="go('surveys')"><div class="activity-icon">✓</div><div><b>Ankiety</b><span>${active} ${active===1?'aktywna ankieta':'aktywnych ankiet'} do wypełnienia.</span></div><div class="activity-bottom"><small>+1 pkt za udział</small><span class="activity-arrow">→</span></div></button><button class="activity-card" onclick="go('events')"><div class="activity-icon">◫</div><div><b>Wydarzenia</b><span>Nadchodzące akcje i wydarzenia organizowane przez Samorząd.</span></div><div class="activity-bottom"><small>+3 pkt za zapis</small><span class="activity-arrow">→</span></div></button><button class="activity-card" onclick="go('feedback')"><div class="activity-icon">★</div><div><b>Odpowiedzi zwrotne</b><span>${state.feedbackForms.filter(f=>f.status==='Aktywna'&&!f.done).length} aktywne formularze czekają na Twoją opinię.</span></div><div class="activity-bottom"><small>+2 pkt za udział</small><span class="activity-arrow">→</span></div></button></div></div>
 <div class="voice-strip"><div class="voice-intro"><div class="voice-icon">＋</div><div class="voice-copy"><b>Masz pomysł na szkołę?</b><span>Dodaj propozycję albo poprzyj pomysł innego ucznia. Wszystkie propozycje mają własną przestrzeń i jasny status.</span></div></div><div class="voice-actions"><button class="btn red" onclick="openIdea()">＋ Zgłoś pomysł</button><button class="btn ghost" onclick="go('ideas')">Przejdź do pomysłów →</button></div></div><div class="voice-featured">${state.ideas.slice().sort((a,b)=>b.support-a.support).slice(0,2).map(i=>`<div class="idea-feature"><div class="row"><span class="tag">${esc(i.cat)}</span><span class="tag ${i.status==='W trakcie'?'yellow':i.status==='Zrealizowany'?'green':i.status==='Nie możemy zrealizować'?'red':''}">${esc(i.status)}</span></div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p><div class="idea-feature-foot"><span class="idea-support-count">♡ ${i.support} poparć</span><button class="btn ghost" onclick="go('ideas')">Otwórz →</button></div></div>`).join('')}</div>
 <div class="section-head"><h2>Ostatnio na tablicy wpływu</h2><button class="btn ghost" onclick="go('impact')">Zobacz wszystko</button></div>
 <div class="grid grid2">${state.impact.slice(0,2).map(i=>`<div class="card"><span class="tag ${i.status==='ZREALIZOWANY'?'green':i.status==='W TRAKCIE'?'yellow':'red'}">${i.status}</span><h3>${esc(i.title)}</h3><p class="muted">${esc(i.text)}</p></div>`).join('')}</div>
@@ -237,31 +262,76 @@ function surveysPage(){
  <div class="grid grid2">${cards.join('')}</div>`, 'Ankiety', admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
 }
 
+
+function setEventFilter(value){eventFilter=value;render()}
+function eventDetails(id){
+ const e=state.events.find(x=>Number(x.id)===Number(id));if(!e)return;
+ const feedback=(state.feedbackForms||[]).find(f=>f.relatedEvent===e.title||f.event===e.title);
+ const regs=e.registrations||[],capacity=Number(e.capacity)||0;
+ const capacityLabel=capacity>0?regs.length+'/'+capacity+' miejsc':regs.length+' zapisów';
+ const feedbackAction=e.joined&&feedback?(feedback.done?'<span class="tag green">Opinia wysłana ✓</span>':feedback.status==='Aktywna'?'<button class="btn ghost" onclick="closeModal();studentFeedbackView('+feedback.id+')">★ Wypełnij opinię</button>':''):'';
+ openModal(esc(e.title),'<div class="event-detail-meta"><span class="tag red">'+esc(e.date)+'</span><span class="tag">⏰ '+esc(e.time||'Godzina do ustalenia')+'</span><span class="tag">📍 '+esc(e.place||'Miejsce do ustalenia')+'</span><span class="tag '+(e.status==='Otwarte'?'green':'')+'">'+(e.status==='Otwarte'?'Zapisy otwarte':'Zapisy zamknięte')+'</span></div><div class="event-detail-description">'+esc(e.desc||'Organizator nie dodał jeszcze opisu wydarzenia.')+'</div><div class="registration-meta"><span class="tag">♙ '+capacityLabel+'</span>'+(e.joined?'<span class="tag green">Jesteś zapisany ✓</span>':'')+'</div>'+(e.joined?'<div class="success" style="margin-top:12px">Twój udział jest zapisany. Wszystkie wydarzenia i zapisy znajdziesz w tej samej zakładce.</div>':'')+'<div class="registration-actions" style="margin-top:14px">'+(e.joined?'<button class="btn ghost" onclick="closeModal();setEventFilter(\'mine\')">Zobacz moje zapisy</button>':e.status==='Otwarte'?'<button class="btn red" onclick="closeModal();joinEvent('+e.id+')">Zapisz się · +3 pkt</button>':'<button class="btn ghost" disabled>Zapisy zamknięte</button>')+feedbackAction+'</div>');
+}
 function eventsPage(){
  const admin=state.role==='admin';
- return layout(`<div class="card"><div class="row"><div><b>${admin?'Centrum wydarzeń':'Nadchodzące wydarzenia'}</b><p class="muted">${admin?'Zarządzaj wydarzeniami i przechodź do powiązanych formularzy opinii.':'Zapisz się na wydarzenie, a później znajdź powiązany formularz w zakładce Odpowiedzi zwrotne.'}</p></div>${admin?'<button class="btn red" onclick="newEvent()">＋ Nowe wydarzenie</button>':''}</div></div>
- <div class="section-head"><h2>${admin?'Wszystkie wydarzenia':'Nadchodzące wydarzenia'}</h2><span class="muted">${state.events.length} pozycji</span></div>
- <div class="grid grid2">${state.events.map(e=>{
-   const f=(state.feedbackForms||[]).find(x=>x.relatedEvent===e.title || x.event===e.title);
-   return `<div class="card">
-      <div class="row"><span class="tag red">${esc(e.date)}</span><span class="muted">${esc(e.time)}</span></div>
-      <h3>${esc(e.title)}</h3><p class="muted">📍 ${esc(e.place)}</p><p>${esc(e.desc)}</p>
-      ${admin?
-       `<div class="mini-grid">
-         <div class="mini-stat"><span class="muted">Zapisy</span><b>${(e.registrations||[]).length}</b></div>
-         <div class="mini-stat"><span class="muted">Feedback</span><b>${f?(f.results?.responses||0):0}</b></div>
-         <div class="mini-stat"><span class="muted">Status opinii</span><b style="font-size:13px">${f?esc(f.status):'Brak formularza'}</b></div>
-       </div>
-       <div class="admin-tools">
-         <button class="btn red" onclick="adminEventView(${e.id})">👁 Podgląd</button>
-         ${f?`<button class="btn ghost" onclick="adminFeedbackFormView(${f.id})">★ Formularz opinii</button>`:'<button class="btn ghost" onclick="newFeedback()">＋ Utwórz formularz</button>'}
-         <button class="btn ghost" onclick="eventAttendees(${e.id})">👤 Zapisy</button><button class="btn ghost" onclick="toggleEvent(${e.id})">${e.status==='Otwarte'?'Zamknij zapisy':'Otwórz zapisy'}</button>
-       </div>`
-       :`<div class="row" style="margin-top:16px"><button class="btn ${e.joined?'ghost':'red'}" onclick="joinEvent(${e.id})">${e.joined?'ZAPISANO ✓':'ZAPISZ SIĘ'}</button><button class="btn ghost" onclick="go('registrations')">♙ Zapisy</button><span class="muted">+3 pkt za udział</span></div>
-          ${e.joined && f?`<div class="admin-tools"><button class="btn ghost" onclick="studentFeedbackView(${f.id})">★ Przejdź do odpowiedzi zwrotnej</button></div>`:`<div class="notice" style="margin-top:12px">Po wydarzeniu sprawdź zakładkę „Odpowiedzi zwrotne”, aby wypełnić formularz opinii.</div>`}`
-      }
-   </div>`;}).join('')}</div>`, 'Wydarzenia', admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
+ const events=state.events||[];
+ const getRegs=e=>(e.registrations||[]).length;
+ const isFull=e=>Number(e.capacity)>0&&getRegs(e)>=Number(e.capacity);
+ const openCount=events.filter(e=>e.status==='Otwarte').length;
+ const mineCount=events.filter(e=>!!e.joined).length;
+ const totalRegistrations=events.reduce((sum,e)=>sum+getRegs(e),0);
+ const availableCount=events.filter(e=>e.status==='Otwarte'&&!isFull(e)).length;
+ const filters=admin
+  ? [['all','Wszystkie'],['open','Otwarte'],['with-signups','Z zapisami'],['closed','Zakończone']]
+  : [['all','Wszystkie'],['mine','Moje zapisy'],['available','Wolne miejsca']];
+ if(!filters.some(([value])=>value===eventFilter))eventFilter='all';
+ const countFor=value=>{
+  if(value==='all')return events.length;
+  if(value==='mine')return mineCount;
+  if(value==='available')return availableCount;
+  if(value==='open')return openCount;
+  if(value==='closed')return events.filter(e=>e.status!=='Otwarte').length;
+  if(value==='with-signups')return events.filter(e=>getRegs(e)>0).length;
+  return 0;
+ };
+ const visible=events.filter(e=>{
+  if(eventFilter==='mine')return !!e.joined;
+  if(eventFilter==='available')return e.status==='Otwarte'&&!isFull(e);
+  if(eventFilter==='open')return e.status==='Otwarte';
+  if(eventFilter==='closed')return e.status!=='Otwarte';
+  if(eventFilter==='with-signups')return getRegs(e)>0;
+  return true;
+ });
+ const filterButtons=filters.map(([value,label])=>'<button type="button" class="'+(eventFilter===value?'active':'')+'" '+(eventFilter===value?'aria-pressed="true"':'aria-pressed="false"')+' onclick="setEventFilter(\''+value+'\')">'+label+'<span class="event-filter-count">'+countFor(value)+'</span></button>').join('');
+ const cards=visible.map(e=>{
+  const regs=e.registrations||[];
+  const count=regs.length;
+  const capacity=Number(e.capacity)||0;
+  const full=capacity>0&&count>=capacity;
+  const joined=!!e.joined;
+  const pct=capacity>0?Math.min(100,Math.round(count/capacity*100)):0;
+  const feedback=(state.feedbackForms||[]).find(f=>f.relatedEvent===e.title||f.event===e.title);
+  const capacityLabel=capacity>0?count+'/'+capacity+' miejsc':count+' zapisów';
+  const eventStatus=e.status==='Otwarte'?(full?'Brak miejsc':'Zapisy otwarte'):'Zapisy zamknięte';
+  const studentAction=joined
+   ? '<button type="button" class="btn ghost" onclick="eventDetails('+e.id+')">Szczegóły zapisu <span aria-hidden="true">→</span></button>'
+   : e.status!=='Otwarte'
+    ? '<button type="button" class="btn ghost" disabled>Zapisy zamknięte</button>'
+    : full
+     ? '<button type="button" class="btn ghost" disabled>Brak wolnych miejsc</button>'
+     : '<button type="button" class="btn red" onclick="joinEvent('+e.id+')">Zapisz się <span aria-hidden="true">→</span></button>';
+  const feedbackAction=joined&&feedback?(feedback.done?'<span class="tag green">Opinia wysłana ✓</span>':feedback.status==='Aktywna'?'<button type="button" class="btn ghost" onclick="studentFeedbackView('+feedback.id+')">★ Wypełnij opinię</button>':''):'';
+  const adminActions='<button type="button" class="btn ghost" onclick="adminEventView('+e.id+')">👁 Podgląd</button><button type="button" class="btn ghost" onclick="eventRegistrants('+e.id+')">👥 Lista zapisów ('+count+')</button>'+(feedback?'<button type="button" class="btn ghost" onclick="adminFeedbackFormView('+feedback.id+')">★ Formularz opinii</button>':'<button type="button" class="btn ghost" onclick="newFeedbackForEvent('+e.id+')">＋ Utwórz opinię</button>')+'<button type="button" class="btn '+(e.status==='Otwarte'?'ghost':'dark')+'" onclick="toggleEvent('+e.id+')">'+(e.status==='Otwarte'?'Zamknij zapisy':'Otwórz zapisy')+'</button>';
+  return '<div class="card event-card"><div class="event-card-top"><span class="tag red">📅 '+esc(e.date||'Termin do ustalenia')+'</span><span class="tag '+(e.status==='Otwarte'&&!full?'green':full&&!joined?'yellow':'')+'">'+(joined?'ZAPISANO ✓':eventStatus.toUpperCase())+'</span></div><h3>'+esc(e.title)+'</h3><p class="muted">📍 '+esc(e.place||'Miejsce do ustalenia')+' · ⏰ '+esc(e.time||'Godzina do ustalenia')+'</p><p class="event-description">'+esc(e.desc||'Organizator nie dodał jeszcze opisu wydarzenia.')+'</p><div class="registration-meta"><span class="tag">♙ '+capacityLabel+'</span>'+(joined?'<span class="tag green">Twój udział potwierdzony</span>':'')+(feedback?'<span class="tag">★ Opinia po wydarzeniu</span>':'')+'</div>'+(capacity>0?'<div class="capacity" role="progressbar" aria-label="Zajęte miejsca" aria-valuemin="0" aria-valuemax="'+capacity+'" aria-valuenow="'+Math.min(count,capacity)+'"><i style="width:'+pct+'%"></i></div>':'')+(admin?'<div class="mini-grid event-admin-stats"><div class="mini-stat"><span class="muted">Zapisy</span><b>'+count+'</b></div><div class="mini-stat"><span class="muted">Odpowiedzi</span><b>'+(feedback?(feedback.results?.responses||0):0)+'</b></div><div class="mini-stat"><span class="muted">Opinia</span><b style="font-size:12px">'+(feedback?esc(feedback.status):'Brak formularza')+'</b></div></div><div class="registration-actions">'+adminActions+'</div>':'<div class="registration-actions">'+studentAction+feedbackAction+'</div>')+'</div>';
+ }).join('');
+ const emptyMessage=eventFilter==='mine'
+  ? '<div class="event-empty"><div class="event-empty-mark">♙</div><b>Nie masz jeszcze zapisów</b><p class="muted">Wybierz wydarzenie, które Cię interesuje. Po zapisaniu pojawi się tutaj i na liście wszystkich wydarzeń.</p><button type="button" class="btn red" onclick="setEventFilter(\'all\')">Przeglądaj wydarzenia</button></div>'
+  : eventFilter==='available'
+   ? '<div class="event-empty"><div class="event-empty-mark">✓</div><b>Brak wydarzeń z wolnymi miejscami</b><p class="muted">Wszystkie aktualnie opublikowane wydarzenia są już pełne albo zapisy zostały zamknięte.</p><button type="button" class="btn ghost" onclick="setEventFilter(\'all\')">Pokaż wszystkie</button></div>'
+   : '<div class="event-empty"><div class="event-empty-mark">◫</div><b>Nie ma tu jeszcze wydarzeń</b><p class="muted">'+(admin?'Utwórz wydarzenie, aby uczniowie mogli poznać szczegóły i zapisać się w tym samym miejscu.':'Gdy Samorząd opublikuje wydarzenie, znajdziesz je tutaj. Sprawdź ponownie później.')+'</p>'+(admin?'<button type="button" class="btn red" onclick="newEvent()">＋ Utwórz wydarzenie</button>':'')+'</div>';
+ return layout('<div class="registration-hero events-hero"><div><div class="eyebrow">KALENDARZ SZKOLNYCH INICJATYW</div><h2>Wydarzenia</h2><p>'+(admin?'Publikuj wydarzenia, zarządzaj zapisami i przechodź do opinii po wydarzeniu — bez rozdzielania tych samych działań na osobne zakładki.':'Poznaj szczegóły, zapisz się i sprawdzaj swój udział. Wydarzenia oraz wszystkie Twoje zapisy są teraz w jednym miejscu.')+'</p></div><div class="event-hero-side">'+(admin?'<button type="button" class="btn red" onclick="newEvent()">＋ Nowe wydarzenie</button>':'<button type="button" class="btn ghost" onclick="setEventFilter(\'mine\')">♙ Moje zapisy ('+mineCount+')</button>')+'<div class="event-hero-mark" aria-hidden="true">◫</div></div></div><div class="registration-summary events-summary"><div class="card stat"><span class="muted">'+(admin?'Wszystkie wydarzenia':'Otwarte wydarzenia')+'</span><div class="n">'+(admin?events.length:openCount)+'</div><span class="muted">'+(admin?'opublikowanych w systemie':'aktualnie dostępnych')+'</span></div><div class="card stat"><span class="muted">'+(admin?'Otwarte zapisy':'Twoje zapisy')+'</span><div class="n">'+(admin?openCount:mineCount)+'</div><span class="muted">'+(admin?'wydarzeń przyjmuje zgłoszenia':'wydarzeń z potwierdzonym udziałem')+'</span></div><div class="card stat"><span class="muted">'+(admin?'Łącznie zapisów':'Wydarzenia z miejscami')+'</span><div class="n">'+(admin?totalRegistrations:availableCount)+'</div><span class="muted">'+(admin?'na wszystkie wydarzenia':'możesz jeszcze dołączyć')+'</span></div></div><div class="section-head"><div><h2>'+(admin?'Zarządzaj wydarzeniami':'Znajdź coś dla siebie')+'</h2><p class="muted" style="margin:6px 0 0">'+(admin?'Filtruj listę i zarządzaj uczestnikami, statusami oraz opiniami.':'Zapisz się jednym kliknięciem albo otwórz „Moje zapisy”, by szybko sprawdzić potwierdzone udziały.')+'</p></div><span class="muted">'+visible.length+' z '+events.length+'</span></div><div class="feedback-filter event-filterbar" role="group" aria-label="Filtr wydarzeń">'+filterButtons+'</div><div class="grid grid2">'+(cards||emptyMessage)+'</div>'+(admin?'<div class="notice" style="margin-top:16px">Jedno wydarzenie jest teraz centralnym miejscem dla limitu miejsc, listy uczestników i powiązanego formularza opinii. Zamknięcie zapisów nie usuwa istniejących rejestracji.</div>':'<div class="notice" style="margin-top:16px">Za zapis otrzymujesz +3 pkt. Jeśli wydarzenie ma limit miejsc, liczba dostępnych miejsc jest aktualizowana po zapisaniu przez serwer.</div>'),'Wydarzenia',admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
 }
+
 
 
 let feedbackFilter='active';
@@ -292,43 +362,7 @@ function feedbackCardAdmin(f){
  </div>`;
 }
 
-function registrationsPage(){
- const admin=state.role==='admin';
- const events=state.events||[];
- const total=events.reduce((n,e)=>n+(e.registrations||[]).length,0);
- const joined=events.filter(e=>e.joined).length;
- const open=events.filter(e=>(e.registrations||[]).length < (e.capacity||9999)).length;
- return layout(`
- <div class="registration-hero">
-   <div><div class="eyebrow">CENTRUM ZAPISÓW</div><h2>Zapisy na wydarzenia</h2><p>Osobny moduł do zapisów uczniów. Uczeń wybiera wydarzenie i potwierdza udział, a Samorząd widzi aktualną listę zapisanych osób.</p></div>
-   <div class="big7">♙</div>
- </div>
- <div class="registration-summary">
-   <div class="card stat"><span class="muted">${admin?'Łącznie zapisów':'Twoje zapisy'}</span><div class="n">${admin?total:joined}</div><span class="muted">${admin?'na wszystkie wydarzenia':'nadchodzących wydarzeń'}</span></div>
-   <div class="card stat"><span class="muted">Wydarzenia</span><div class="n">${events.length}</div><span class="muted">z aktywnymi zapisami</span></div>
-   <div class="card stat"><span class="muted">Wolne miejsca</span><div class="n">${open}</div><span class="muted">wydarzeń ma wolne miejsca</span></div>
- </div>
- <div class="section-head"><h2>${admin?'Zarządzanie zapisami':'Wybierz wydarzenie'}</h2><span class="muted">${events.length} wydarzenia</span></div>
- <div class="grid grid2">
- ${events.map(e=>{
-   const regs=e.registrations||[];
-   const cap=e.capacity||9999;
-   const pct=Math.min(100,Math.round(regs.length/cap*100));
-   return `<div class="card registration-card">
-     <div class="row"><span class="tag red">${esc(e.date)}</span><span class="muted">${esc(e.time)}</span></div>
-     <h3>${esc(e.title)}</h3><p class="muted">📍 ${esc(e.place)}</p><p>${esc(e.desc)}</p>
-     <div class="registration-meta"><span class="tag">♙ ${regs.length}/${cap} miejsc</span><span class="tag">${e.joined?'ZAPISANY ✓':'NIE ZAPISANO'}</span></div>
-     <div class="capacity"><i style="width:${pct}%"></i></div>
-     ${admin
-       ? `<div class="registration-actions"><button class="btn red" onclick="eventRegistrants(${e.id})">👥 Zobacz zapisanych (${regs.length})</button><button class="btn ghost" onclick="adminEventView(${e.id})">👁 Podgląd wydarzenia</button></div>`
-       : `<div class="registration-actions"><button class="btn ${e.joined?'ghost':'red'}" onclick="joinEvent(${e.id})">${e.joined?'ZAPISANO ✓':'ZAPISZ SIĘ'}</button><button class="btn ghost" onclick="go('events')">◫ Szczegóły wydarzenia</button></div>`
-     }
-   </div>`;
- }).join('')}
- </div>
- ${admin?'<div class="notice" style="margin-top:15px">Lista zapisów jest dostępna osobno od wydarzeń i od formularzy opinii. Administrator widzi imię, nazwisko i klasę każdego zapisującego się ucznia.</div>':'<div class="notice" style="margin-top:15px">Po zapisaniu wydarzenie pojawi się jako „ZAPISANY ✓”. Zapis i przyznane punkty są zapisywane na serwerze.</div>'}
- `,'Zapisy na wydarzenia',admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
-}
+function registrationsPage(){eventFilter=state.role==='admin'?'with-signups':'mine';state.page='events';return eventsPage();}
 
 function eventRegistrants(id){
  const e=state.events.find(x=>x.id===id); if(!e)return;
@@ -381,7 +415,7 @@ function setStudentEmail(id){const student=state.students.find(s=>Number(s.id)==
 async function saveStudentEmail(e,id){e.preventDefault();try{const email=document.getElementById('studentRecoveryEmail').value;const r=await api(`/api/admin/students/${id}/email`,{method:'PATCH',body:{email}});closeModal();await refreshWorkspace(false);toast(r.message)}catch(err){setUiError(err.message)}}
 async function setStudentActive(id,active){try{await api(`/api/admin/students/${id}/active`,{method:'PATCH',body:{active:active===true||active==='true'}});await refreshWorkspace();}catch(err){setUiError(err.message)}}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Skopiowano.')}catch{prompt('Skopiuj tekst:',text)}}
-function go(p){state.page=p;render()}
+function go(p){if(p==='registrations'){eventFilter=state.role==='admin'?'with-signups':'mine';p='events'}else if(p==='events'&&state.page!=='events'){eventFilter='all'}state.page=p;render()}
 function render(){if(!state.role){renderLogin();return}let c=state.role==='admin'?(state.page==='dash'?adminDashboard():state.page==='students'?studentsPage():state.page==='points'?pointsPage():state.page==='log'?logPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():adminDashboard()):(state.page==='start'?startPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():state.page==='profile'?profilePage():startPage());document.getElementById('root').innerHTML=c}
 function renderPinResetView(token){document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • bezpieczna zmiana PIN-u</div></div></div><h2>Ustaw nowy PIN</h2><p class="muted">Link jest jednorazowy i ważny przez 30 minut. Nowy PIN będzie miał od 6 do 12 cyfr.</p><form id="resetPinForm" class="form" onsubmit="completePinReset(event)"><input id="resetToken" type="hidden" value="${esc(token)}"><label for="newPin">Nowy PIN<input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><label for="newPinConfirm">Powtórz nowy PIN<input id="newPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><button class="btn red" type="submit">Zmień PIN</button></form><div id="resetPinMessage" role="status" aria-live="polite"></div><button class="btn ghost" style="width:100%;margin-top:12px" onclick="history.replaceState({},'',location.pathname);renderLogin()">Wróć do logowania</button></div></div>`}
 function renderLogin(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){renderPinResetView(resetToken);return}document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • szkolna platforma online</div></div></div><h2 style="margin-bottom:7px">Witaj</h2><p class="muted">Zaloguj się osobistym kodem i PIN-em.</p><div class="switch" role="group" aria-label="Wybierz typ konta"><button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button><button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button></div><form class="form" onsubmit="login(event)"><label for="code">Kod logowania<input id="code" name="code" autocomplete="username" placeholder="Wpisz swój kod" required></label><label for="pin">PIN<input id="pin" name="pin" autocomplete="current-password" inputmode="numeric" type="password" placeholder="Wpisz PIN" required></label><label for="rememberMe" style="display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.45;cursor:pointer"><input id="rememberMe" type="checkbox" style="width:17px;height:17px;flex:0 0 auto;margin:1px 0 0;accent-color:#b5121b"><span><b>Pamiętaj mnie na tym urządzeniu</b><br><span class="muted">Pozostaniesz zalogowany/a do 30 dni. Na komputerze współdzielonym zostaw opcję odznaczoną.</span></span></label><button class="btn red" type="submit">Zaloguj się</button></form><div style="display:grid;gap:8px;margin-top:13px"><button type="button" class="btn ghost" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>${loginRole==='student'?`<button type="button" class="btn ghost" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button><button type="button" class="btn ghost" onclick="openStudentRegistration()">Zarejestruj się</button>`:''}</div><div class="notice">${loginRole==='student'?'Pierwsze logowanie? Wybierz „Zarejestruj się”, wpisz przydzielony kod ucznia, ustaw PIN i dodaj swój e-mail.':'Dostęp administratora jest tworzony przez konfigurator platformy.'}</div>${serverAvailable?'':`<div class="notice" role="status" style="background:#fdebec;color:#8f0d15"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Spróbuj ponownie po chwili.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}<div class="muted" style="text-align:center;margin-top:18px;font-size:11px">Głos Uczniów • SLO7</div></div></div>`}
@@ -607,7 +641,7 @@ function openSurvey(id){
  openModal(esc(s.title),`<div class="survey-modal-intro"><div class="survey-modal-badges"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span><span class="tag">+${s.points} pkt</span><span class="tag">${qs.length} ${qs.length===1?'pytanie':'pytań'}</span></div><p>${esc(s.desc)}</p></div><form class="form survey-form" onsubmit="answerSurvey(event,${id})"><div class="survey-question-list">${fields}</div><button class="btn red survey-submit">Oddaj odpowiedzi <span aria-hidden="true">→</span></button></form><div class="notice">${s.type==='ANONIMOWA'?'🔒 Ankieta anonimowa — odpowiedzi nie są przypisywane do konkretnego ucznia.':'✓ Twój udział jest zapisywany tylko po to, aby zapobiec wielokrotnemu głosowaniu.'}</div>`);
 }
 async function answerSurvey(e,id){e.preventDefault();if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const s=state.surveys.find(x=>x.id===id);if(!s)return;if(hasVotedSurvey(id)){closeModal();toast('W tej ankiecie możesz zagłosować tylko raz.');return;}const qs=s.questionSet||[];for(const q of qs.filter(q=>q.required)){const el=document.querySelector(`[data-survey-q="${q.id}"]`);if(!el||!el.value){alert('Uzupełnij wszystkie wymagane pytania.');return;}}const answers=qs.map(q=>({questionId:q.id,answer:document.querySelector(`[data-survey-q="${q.id}"]`)?.value||''}));try{const result=await api('/api/student/vote',{method:'POST',body:{surveyId:id,answers}});closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
-async function joinEvent(id){if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const e=state.events.find(x=>x.id===id);if(!e)return;if(e.joined){go('registrations');toast('Jesteś już zapisany na to wydarzenie.');return}try{const result=await api('/api/student/register',{method:'POST',body:{eventId:id}});await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+async function joinEvent(id){if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const e=state.events.find(x=>Number(x.id)===Number(id));if(!e)return;if(e.joined){eventFilter='mine';state.page='events';render();toast('Jesteś już zapisany na to wydarzenie.');return}if(e.status!=='Otwarte'){toast('Zapisy na to wydarzenie są zamknięte.');return}const capacity=Number(e.capacity)||0;if(capacity>0&&(e.registrations||[]).length>=capacity){toast('To wydarzenie nie ma już wolnych miejsc.');return}try{const result=await api('/api/student/register',{method:'POST',body:{eventId:id}});await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
 function hasSupportedIdea(id){return Array.isArray(state.student.ideaSupports)&&state.student.ideaSupports.includes(id)}
 async function supportIdea(id){if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const i=state.ideas.find(x=>x.id===id);if(!i)return;if(i.own){toast('Nie możesz poprzeć własnego pomysłu.');return}if(hasSupportedIdea(id)){toast('Ten pomysł został już przez Ciebie poparty.');return}try{const result=await api(`/api/student/ideas/${id}/support`,{method:'POST',body:{}});await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
 function openIdea(){if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}openModal('Zgłoś pomysł',`<form class="form" onsubmit="submitIdea(event)"><label>Tytuł<input id="ititle" placeholder="np. Turniej piłki nożnej" required></label><label>Opis<textarea id="idesc" placeholder="Na czym polega pomysł i dlaczego warto go zrealizować?" required></textarea></label><label>Kategoria<select id="icat"><option>Sport</option><option>Wydarzenia</option><option>Szkoła</option><option>Integracja</option><option>Nauka</option><option>Inne</option></select></label><button class="btn red">Wyślij pomysł</button></form><div class="notice">Twój pomysł otrzyma status „Analizujemy”, gdy samorząd go zobaczy.</div>`)}
