@@ -1,6 +1,6 @@
 require('dotenv').config();
 const readline = require('node:readline/promises');
-const db = require('../db');
+const db = require('./db');
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
 (async () => {
