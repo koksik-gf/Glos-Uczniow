@@ -12,4 +12,5 @@ for (const expected of ['name="viewport"', 'name="theme-color"', 'function rende
 if (html.includes('1A-9131-A') || html.includes('7B-4829-X') || html.includes('1111')) throw new Error('Znaleziono przykładowe dane logowania.');
 if (html.includes("navItem('registrations','Zapisy na wydarzenia')") || html.includes("['dash','surveys','ideas','registrations','feedback','impact']")) throw new Error('Wydarzenia i zapisy muszą być jednym modułem nawigacji.');
 if (html.includes('onsubmit="createEvent(event)"')) throw new Error('Formularz wydarzeń powinien używać jawnego obsługiwacza submit.');
+if (!html.includes('addEventListener("submit",createEvent)')) throw new Error('Formularz wydarzeń musi mieć jawnie podpięty submit.');
 console.log(`OK: sprawdzono składnię ${scripts.length} skryptu/skryptów i podstawowe wymagania strony responsywnej.`);
