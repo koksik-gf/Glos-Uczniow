@@ -529,6 +529,36 @@ app.post('/api/student/feedback/:id/submit', auth, role('student'), sameOrigin, 
 app.get('*', (req,res,next) => { if (req.path.startsWith('/api/')) return res.status(404).json({message:'Nie znaleziono endpointu.'}); res.sendFile(path.join(__dirname,'public','index.html')); });
 app.use((err, _req, res, _next) => { console.error(err); res.status(500).json({message:'Wystąpił błąd serwera. Spróbuj ponownie.'}); });
 
+function ensureBootstrapAdministrator() {
+  const count = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get().n;
+  if (count > 0) return true;
+
+  const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\s+/g, '');
+  const pinHash = String(process.env.BOOTSTRAP_ADMIN_PIN_HASH || '').trim();
+  const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
+  const displayName = bodyText(process.env.BOOTSTRAP_ADMIN_NAME || 'Administrator SLO7', 120) || 'Administrator SLO7';
+
+  // Keep only the bcrypt hash in Render environment; never store or log the raw PIN.
+  if (!/^[A-Z0-9-]{6,48}$/.test(code) || !/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(pinHash) || !validEmail(email)) {
+    return false;
+  }
+  if (db.prepare('SELECT id FROM users WHERE login_code=?').get(code)) {
+    console.error('Nie utworzono początkowego administratora: kod logowania jest już zajęty.');
+    return false;
+  }
+  try {
+    db.prepare("INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'admin',NULL,?,?,?)")
+      .run(displayName, email, code, pinHash);
+    console.log('Utworzono początkowe konto administratora z konfiguracji wdrożenia.');
+    return true;
+  } catch (err) {
+    console.error('Nie udało się utworzyć początkowego administratora:', err.message);
+    return false;
+  }
+}
+
+ensureBootstrapAdministrator();
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
   const admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get().n;
