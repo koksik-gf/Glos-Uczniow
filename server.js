@@ -236,7 +236,9 @@ function eventForClient(event, userId, admin) {
 function buildWorkspace(user) {
   const admin = user.role === 'admin';
   const surveysRows = db.prepare(`SELECT * FROM surveys ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
-  const eventRows = db.prepare(`SELECT * FROM events ${admin ? '' : "WHERE status='open'"} ORDER BY created_at DESC`).all();
+  const eventRows = admin
+    ? db.prepare('SELECT * FROM events ORDER BY created_at DESC').all()
+    : db.prepare("SELECT * FROM events WHERE status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?) ORDER BY created_at DESC").all(user.id);
   const feedbackRows = db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
   const ideasRows = db.prepare('SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id GROUP BY i.id ORDER BY i.created_at DESC').all();
   const impactsRows = db.prepare('SELECT * FROM impacts ORDER BY created_at DESC').all();
