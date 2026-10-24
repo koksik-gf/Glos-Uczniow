@@ -437,8 +437,20 @@ app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, (req
 app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, (req,res)=>{
   const title=bodyText(req.body?.title,120), date=bodyText(req.body?.date,80), time=bodyText(req.body?.time,20), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
   if(title.length<2||!date||!time||place.length<2)return res.status(400).json({message:'Uzupełnij nazwę, datę, godzinę i miejsce.'});
-  const info=db.prepare('INSERT INTO events(title,date,time,place,description,capacity,status,created_by) VALUES(?,?,?,?,?,?,\'open\',?)').run(title,date,time,place,description,capacity,req.user.id);
-  logAudit(req.user.id,'created','event',info.lastInsertRowid,{title});res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Wydarzenie opublikowano.'});
+  try {
+    // Zapis wydarzenia i wpisu w dzienniku muszą się udać razem albo zostać wycofane razem.
+    const saveEvent=db.transaction(()=>{
+      const info=db.prepare("INSERT INTO events(title,date,time,place,description,capacity,status,created_by) VALUES(?,?,?,?,?,?,'open',?)").run(title,date,time,place,description,capacity,req.user.id);
+      const id=Number(info.lastInsertRowid);
+      logAudit(req.user.id,'created','event',id,{title});
+      return id;
+    });
+    const id=saveEvent();
+    return res.status(201).json({ok:true,id,message:'Wydarzenie opublikowano.'});
+  } catch(err) {
+    console.error('[events.create] Nie udało się zapisać wydarzenia:',err && (err.code||err.name)||'Error',err && err.message||'nieznany błąd');
+    return res.status(500).json({message:'Serwer nie zapisał wydarzenia. Spróbuj ponownie. Jeśli problem się powtarza, administrator może sprawdzić logi serwera.'});
+  }
 });
 app.patch('/api/admin/events/:id/status', auth, role('admin'), sameOrigin, (req,res)=>{
   const id=Number(req.params.id), status=req.body?.status==='open'?'open':req.body?.status==='closed'?'closed':null;if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});

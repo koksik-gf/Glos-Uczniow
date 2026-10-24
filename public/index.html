@@ -686,8 +686,49 @@ function renderSurveyBuilderQuestions(){
 function removeSurveyBuilderQuestion(i){window.surveyQuestions.splice(i,1);renderSurveyBuilderQuestions()}
 async function createSurvey(e){e.preventDefault();if(!(window.surveyQuestions||[]).length){alert('Dodaj przynajmniej jedno pytanie.');return}try{const result=await api('/api/admin/surveys',{method:'POST',body:{title:document.getElementById('nt').value,description:document.getElementById('nd').value,type:document.getElementById('nty').value,points:Number(document.getElementById('np').value||1),questions:window.surveyQuestions}});window.surveyQuestions=[];closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
 
-function newEvent(){openModal('Nowe wydarzenie',`<form class="form" onsubmit="createEvent(event)"><label>Nazwa<input id="et" placeholder="Nazwa wydarzenia" required></label><label>Data<input id="ed" placeholder="np. 20 października" required></label><label>Godzina<input id="eh" placeholder="15:30" required></label><label>Miejsce<input id="ep" placeholder="np. Aula" required></label><label>Opis<textarea id="ex"></textarea></label><label>Limit miejsc<input id="ecap" type="number" min="1" max="1000" value="30" required></label><button class="btn red">Opublikuj wydarzenie</button></form>`)}
-async function createEvent(e){e.preventDefault();try{const result=await api('/api/admin/events',{method:'POST',body:{title:document.getElementById('et').value,date:document.getElementById('ed').value,time:document.getElementById('eh').value,place:document.getElementById('ep').value,description:document.getElementById('ex').value,capacity:Number(document.getElementById('ecap')?.value||30)}});closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
+function newEvent(){openModal('Nowe wydarzenie',`<form id="eventCreateForm" class="form" novalidate><div id="eventCreateMessage" aria-live="polite"></div><label>Nazwa<input id="et" placeholder="Nazwa wydarzenia" required></label><label>Data<input id="ed" placeholder="np. 20 października" required></label><label>Godzina<input id="eh" placeholder="15:30" required></label><label>Miejsce<input id="ep" placeholder="np. Aula" required></label><label>Opis<textarea id="ex"></textarea></label><label>Limit miejsc<input id="ecap" type="number" min="1" max="1000" value="30" required></label><button class="btn red" type="submit">Opublikuj wydarzenie</button></form>`);document.getElementById("eventCreateForm")?.addEventListener("submit",createEvent)}
+async function createEvent(e){
+ e.preventDefault();
+ const form=e.currentTarget||document.getElementById('eventCreateForm');
+ if(!form)return;
+ if(state.role!=='admin'){setUiError('Tylko administrator może publikować wydarzenia.');return}
+ if(!form.checkValidity()){form.reportValidity();return}
+ const title=document.getElementById('et').value.trim();
+ const date=document.getElementById('ed').value.trim();
+ const time=document.getElementById('eh').value.trim();
+ const place=document.getElementById('ep').value.trim();
+ const description=document.getElementById('ex').value.trim();
+ const capacity=Number(document.getElementById('ecap').value);
+ const message=document.getElementById('eventCreateMessage');
+ const button=form.querySelector('button[type="submit"]');
+ if(title.length<2||place.length<2||!date||!time||!Number.isInteger(capacity)||capacity<1||capacity>1000){
+   if(message)message.innerHTML='<div class="notice" role="alert">Sprawdź nazwę, datę, godzinę, miejsce i limit miejsc (od 1 do 1000).</div>';
+   form.reportValidity();return;
+ }
+ if(button){button.disabled=true;button.textContent='Publikowanie…';button.setAttribute('aria-busy','true')}
+ if(message)message.innerHTML='<p class="muted" role="status">Zapisuję wydarzenie na serwerze…</p>';
+ let result;
+ try{
+   result=await api('/api/admin/events',{method:'POST',body:{title,date,time,place,description,capacity}});
+   if(!result||result.ok!==true||!Number.isInteger(Number(result.id)))throw new Error('Serwer nie potwierdził zapisu wydarzenia. Spróbuj ponownie.');
+ }catch(err){
+   if(message)message.innerHTML='<div class="notice" role="alert"><b>Nie udało się opublikować wydarzenia.</b><br>'+esc(err.message||'Nieznany błąd.')+'<br>Wpisane dane zostały zachowane — popraw je lub spróbuj ponownie.</div>';
+   else setUiError(err.message);
+   if(button){button.disabled=false;button.textContent='Spróbuj ponownie';button.removeAttribute('aria-busy')}
+   return;
+ }
+ const saved={id:Number(result.id),title,date,time,place,desc:description,joined:false,capacity,registrations:[],feedback:null,status:'Otwarte'};
+ closeModal();
+ try{
+   await refreshWorkspace(false);
+ }catch(refreshError){
+   state.events=[saved,...(state.events||[]).filter(item=>Number(item.id)!==saved.id)];
+ }
+ eventFilter='all';
+ state.page='events';
+ render();
+ toast(result.message||'Wydarzenie opublikowano.');
+}
 function newImpact(){openModal('Opublikuj rezultat',`<form class="form" onsubmit="createImpact(event)"><label>Tytuł<input id="pt" placeholder="np. Turniej piłki nożnej" required></label><label>Status<select id="ps"><option>ZREALIZOWANY</option><option>W TRAKCIE</option><option>ANALIZUJEMY</option><option>NIE MOŻEMY ZREALIZOWAĆ</option></select></label><label>Komunikat<textarea id="px" required></textarea></label><button class="btn red">Opublikuj</button></form>`)}
 async function createImpact(e){e.preventDefault();if(state.role!=='admin'){toast('Ta funkcja jest dostępna tylko administratorowi.');return}try{await api('/api/admin/impact',{method:'POST',body:{title:document.getElementById('pt').value,status:document.getElementById('ps').value,description:document.getElementById('px').value}});closeModal();await refreshWorkspace();toast('Rezultat opublikowany na Tablicy wpływu.')}catch(err){setUiError(err.message)}}
 function toast(msg){let x=document.createElement('div');x.className='toast';x.setAttribute('role','status');x.textContent=msg;x.style='position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));max-width:min(420px,calc(100vw - 24px));z-index:50;background:#171717;color:#fff;padding:12px 16px;border-radius:11px;font-weight:700;font-size:13px;line-height:1.4;box-shadow:0 10px 30px #0003';document.body.appendChild(x);setTimeout(()=>x.remove(),2200)}
