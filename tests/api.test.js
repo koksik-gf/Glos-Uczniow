@@ -57,7 +57,7 @@ test('package exposes the test suite and the missing local env template is docum
 
 test('initial admin can be provisioned from Render PIN secret without manually generating a bcrypt hash', () => {
   assert.match(server, /process\.env\.BOOTSTRAP_ADMIN_PIN\s*\|\|\s*''/);
-  assert.match(server, /if \(!\^\\d\{6,12\}\$\/.test\(configuredPin\)\)/);
+  assert.ok(server.includes("if (!/^\\d{6,12}$/.test(configuredPin))"));
   assert.match(server, /pinHash = bcrypt\.hashSync\(configuredPin, 12\)/);
   assert.match(server, /if \(count > 0\) return true/);
   assert.match(server, /A PIN is hashed only when the database has no administrator/);
