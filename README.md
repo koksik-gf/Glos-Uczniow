@@ -85,6 +85,18 @@ Plik `render.yaml.example` jest przykładową konfiguracją dla Render, skonfigu
 - [Render: uruchamianie aplikacji webowych](https://render.com/docs/web-services)
 - [Render: ceny](https://render.com/pricing)
 
+### Dane pierwszego administratora na Renderze
+
+W Render → Environment ustaw:
+- `BOOTSTRAP_ADMIN_CODE` — własny kod logowania (6–48 znaków: A–Z, cyfry, myślniki);
+- `BOOTSTRAP_ADMIN_PIN` — własny PIN składający się z 6–12 cyfr;
+- `BOOTSTRAP_ADMIN_EMAIL` — adres e-mail do odzyskiwania dostępu;
+- `BOOTSTRAP_ADMIN_NAME` — opcjonalnie `Administrator SLO7`.
+
+Aplikacja automatycznie zaszyfruje PIN bcrypt i zapisze w bazie wyłącznie hash. Nie trzeba samodzielnie generować `BOOTSTRAP_ADMIN_PIN_HASH`. Ta konfiguracja tworzy konto tylko wtedy, gdy baza nie zawiera administratora; nie zmienia istniejącego konta. Nie wpisuj tych wartości do repozytorium ani do logów.
+
+**Uwaga dotycząca aktualnej usługi:** przed usunięciem `BOOTSTRAP_ADMIN_PIN` sprawdź, czy baza ma trwałe miejsce zapisu. Bez trwałego dysku plik SQLite może zniknąć przy ponownym wdrożeniu, a konto będzie musiało zostać utworzone ponownie z konfiguracji.
+
 ### Kroki wdrożenia na Render
 
 1. Umieść zawartość tego folderu w prywatnym repozytorium Git, do którego dostęp ma osoba odpowiedzialna za wdrożenie.
