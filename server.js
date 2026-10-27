@@ -38,7 +38,25 @@ if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32 || APP_SECRET =
 app.disable('x-powered-by');
 // Docelowy hosting działa za jednym zaufanym reverse proxy.
 if (process.env.TRUST_PROXY === '1' || process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
-app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+// CSP w trybie Report-Only pozwala wykryć naruszenia przed egzekwowaniem polityki.
+app.use(helmet({
+  contentSecurityPolicy: {
+    reportOnly: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      baseUri: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      formAction: ["'self'"],
+      imgSrc: ["'self'", "data:", "https:"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      connectSrc: ["'self'"],
+      upgradeInsecureRequests: isProd ? [] : null,
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}));
 // Dane sesji, uczniów i ankiet nie mogą być przechowywane w cache HTTP.
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store, private, max-age=0'); res.set('Pragma', 'no-cache'); next(); });
 app.use(express.json({ limit: '300kb' }));
@@ -227,8 +245,12 @@ function eventForClient(event, userId, admin) {
     FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id);
   const joined = !!db.prepare('SELECT 1 FROM event_registrations WHERE event_id=? AND user_id=?').get(event.id, userId);
   const registrationCount = Number(db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id).n);
-  const feedbackAgg = db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg, MAX(note) AS note FROM event_feedback WHERE event_id=?').get(event.id);
-  const feedback = event.feedback_enabled ? { avg: feedbackAgg.count ? Math.round(feedbackAgg.avg * 10) / 10 : 0, count: feedbackAgg.count, note: feedbackAgg.note || 'Formularz opinii jest otwarty.' } : null;
+  const feedbackAgg = db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg FROM event_feedback WHERE event_id=?').get(event.id);
+  // Prywatne komentarze nie trafiają do danych wydarzenia zwracanych uczniom.
+  const feedback = event.feedback_enabled ? {
+    avg: feedbackAgg.count ? Math.round(feedbackAgg.avg * 10) / 10 : 0,
+    count: Number(feedbackAgg.count),
+  } : null;
   return { id: event.id, title: event.title, date: event.date, time: event.time, place: event.place, desc: event.description,
     capacity: event.capacity, joined, status: event.status === 'open' ? 'Otwarte' : 'Zamknięte', feedback,
     registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : Array.from({length: registrationCount}, () => ({ name: '', class: '' })) };
@@ -237,8 +259,8 @@ function buildWorkspace(user) {
   const admin = user.role === 'admin';
   const surveysRows = db.prepare(`SELECT * FROM surveys ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
   const eventRows = admin
-    ? db.prepare('SELECT * FROM events ORDER BY created_at DESC').all()
-    : db.prepare("SELECT * FROM events WHERE status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?) ORDER BY created_at DESC").all(user.id);
+    ? db.prepare("SELECT * FROM events ORDER BY CASE WHEN date >= date('now') THEN 0 ELSE 1 END, date ASC, time ASC, created_at DESC").all()
+    : db.prepare("SELECT * FROM events WHERE status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?) ORDER BY CASE WHEN date >= date('now') THEN 0 ELSE 1 END, date ASC, time ASC, created_at DESC").all(user.id);
   const feedbackRows = db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
   const ideasRows = db.prepare('SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id GROUP BY i.id ORDER BY i.created_at DESC').all();
   const impactsRows = db.prepare('SELECT * FROM impacts ORDER BY created_at DESC').all();
@@ -435,8 +457,11 @@ app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, (req
   const id=Number(req.params.id); const info=db.prepare('UPDATE surveys SET status=? WHERE id=?').run(status,id); if(!info.changes)return res.status(404).json({message:'Nie znaleziono ankiety.'}); logAudit(req.user.id,'updated','survey',id,{status}); res.json({ok:true});
 });
 app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, (req,res)=>{
-  const title=bodyText(req.body?.title,120), date=bodyText(req.body?.date,80), time=bodyText(req.body?.time,20), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
-  if(title.length<2||!date||!time||place.length<2)return res.status(400).json({message:'Uzupełnij nazwę, datę, godzinę i miejsce.'});
+  const title=bodyText(req.body?.title,120), date=String(req.body?.date||'').trim(), time=String(req.body?.time||'').trim(), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
+  // Kanoniczne formaty pozwalają walidować dane i sortować wydarzenia chronologicznie.
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date;
+  const validTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+  if(title.length<2||!validDate||!validTime||place.length<2)return res.status(400).json({message:'Podaj nazwę, prawidłową datę i godzinę oraz miejsce wydarzenia.'});
   try {
     // Zapis wydarzenia i wpisu w dzienniku muszą się udać razem albo zostać wycofane razem.
     const saveEvent=db.transaction(()=>{
@@ -548,12 +573,23 @@ function ensureBootstrapAdministrator() {
   if (count > 0) return true;
 
   const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\s+/g, '');
-  const pinHash = String(process.env.BOOTSTRAP_ADMIN_PIN_HASH || '').trim();
+  const configuredPin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
+  let pinHash = String(process.env.BOOTSTRAP_ADMIN_PIN_HASH || '').trim();
   const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
   const displayName = bodyText(process.env.BOOTSTRAP_ADMIN_NAME || 'Administrator SLO7', 120) || 'Administrator SLO7';
 
-  // Keep only the bcrypt hash in Render environment; never store or log the raw PIN.
+  // Preferred setup: Render keeps the PIN as a secret env var; only its bcrypt hash is stored in SQLite.
+  // A PIN is hashed only when the database has no administrator. This never resets an existing account.
+  if (configuredPin) {
+    if (!/^\d{6,12}$/.test(configuredPin)) {
+      console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PIN musi mieć 6–12 cyfr.');
+      return false;
+    }
+    pinHash = bcrypt.hashSync(configuredPin, 12);
+  }
+  // Legacy hash-only setup remains supported for deployments already using it.
   if (!/^[A-Z0-9-]{6,48}$/.test(code) || !/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(pinHash) || !validEmail(email)) {
+    console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_CODE, BOOTSTRAP_ADMIN_PIN (6–12 cyfr) i BOOTSTRAP_ADMIN_EMAIL.');
     return false;
   }
   if (db.prepare('SELECT id FROM users WHERE login_code=?').get(code)) {

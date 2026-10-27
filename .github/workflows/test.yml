@@ -1,0 +1,26 @@
+name: Testy aplikacji
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v4
+      - name: Ustaw Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Zainstaluj zależności
+        run: npm install
+      - name: Sprawdź składnię i testy regresyjne
+        run: npm test

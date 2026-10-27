@@ -2,6 +2,8 @@
 
 **To jest strona internetowa, nie program do pobrania.** Uczeń otwiera jeden adres w przeglądarce na telefonie, tablecie lub komputerze. Nie ma pliku instalacyjnego, sklepu z aplikacjami ani konieczności instalowania czegokolwiek. Widok dostosowuje się do szerokości ekranu.
 
+> **Ważne przed użyciem szkolnym:** nie deklaruj pełnej anonimowości, dopóki szkoła nie zatwierdzi modelu prywatności i nie zostaną wykonane testy. Samo ukrycie nazwiska nie chroni przed korelacją głosów z dziennikiem zdarzeń.
+
 ## Co jest w paczce
 
 - responsywny interfejs ucznia i administratora na bazie prototypu Beta v7.5.1;
@@ -110,6 +112,24 @@ Przykład dla administratora strony (zastąp adres adresem po wdrożeniu):
 ```
 
 Jeśli szkoła chce adres w swojej domenie, np. `glos.domena-szkoly.pl`, administrator domeny musi dodać rekord DNS, a hosting musi obsługiwać domenę i HTTPS. Nie znam adresu witryny ani ustawień DNS SLO7, więc nie podmieniam ich na zgadywany adres.
+
+### Konfiguracja środowiska
+
+1. Skopiuj `.env.example` do `.env` wyłącznie lokalnie.
+2. Ustaw w hostingu losowy `APP_SECRET` (co najmniej 32 znaki). Nigdy nie commituj produkcyjnych sekretów.
+3. `DB_PATH` musi wskazywać trwałe miejsce zapisu. Przy SQLite w kontenerze bez trwałego dysku dane mogą zniknąć po restarcie lub wdrożeniu.
+4. Odzyskiwanie konta przez e-mail wymaga prawidłowego SMTP; przetestuj je na koncie testowym.
+5. Konfiguracja kopii zapasowych nie jest potwierdzona samym kodem. Wykonaj kopię i test odtworzenia w oddzielnym środowisku.
+
+## Konfiguracja pierwszego administratora na Renderze
+
+Jeżeli baza jest pusta, aplikacja może utworzyć pierwsze konto administratora ze zmiennych środowiskowych. W Render → Environment dodaj:
+- `BOOTSTRAP_ADMIN_CODE` — kod logowania (6–48 znaków: litery A–Z, cyfry i myślniki);
+- `BOOTSTRAP_ADMIN_PIN` — PIN w postaci sekretnej zmiennej (6–12 cyfr);
+- `BOOTSTRAP_ADMIN_EMAIL` — e-mail odzyskiwania;
+- `BOOTSTRAP_ADMIN_NAME` — opcjonalnie, np. `Administrator SLO7`.
+
+Przy starcie aplikacja hashuje PIN bcrypt i zapisuje w bazie wyłącznie hash. Nie zapisuje ani nie loguje PIN-u wprost. Zmienne `BOOTSTRAP_ADMIN_*` tworzą konto **wyłącznie wtedy, gdy w bazie nie ma administratora**; nie służą do resetowania istniejącego konta. Po potwierdzeniu utworzenia konta usuń `BOOTSTRAP_ADMIN_PIN` z Environment i zachowaj dane logowania w bezpiecznym miejscu. Nie wpisuj prawdziwych sekretów do repozytorium.
 
 ## 5. Ustawienia i dane
 
