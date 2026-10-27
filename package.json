@@ -10,7 +10,9 @@
     "set-admin-email": "node set-admin-email.js",
     "seed-test-student": "node scripts/seed-test-student.js",
     "check": "node --check server.js && node --check db.js && node --check scripts/setup-admin.js && node --check set-admin-email.js && node --check scripts/set-admin-credentials.js && node --check scripts/seed-test-student.js && node scripts/check-frontend.js",
-    "set-admin-credentials": "node scripts/set-admin-credentials.js"
+    "set-admin-credentials": "node scripts/set-admin-credentials.js",
+    "test:api": "node --test tests/api.test.js",
+    "test": "npm run check && npm run test:api"
   },
   "engines": {
     "node": ">=20"
