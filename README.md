@@ -121,6 +121,16 @@ Jeśli szkoła chce adres w swojej domenie, np. `glos.domena-szkoly.pl`, adminis
 4. Odzyskiwanie konta przez e-mail wymaga prawidłowego SMTP; przetestuj je na koncie testowym.
 5. Konfiguracja kopii zapasowych nie jest potwierdzona samym kodem. Wykonaj kopię i test odtworzenia w oddzielnym środowisku.
 
+## Konfiguracja pierwszego administratora na Renderze
+
+Jeżeli baza jest pusta, aplikacja może utworzyć pierwsze konto administratora ze zmiennych środowiskowych. W Render → Environment dodaj:
+- `BOOTSTRAP_ADMIN_CODE` — kod logowania (6–48 znaków: litery A–Z, cyfry i myślniki);
+- `BOOTSTRAP_ADMIN_PIN` — PIN w postaci sekretnej zmiennej (6–12 cyfr);
+- `BOOTSTRAP_ADMIN_EMAIL` — e-mail odzyskiwania;
+- `BOOTSTRAP_ADMIN_NAME` — opcjonalnie, np. `Administrator SLO7`.
+
+Przy starcie aplikacja hashuje PIN bcrypt i zapisuje w bazie wyłącznie hash. Nie zapisuje ani nie loguje PIN-u wprost. Zmienne `BOOTSTRAP_ADMIN_*` tworzą konto **wyłącznie wtedy, gdy w bazie nie ma administratora**; nie służą do resetowania istniejącego konta. Po potwierdzeniu utworzenia konta usuń `BOOTSTRAP_ADMIN_PIN` z Environment i zachowaj dane logowania w bezpiecznym miejscu. Nie wpisuj prawdziwych sekretów do repozytorium.
+
 ## 5. Ustawienia i dane
 
 - `APP_SECRET` — długi, losowy sekret; w produkcji serwer odmawia startu bez prawidłowej wartości.
