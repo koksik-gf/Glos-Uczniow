@@ -459,8 +459,8 @@ app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, (req
 app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, (req,res)=>{
   const title=bodyText(req.body?.title,120), date=String(req.body?.date||'').trim(), time=String(req.body?.time||'').trim(), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
   // Kanoniczne formaty pozwalają walidować dane i sortować wydarzenia chronologicznie.
-  const validDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date;
-  const validTime = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time);
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date;
+  const validTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
   if(title.length<2||!validDate||!validTime||place.length<2)return res.status(400).json({message:'Podaj nazwę, prawidłową datę i godzinę oraz miejsce wydarzenia.'});
   try {
     // Zapis wydarzenia i wpisu w dzienniku muszą się udać razem albo zostać wycofane razem.
