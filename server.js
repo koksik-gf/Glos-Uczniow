@@ -573,12 +573,23 @@ function ensureBootstrapAdministrator() {
   if (count > 0) return true;
 
   const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\s+/g, '');
-  const pinHash = String(process.env.BOOTSTRAP_ADMIN_PIN_HASH || '').trim();
+  const configuredPin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
+  let pinHash = String(process.env.BOOTSTRAP_ADMIN_PIN_HASH || '').trim();
   const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
   const displayName = bodyText(process.env.BOOTSTRAP_ADMIN_NAME || 'Administrator SLO7', 120) || 'Administrator SLO7';
 
-  // Keep only the bcrypt hash in Render environment; never store or log the raw PIN.
+  // Preferred setup: Render keeps the PIN as a secret env var; only its bcrypt hash is stored in SQLite.
+  // A PIN is hashed only when the database has no administrator. This never resets an existing account.
+  if (configuredPin) {
+    if (!/^\d{6,12}$/.test(configuredPin)) {
+      console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PIN musi mieć 6–12 cyfr.');
+      return false;
+    }
+    pinHash = bcrypt.hashSync(configuredPin, 12);
+  }
+  // Legacy hash-only setup remains supported for deployments already using it.
   if (!/^[A-Z0-9-]{6,48}$/.test(code) || !/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(pinHash) || !validEmail(email)) {
+    console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_CODE, BOOTSTRAP_ADMIN_PIN (6–12 cyfr) i BOOTSTRAP_ADMIN_EMAIL.');
     return false;
   }
   if (db.prepare('SELECT id FROM users WHERE login_code=?').get(code)) {
