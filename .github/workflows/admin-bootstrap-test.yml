@@ -1,0 +1,23 @@
+name: Test odzyskiwania administratora
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  admin-bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instaluj zależności
+        run: npm install
+      - name: Sprawdź składnię serwera
+        run: node --check server.js
+      - name: Test integracyjny tworzenia administratora i ochrony istniejącego konta
+        run: node --test tests/admin-bootstrap.integration.test.js
