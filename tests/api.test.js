@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
+const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const dbSource = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
@@ -45,4 +46,11 @@ test('state endpoint requires an authenticated session and role-specific endpoin
   assert.match(server, /app\.get\('\/api\/state', auth/);
   assert.match(server, /app\.post\('\/api\/admin\/events', auth, role\('admin'\)/);
   assert.match(server, /app\.post\('\/api\/student\/vote', auth, role\('student'\)/);
+});
+
+test('package exposes the test suite and the missing local env template is documented', () => {
+  assert.equal(packageJson.scripts['test:api'], 'node --test tests/api.test.js');
+  assert.equal(packageJson.scripts.test, 'npm run check && npm run test:api');
+  assert.ok(fs.existsSync(path.join(root, '.env.example')));
+  assert.ok(fs.existsSync(path.join(root, '.github', 'workflows', 'test.yml')));
 });
