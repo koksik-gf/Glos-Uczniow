@@ -21,6 +21,6 @@ jobs:
         with:
           node-version: 22
       - name: Zainstaluj zależności
-        run: npm ci
+        run: npm install
       - name: Sprawdź składnię i testy regresyjne
         run: npm test
