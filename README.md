@@ -5,7 +5,7 @@
 ## Co jest w paczce
 
 - responsywny interfejs ucznia i administratora na bazie prototypu Beta v7.5.1;
-- serwer Node.js/Express i baza danych SQLite zapisywana na trwałym dysku;
+- serwer Node.js/Express; PostgreSQL w produkcji oraz lokalne SQLite wyłącznie do developmentu;
 - logowanie osobistym kodem i PIN-em, sesje `HttpOnly`, ograniczenie prób logowania oraz uprawnienia oddzielające ucznia i administratora;
 - rejestrację/aktywację ucznia po kodzie wydanym przez szkołę: własny PIN i własny e-mail odzyskiwania; kod można wykorzystać do aktywacji tylko raz;
 - opcję „Pamiętaj mnie na tym urządzeniu”: sesja do 30 dni na zaufanym urządzeniu; bez zaznaczenia sesja wygasa najpóźniej po 12 godzinach i jest przechowywana jako sesja przeglądarki;
@@ -36,9 +36,9 @@ npm start
 
 Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi o nazwę, kod (możesz nacisnąć Enter, aby wygenerować go automatycznie), e-mail odzyskiwania i PIN. Możesz użyć kodu/PIN-u przekazanego administratorowi w osobnej wiadomości lub samodzielnie wygenerować nowe dane. Zapisz kod i PIN w bezpiecznym miejscu; nie wpisuj ich do kodu strony. Jeśli konto administratora już istnieje, skrypt niczego nie zmienia. Aby uzupełnić jego e-mail odzyskiwania, użyj `npm run set-admin-email`. Konto administratora nie jest dodawane automatycznie.
 
-### Aktualizacja z wersji 1.2 bez utraty danych
+### Aktualizacja lokalnej bazy SQLite (development)
 
-Zatrzymaj stary serwer i zrób kopię zapasową. W nowym folderze wersji 1.3 zachowaj własny `.env` i przenieś starą bazę `data/glos.sqlite` do folderu `data/` nowego projektu (zachowaj tę samą wartość `DB_PATH`). Przy pierwszym uruchomieniu baza wykona migrację do nowych kolumn. Nie kasuj ani nie nadpisuj jedynej kopii starej bazy. Konta uczniów ze starszej wersji będą wymagały jednorazowej rejestracji, żeby ustawić własny PIN i e-mail; istniejące konto administratora pozostaje bez zmian.
+Ten opis dotyczy wyłącznie lokalnego środowiska developerskiego, które nadal może używać SQLite. Produkcyjna baza PostgreSQL jest tworzona od zera i nie importuje automatycznie użytkowników, ankiet, wydarzeń, pomysłów ani innych rekordów ze starej bazy. Przed ewentualnym przenoszeniem danych należy przygotować osobny, zatwierdzony proces migracji; w tym projekcie wybrano pustą bazę.
 
 Aby sprawdzić składnię projektu przed uruchomieniem:
 
@@ -77,9 +77,9 @@ Reset PIN-u nie wysyła sekretu wprost: e-mail zawiera jednorazowy link ważny 3
 
 ## 3. Publiczny serwer
 
-Do działania dla całej szkoły potrzebny jest hosting, który uruchamia serwer Node.js i **zachowuje bazę między restartami i wdrożeniami**. Nie publikuj tej wersji jako samej statycznej strony — formularze i konta potrzebują działającego backendu.
+Do działania dla całej szkoły potrzebny jest hosting uruchamiający backend Node.js oraz zarządzana baza PostgreSQL. SQLite służy już tylko do lokalnego developmentu. Nie publikuj tej wersji jako samej statycznej strony — formularze i konta potrzebują działającego backendu.
 
-Plik `render.yaml.example` jest przykładową konfiguracją dla Render, skonfigurowaną z trwałym dyskiem pod `/var/data`. Zmieniliśmy nazwę na `.example`, by przypadkowe wdrożenie nie utworzyło usługi ani kosztów. W tej konfiguracji usługa z trwałym dyskiem wymaga płatnego planu; zwykły dysk efemeryczny nie zachowa pliku SQLite po restarcie. Przed wdrożeniem sprawdź aktualne warunki hostingu:
+Plik `render.yaml.example` jest wyłącznie przykładem dla nowej usługi web. Nie tworzy bazy danych i nie modyfikuje automatycznie istniejącej usługi. Najpierw utwórz PostgreSQL w Render Dashboard, a następnie ustaw jego **Internal Database URL** jako sekret `DATABASE_URL` w usłudze. Aplikacja w trybie produkcyjnym odmówi uruchomienia bez prawidłowego połączenia PostgreSQL. Wybór planu PostgreSQL może wiązać się z opłatą — przed utworzeniem zasobu potwierdź cenę i zgodę opiekuna. Przed wdrożeniem sprawdź aktualne warunki hostingu:
 
 - [Render: trwałe dyski](https://render.com/docs/disks)
 - [Render: uruchamianie aplikacji webowych](https://render.com/docs/web-services)
@@ -95,17 +95,17 @@ W Render → Environment ustaw:
 
 Aplikacja automatycznie zaszyfruje PIN bcrypt i zapisze w bazie wyłącznie hash. Nie trzeba samodzielnie generować `BOOTSTRAP_ADMIN_PIN_HASH`. Ta konfiguracja tworzy konto tylko wtedy, gdy baza nie zawiera administratora; nie zmienia istniejącego konta. Nie wpisuj tych wartości do repozytorium ani do logów.
 
-**Uwaga dotycząca aktualnej usługi:** przed usunięciem `BOOTSTRAP_ADMIN_PIN` sprawdź, czy baza ma trwałe miejsce zapisu. Bez trwałego dysku plik SQLite może zniknąć przy ponownym wdrożeniu, a konto będzie musiało zostać utworzone ponownie z konfiguracji.
+**Uwaga dotycząca przełączenia:** nie ustawiaj `DATABASE_URL` w aktywnej usłudze przed utworzeniem i sprawdzeniem nowej bazy oraz przygotowaniem testowego wdrożenia. Ustawienie produkcyjnego `NODE_ENV` bez PostgreSQL zatrzyma start aplikacji — to celowe zabezpieczenie przed cichym zapisem do efemerycznego SQLite.
 
 ### Kroki wdrożenia na Render
 
-1. Umieść zawartość tego folderu w prywatnym repozytorium Git, do którego dostęp ma osoba odpowiedzialna za wdrożenie.
-2. Dopiero po świadomym sprawdzeniu kosztów skopiuj `render.yaml.example` do `render.yaml`, a następnie połącz repozytorium z Blueprintem w Render.
-3. Sprawdź wybrany plan i koszt trwałego dysku przed zatwierdzeniem. Plik bazy jest ustawiony na `/var/data/glos.sqlite`.
-4. Po uruchomieniu otwórz terminal usługi i wykonaj `npm run setup-admin` dokładnie raz. Wprowadź unikalny kod i silny PIN administratora.
-5. Sprawdź `https://adres-uslugi/api/health` — prawidłowa odpowiedź zawiera `ok: true`.
-6. Zaloguj się, uruchom `npm run seed-test-student`, jeśli chcesz utworzyć konto testowe „Uczeń Testowy” (3B), a następnie przeprowadź testy akceptacyjne przed przekazaniem adresu uczniom.
-7. Włącz kopie zapasowe bazy i ustal osobę, która będzie odpowiadać za utrzymanie serwera.
+1. W Render Dashboard utwórz nową instancję PostgreSQL w tym samym workspace i regionie co usługa aplikacji (obecnie Frankfurt). Nie twórz jej bez sprawdzenia planu, kosztu, retencji i zgody opiekuna.
+2. Skopiuj **Internal Database URL** nowej bazy. Nie umieszczaj go w plikach repozytorium ani w czacie.
+3. W ustawieniach Render Environment usługi testowej dodaj `DATABASE_URL` jako sekret, `DB_POOL_MAX=5`, `APP_SECRET` (losowy, co najmniej 32 znaki) i wymagane zmienne początkowego administratora.
+4. Wdróż gałąź migracyjną na osobnej usłudze/stagingu; ustaw `healthCheckPath` na `/api/health` i sprawdź, czy odpowiedź zawiera `ok: true` oraz `database: "ok"`.
+5. Sprawdź logowanie, role, ankiety, wydarzenia, zapisy, punkty i opinie. Testy CI używają tymczasowego PostgreSQL, ale nie zastępują smoke testu na Render.
+6. Po utworzeniu konta administratora usuń `BOOTSTRAP_ADMIN_PIN` z Environment. Nie uruchamiaj konta „Uczeń Testowy” na produkcji bez świadomej potrzeby.
+7. Przed użyciem szkolnym wykonaj próbny `pg_dump` i odtworzenie na oddzielnej bazie. Dopiero po akceptacji wyników można zaplanować osobne przełączenie produkcji.
 
 **Nie wprowadzaj prawdziwych danych uczniów przed zatwierdzeniem wdrożenia przez szkołę.** Administrator szkoły powinien zaakceptować sposób przetwarzania danych, zasady anonimowości, retencję, kopie zapasowe i procedurę odzyskiwania kont. To ważne, bo platforma przechowuje konta użytkowników, aktywność i opinie.
 
@@ -126,19 +126,21 @@ Jeśli szkoła chce adres w swojej domenie, np. `glos.domena-szkoly.pl`, adminis
 ## 5. Ustawienia i dane
 
 - `APP_SECRET` — długi, losowy sekret; w produkcji serwer odmawia startu bez prawidłowej wartości.
-- `DB_PATH` — ścieżka do trwałego pliku bazy, domyślnie `./data/glos.sqlite` lokalnie.
+- `DATABASE_URL` — wymagany w produkcji, najlepiej wewnętrzny adres PostgreSQL Render; nie zapisuj go w repozytorium.
+- `DB_POOL_MAX` — maksymalna liczba połączeń aplikacji (domyślnie 5).
+- `DATABASE_SSL` — ustaw `true` wyłącznie dla połączeń zewnętrznych wymagających TLS; połączenia wewnętrzne Render w tym samym regionie nie wymagają tej opcji.
+- `DB_PATH` — ścieżka do lokalnej bazy SQLite używanej tylko w development/testach.
 - `PORT` — port przekazany przez hosting.
 - odpowiedzi API mają nagłówek `Cache-Control: no-store`, a operacje zmieniające dane w produkcji muszą pochodzić z tej samej witryny.
 
 Baza zawiera dane osobowe kont i historię działań. Ogranicz dostęp do panelu hostingowego, twórz kopie zapasowe i nie przechowuj sekretów w repozytorium.
 
-## Co już sprawdzono w wersji 1.3
+## Co sprawdzono w gałęzi migracyjnej
 
-- składnia backendu, skryptu administratora i skryptu konta testowego;
-- nowe pola e-mail, tabela jednorazowych tokenów resetu i migracja istniejącej bazy;
-- walidacja przywracania PIN-u i kodu przez dopasowanie e-maila;
-- składnia skryptu strony;
-- schemat SQL uruchomiony na silniku SQLite w teście kontrolnym;
-- brak przykładowych kodów i PIN-ów w interfejsie.
+- test integracyjny na tymczasowym PostgreSQL 16 w GitHub Actions: schemat, rollback, logowanie, role, głosowanie tylko raz, równoczesne zapisy i punkty;
+- test bootstrapu administratora na PostgreSQL: pierwsze utworzenie konta i brak nadpisania istniejącego konta;
+- kontrola składni backendu i frontendu;
+- health check sprawdza dostępność bazy;
+- brak importu ze starej bazy SQLite oraz brak zmian w produkcyjnym Render.
 
-Nie wykonano jeszcze pełnego testu działającego serwera HTTP, bo w środowisku roboczym nie udało się pobrać zależności npm. Nie ma jeszcze publicznego wdrożenia ani skonfigurowanej domeny szkolnej. Te kroki wymagają dostępu do wybranego hostingu i zgody osoby odpowiedzialnej za stronę szkoły.
+Testy CI nie są jeszcze testem wdrożenia na Render. Nie utworzono jeszcze produkcyjnej instancji PostgreSQL, nie ustawiono `DATABASE_URL` w usłudze, nie wykonano testu kopii i odtworzenia na Render ani przełączenia produkcji. Wymagane są również przegląd techniczny PR oraz zgoda szkoły na zasady prywatności i retencji danych.
