@@ -9,8 +9,11 @@
     "setup-admin": "node scripts/setup-admin.js",
     "set-admin-email": "node set-admin-email.js",
     "seed-test-student": "node scripts/seed-test-student.js",
-    "check": "node --check server.js && node --check db.js && node --check scripts/setup-admin.js && node --check set-admin-email.js && node --check scripts/set-admin-credentials.js && node --check scripts/seed-test-student.js && node scripts/check-frontend.js",
-    "set-admin-credentials": "node scripts/set-admin-credentials.js"
+    "check": "node --check server.js && node --check db.js && node --check db.js && node --check scripts/setup-admin.js && node --check set-admin-email.js && node --check scripts/set-admin-credentials.js && node --check scripts/seed-test-student.js && node scripts/check-frontend.js",
+    "set-admin-credentials": "node scripts/set-admin-credentials.js",
+    "test:db": "node --test tests/database.test.js",
+    "test:api": "node --test tests/api.test.js",
+    "test": "npm run check && npm run test:db && npm run test:api"
   },
   "engines": {
     "node": ">=20"
@@ -22,6 +25,8 @@
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
-    "nodemailer": "^6.10.1"
+    "nodemailer": "^6.10.1",
+    "express-async-errors": "^3.1.1",
+    "pg": "^8.16.3"
   }
 }
