@@ -309,14 +309,22 @@ app.post('/api/register-student', registrationLimiter, sameOrigin, async (req, r
   if (!user) return res.status(400).json({ message: GENERIC_REGISTRATION_ERROR });
   const now = Math.floor(Date.now() / 1000);
   const pinHash = bcrypt.hashSync(pin, 12);
-  const result = await db.transaction(async () => {
-    const fresh = await db.prepare("SELECT id FROM users WHERE id=? AND role='student' AND active=1 AND registration_completed_at IS NULL").get(user.id);
-    if (!fresh) throw new Error('ACCOUNT_ALREADY_REGISTERED');
-    await db.prepare('UPDATE users SET pin_hash=?,email=?,registration_completed_at=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(pinHash, email, now, user.id);
-    await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
-    await logAudit(user.id, 'self_registered', 'student_account', user.id, { className: user.class_name });
-    return true;
-  }).immediate();
+  let result;
+  try {
+    result = await db.transaction(async () => {
+      // Atomically claim the invitation: only one concurrent activation can update this row.
+      const claimed = await db.prepare("UPDATE users SET pin_hash=?,email=?,registration_completed_at=?,failed_attempts=0,locked_until=NULL WHERE id=? AND role='student' AND active=1 AND registration_completed_at IS NULL RETURNING id").get(pinHash, email, now, user.id);
+      if (!claimed) throw new Error('ACCOUNT_ALREADY_REGISTERED');
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+      await logAudit(user.id, 'self_registered', 'student_account', user.id, { className: user.class_name });
+      return true;
+    }).immediate();
+  } catch (err) {
+    if (err && err.message === 'ACCOUNT_ALREADY_REGISTERED') {
+      return res.status(400).json({ message: GENERIC_REGISTRATION_ERROR });
+    }
+    throw err;
+  }
   if (!result) return res.status(400).json({ message: GENERIC_REGISTRATION_ERROR });
   res.status(201).json({ ok: true, message: 'Konto aktywowano. Zaloguj się kodem ucznia i nowym PIN-em.' });
 });
@@ -363,16 +371,15 @@ app.post('/api/recovery/reset-pin', recoveryLimiter, sameOrigin, async (req, res
   const pin = String(req.body?.pin || '').trim();
   if (!/^[A-Za-z0-9_-]{32,100}$/.test(token) || !/^\d{6,12}$/.test(pin)) return res.status(400).json({ message: 'Token jest nieprawidłowy albo PIN ma nieprawidłowy format (wymagane 6–12 cyfr).' });
   const now = Math.floor(Date.now() / 1000);
-  const row = await db.prepare("SELECT r.token_hash,r.user_id FROM recovery_tokens r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.purpose='pin_reset' AND r.used_at IS NULL AND r.expires_at>? AND u.active=1").get(sha256(token), now);
-  if (!row) return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
   try { await db.transaction(async () => {
-      const fresh = await db.prepare("SELECT user_id FROM recovery_tokens WHERE token_hash=? AND purpose='pin_reset' AND used_at IS NULL AND expires_at>?").get(sha256(token), now);
-      if (!fresh) throw new Error('RESET_TOKEN_USED');
-      await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin, 12), row.user_id);
-      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.user_id);
-      await db.prepare('UPDATE recovery_tokens SET used_at=? WHERE token_hash=?').run(now, sha256(token));
-      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset' AND token_hash!=?").run(row.user_id, sha256(token));
-      await logAudit(row.user_id, 'pin_reset_by_email', 'account', row.user_id);
+      // The conditional UPDATE is the single-use claim. Concurrent requests serialize on this row.
+      const consumed = await db.prepare("UPDATE recovery_tokens SET used_at=? WHERE token_hash=? AND purpose='pin_reset' AND used_at IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=recovery_tokens.user_id AND u.active=1) RETURNING user_id").get(now, sha256(token), now);
+      if (!consumed) throw new Error('RESET_TOKEN_USED');
+      const userId = consumed.user_id;
+      await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin, 12), userId);
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
+      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset' AND token_hash!=?").run(userId, sha256(token));
+      await logAudit(userId, 'pin_reset_by_email', 'account', userId);
     }).immediate();
   } catch (err) {
     if (err && err.message === 'RESET_TOKEN_USED') return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
@@ -514,8 +521,23 @@ app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, a
 });
 app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
   const eventId=Number(req.body?.eventId), event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);if(!event||event.status!=='open')return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
-  try { await db.transaction(async () =>{await db.lockEventCapacity(eventId);const count=(await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(eventId)).n;if(Number(count)>=Number(event.capacity))throw new Error('Brak wolnych miejsc na to wydarzenie.');await db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(eventId,req.user.id);await addPoints(req.user.id,'Zapis na wydarzenie',3);await logAudit(req.user.id,'registered','event',eventId,{title:event.title});}).immediate();}
-  catch(err){if(isConstraintError(err))return res.status(409).json({message:'Jesteś już zapisany na to wydarzenie.'});if(err.message==='Brak wolnych miejsc na to wydarzenie.')return res.status(409).json({message:err.message});throw err;}
+  try { await db.transaction(async () => {
+    await db.lockEventCapacity(eventId);
+    // Read the authoritative state only after acquiring the lock: an admin may have closed signups meanwhile.
+    const lockedEvent = await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
+    if (!lockedEvent || lockedEvent.status !== 'open') throw new Error('EVENT_CLOSED');
+    const count = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(eventId)).n);
+    if (count >= Number(lockedEvent.capacity)) throw new Error('Brak wolnych miejsc na to wydarzenie.');
+    await db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(eventId,req.user.id);
+    await addPoints(req.user.id,'Zapis na wydarzenie',3);
+    await logAudit(req.user.id,'registered','event',eventId,{title:lockedEvent.title});
+  }).immediate();}
+  catch(err) {
+    if (isConstraintError(err)) return res.status(409).json({message:'Jesteś już zapisany na to wydarzenie.'});
+    if (err.message === 'EVENT_CLOSED') return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
+    if (err.message === 'Brak wolnych miejsc na to wydarzenie.') return res.status(409).json({message:err.message});
+    throw err;
+  }
   res.json({ok:true,message:'Zapisano na wydarzenie. +3 pkt',pointsAwarded:3});
 });
 app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, async (req,res)=>{
