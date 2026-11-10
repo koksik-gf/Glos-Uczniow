@@ -1,7 +1,10 @@
 process.env.NODE_ENV = 'test';
+const configureIsolatedTestDatabase = require('./test-database-guard');
+configureIsolatedTestDatabase();
 process.env.APP_SECRET = process.env.APP_SECRET || 'test-only-secret-32-characters-long';
 
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { test } = require('node:test');
 const db = require('../db');
@@ -25,6 +28,9 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const studentB = (await db.prepare(
       "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
     ).run('Uczeń Testowy B', '1A', 'student-b@example.test', 'STU-TEST-002', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const studentC = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)"
+    ).run('Uczeń Do Aktywacji', '1A', null, 'STU-TEST-003', pinHash)).lastInsertRowid;
 
     const beforeRollback = Number((await db.prepare('SELECT COUNT(*) AS n FROM ideas').get()).n);
     await assert.rejects(
@@ -133,6 +139,69 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.data.id)).n), 1);
     const registrationPoints = await db.prepare("SELECT COUNT(*) AS n FROM points_log WHERE action='Zapis na wydarzenie' AND user_id IN (?,?)").get(studentA, studentB);
     assert.equal(Number(registrationPoints.n), 1, 'Punkty za zapis muszą zostać przyznane dokładnie raz.');
+
+    // Hold the event row lock, start a student registration while the event still appears open,
+    // then close it before releasing the lock. The waiting registration must observe "closed".
+    const closeRaceEvent = await request('/api/admin/events', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { title: 'Test zamknięcia zapisów', date: '2026-11-21', time: '15:00', place: 'Aula', description: 'Test race condition', capacity: 5 },
+    });
+    assert.equal(closeRaceEvent.response.status, 201);
+    let signalLock;
+    const lockReady = new Promise((resolve) => { signalLock = resolve; });
+    let releaseLock;
+    const lockGate = new Promise((resolve) => { releaseLock = resolve; });
+    const closeTransaction = db.transaction(async () => {
+      await db.lockEventCapacity(closeRaceEvent.data.id);
+      signalLock();
+      await lockGate;
+      await db.prepare("UPDATE events SET status='closed' WHERE id=?").run(closeRaceEvent.data.id);
+    }).immediate();
+    await lockReady;
+    const registrationWhileClosing = request('/api/student/register', {
+      method: 'POST', cookie: studentCookieB, body: { eventId: closeRaceEvent.data.id },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    releaseLock();
+    await closeTransaction;
+    const closedRegistration = await registrationWhileClosing;
+    assert.equal(closedRegistration.response.status, 409, 'Zapis rozpoczęty przed zatwierdzeniem zamknięcia musi zostać odrzucony po uzyskaniu blokady.');
+
+    // Two concurrent account activations must produce exactly one winner.
+    const activationAttempts = await Promise.all([
+      request('/api/register-student', {
+        method: 'POST',
+        body: { code: 'STU-TEST-003', pin: '741852', email: 'activation-a@example.test', emailConfirm: 'activation-a@example.test' },
+      }),
+      request('/api/register-student', {
+        method: 'POST',
+        body: { code: 'STU-TEST-003', pin: '963258', email: 'activation-b@example.test', emailConfirm: 'activation-b@example.test' },
+      }),
+    ]);
+    assert.deepEqual(activationAttempts.map((item) => item.response.status).sort(), [201, 400], 'Dokładnie jedno równoczesne żądanie może aktywować zaproszenie ucznia.');
+    const activatedStudent = await db.prepare('SELECT email,pin_hash FROM users WHERE id=?').get(studentC);
+    const activationWinner = activationAttempts[0].response.status === 201
+      ? { email: 'activation-a@example.test', pin: '741852' }
+      : { email: 'activation-b@example.test', pin: '963258' };
+    assert.equal(activatedStudent.email, activationWinner.email);
+    assert.equal(bcrypt.compareSync(activationWinner.pin, activatedStudent.pin_hash), true, 'PIN musi pochodzić z jedynej zaakceptowanej aktywacji.');
+
+    // Two simultaneous requests using one reset token must result in exactly one successful reset.
+    const rawResetToken = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = crypto.createHash('sha256').update(rawResetToken).digest('hex');
+    await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
+      .run(tokenHash, studentA, Math.floor(Date.now() / 1000) + 1800);
+    const resetAttempts = await Promise.all([
+      request('/api/recovery/reset-pin', { method: 'POST', body: { token: rawResetToken, pin: '135790' } })
+        .then((result) => ({ ...result, pin: '135790' })),
+      request('/api/recovery/reset-pin', { method: 'POST', body: { token: rawResetToken, pin: '246810' } })
+        .then((result) => ({ ...result, pin: '246810' })),
+    ]);
+    assert.deepEqual(resetAttempts.map((item) => item.response.status).sort(), [200, 400], 'Jednorazowy token resetowania PIN-u może zostać wykorzystany tylko raz.');
+    const resetWinner = resetAttempts.find((item) => item.response.status === 200);
+    const resetAccount = await db.prepare('SELECT pin_hash FROM users WHERE id=?').get(studentA);
+    assert.equal(bcrypt.compareSync(resetWinner.pin, resetAccount.pin_hash), true, 'Zapisany PIN musi pochodzić z jedynego udanego resetu.');
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
