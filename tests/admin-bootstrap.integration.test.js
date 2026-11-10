@@ -4,13 +4,15 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const configureIsolatedTestDatabase = require('./test-database-guard');
+const testDatabaseUrl = configureIsolatedTestDatabase();
 
 const root = path.join(__dirname, '..');
 
 function startApp(env) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...env, DATABASE_URL: testDatabaseUrl },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stdout = '';
