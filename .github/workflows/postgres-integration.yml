@@ -50,3 +50,6 @@ jobs:
           NODE_ENV: test
           APP_SECRET: ci-test-secret-that-is-not-used-in-production
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
+
+      - name: Zbuduj produkcyjny obraz Docker
+        run: docker build --tag glos-uczniow:ci .
