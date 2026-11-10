@@ -131,7 +131,8 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.ok(returnedEvent, 'Wydarzenie powinno być widoczne w panelu.');
     assert.equal(Object.hasOwn(returnedEvent.feedback || {}, 'note'), false, 'Indywidualny komentarz do wydarzenia nie może trafiać do publicznych danych wydarzenia.');
     assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.data.id)).n), 1);
-    assert.ok(Number((await db.prepare('SELECT COUNT(*) AS n FROM points_log WHERE user_id IN (?,?)').all(studentA, studentB)).length) >= 0);
+    const registrationPoints = await db.prepare("SELECT COUNT(*) AS n FROM points_log WHERE action='Zapis na wydarzenie' AND user_id IN (?,?)").get(studentA, studentB);
+    assert.equal(Number(registrationPoints.n), 1, 'Punkty za zapis muszą zostać przyznane dokładnie raz.');
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
