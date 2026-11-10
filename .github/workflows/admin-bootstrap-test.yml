@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: 22
       - name: Instaluj zależności
-        run: npm install
+        run: npm ci
       - name: Sprawdź składnię serwera i adaptera
         run: node --check server.js && node --check db.js
       - name: Test integracyjny tworzenia administratora i ochrony istniejącego konta
