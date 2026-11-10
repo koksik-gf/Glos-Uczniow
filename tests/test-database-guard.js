@@ -13,7 +13,7 @@ function configureIsolatedTestDatabase() {
     throw new Error('GLOS_TEST_DATABASE_URL ma nieprawidłowy format.');
   }
 
-  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\\/+/, ''));
+  const databaseName = decodeURIComponent(parsed.pathname.startsWith('/') ? parsed.pathname.slice(1) : parsed.pathname);
   if (!['postgres:', 'postgresql:'].includes(parsed.protocol) ||
       !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) ||
       !/_test$/i.test(databaseName)) {
