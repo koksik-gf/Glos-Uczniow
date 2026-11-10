@@ -1,4 +1,5 @@
 require('dotenv').config();
+require('express-async-errors');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const express = require('express');
@@ -68,18 +69,18 @@ function readCookie(req) {
   if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
   return token;
 }
-function auth(req, res, next) {
+async function auth(req, res, next) {
   const token = readCookie(req);
   if (!token) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
-  const session = db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
+  const session = (await db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
   if (!session || !session.active) {
-    if (session) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha256(token));
+    if (session) await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha256(token));
     clearCookie(res);
     return res.status(401).json({ message: 'Sesja wygasła. Zaloguj się ponownie.' });
   }
   req.user = session;
   req.sessionHash = sha256(token);
-  db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(Math.floor(Date.now() / 1000));
+  await db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(Math.floor(Date.now() / 1000));
   next();
 }
 function role(expected) {
@@ -109,6 +110,7 @@ const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHe
 const writeLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele żądań. Spróbuj ponownie za chwilę.' } });
 const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób odzyskiwania z tej sieci. Spróbuj ponownie później.' } });
 const registrationLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób rejestracji z tej sieci. Spróbuj ponownie za 15 minut.' } });
+const isConstraintError = (err) => Boolean(err && (String(err.code || '').startsWith('23') || String(err.code || '').includes('SQLITE_CONSTRAINT')));
 const jparse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const bodyText = (v, max = 2000) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 const bodyInt = (v, min, max, fallback = min) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : fallback; };
@@ -120,11 +122,11 @@ const validEmail = (value) => emailPattern.test(normEmail(value)) && normEmail(v
 const GENERIC_PIN_RECOVERY = 'Jeśli dane są zgodne z aktywnym kontem i adres jest dostępny, na przypisany e-mail zostanie wysłana wiadomość z bezpiecznym linkiem do ustawienia nowego PIN-u.';
 const GENERIC_CODE_RECOVERY = 'Jeśli dane są zgodne z aktywnym, zarejestrowanym kontem ucznia, na przypisany e-mail zostanie wysłana wiadomość z kodem logowania.';
 const GENERIC_REGISTRATION_ERROR = 'Nie można aktywować konta. Sprawdź kod ucznia albo skontaktuj się z administratorem szkoły.';
-function reserveRecoveryEmail(userId, purpose, now = Math.floor(Date.now() / 1000)) {
-  db.prepare('DELETE FROM recovery_mail_events WHERE created_at<?').run(now - 90 * 24 * 60 * 60);
-  const stats = db.prepare('SELECT COUNT(*) AS total, MAX(created_at) AS lastSent FROM recovery_mail_events WHERE user_id=? AND purpose=? AND created_at>?').get(userId, purpose, now - 60 * 60);
+async function reserveRecoveryEmail(userId, purpose, now = Math.floor(Date.now() / 1000)) {
+  await db.prepare('DELETE FROM recovery_mail_events WHERE created_at<?').run(now - 90 * 24 * 60 * 60);
+  const stats = await db.prepare('SELECT COUNT(*) AS total, MAX(created_at) AS lastSent FROM recovery_mail_events WHERE user_id=? AND purpose=? AND created_at>?').get(userId, purpose, now - 60 * 60);
   if (Number(stats.total) >= 5 || (stats.lastSent && Number(stats.lastSent) > now - 60)) return false;
-  db.prepare('INSERT INTO recovery_mail_events(user_id,purpose,created_at) VALUES(?,?,?)').run(userId, purpose, now);
+  await db.prepare('INSERT INTO recovery_mail_events(user_id,purpose,created_at) VALUES(?,?,?)').run(userId, purpose, now);
   return true;
 }
 function sendRecoveryMailLater(user, purpose, token, req) {
@@ -146,26 +148,26 @@ function sendRecoveryMailLater(user, purpose, token, req) {
     } catch (err) {
       console.error('Nie udało się wysłać wiadomości odzyskiwania:', err && err.message ? err.message : 'błąd SMTP');
       try {
-        if (purpose === 'pin_reset') db.prepare('DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL').run(sha256(token));
+        if (purpose === 'pin_reset') await db.prepare('DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL').run(sha256(token));
       } catch (cleanupError) { console.error('Nie udało się unieważnić tokenu odzyskiwania.'); }
     }
   });
 }
-function logAudit(userId, action, entityType, entityId, details = {}) {
-  db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
+async function logAudit(userId, action, entityType, entityId, details = {}) {
+  await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
 }
-function addPoints(userId, action, points) {
-  if (points > 0) db.prepare('INSERT INTO points_log(user_id,action,points) VALUES(?,?,?)').run(userId, action, points);
+async function addPoints(userId, action, points) {
+  if (points > 0) await db.prepare('INSERT INTO points_log(user_id,action,points) VALUES(?,?,?)').run(userId, action, points);
 }
-function getPoints(userId) { return Number(db.prepare('SELECT COALESCE(SUM(points),0) AS n FROM points_log WHERE user_id=?').get(userId).n || 0); }
-function getClassRanking() {
-  return db.prepare(`SELECT u.class_name AS className, COUNT(DISTINCT u.id) AS studentCount,
+async function getPoints(userId) { return Number(await db.prepare('SELECT COALESCE(SUM(points),0) AS n FROM points_log WHERE user_id=?').get(userId).n || 0); }
+async function getClassRanking() {
+  return await db.prepare(`SELECT u.class_name AS className, COUNT(DISTINCT u.id) AS studentCount,
     COALESCE(SUM(p.points),0) AS points FROM users u LEFT JOIN points_log p ON p.user_id=u.id
     WHERE u.role='student' AND u.active=1 AND u.class_name IS NOT NULL AND u.class_name!=''
-    GROUP BY u.class_name ORDER BY points DESC, u.class_name ASC`).all().map(r => ({ className: r.className, studentCount: r.studentCount, points: r.points }));
+    GROUP BY u.class_name ORDER BY points DESC, u.class_name ASC`).all()).map(r => ({ className: r.className, studentCount: r.studentCount, points: r.points }));
 }
-function listSurveyAnswers(surveyId, questions) {
-  const rows = db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
+async function listSurveyAnswers(surveyId, questions) {
+  const rows = (await db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
     FROM survey_votes v LEFT JOIN users u ON u.id=v.user_id WHERE v.survey_id=? ORDER BY v.created_at DESC`).all(surveyId);
   const totals = {};
   const classVotes = {};
@@ -184,10 +186,10 @@ function listSurveyAnswers(surveyId, questions) {
   }
   return { totals, classVotes, voters, total: rows.length, rows: answerSets };
 }
-function surveyForClient(survey, userId, admin) {
+async function surveyForClient(survey, userId, admin) {
   const questions = jparse(survey.questions_json, []);
-  const aggregate = listSurveyAnswers(survey.id, questions);
-  const voted = !!db.prepare('SELECT 1 FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(survey.id, userId);
+  const aggregate = await listSurveyAnswers(survey.id, questions);
+  const voted = !!await db.prepare('SELECT 1 FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(survey.id, userId);
   return {
     id: survey.id, title: survey.title, desc: survey.description, type: survey.anonymous ? 'ANONIMOWA' : 'ZWYKŁA',
     anonymous: !!survey.anonymous, points: survey.points, questions: questions.length, questionSet: questions,
@@ -197,9 +199,9 @@ function surveyForClient(survey, userId, admin) {
     voteCount: aggregate.total,
   };
 }
-function buildFeedbackResults(form) {
+async function buildFeedbackResults(form) {
   const questions = jparse(form.questions_json, []);
-  const rows = db.prepare(`SELECT r.*, u.display_name AS displayName, u.class_name AS className
+  const rows = await db.prepare(`SELECT r.*, u.display_name AS displayName, u.class_name AS className
     FROM feedback_responses r LEFT JOIN users u ON u.id=r.user_id WHERE r.form_id=? ORDER BY r.created_at DESC`).all(form.id);
   const answers = {}, classBreakdown = {};
   let totalRating = 0, ratingCount = 0;
@@ -215,86 +217,86 @@ function buildFeedbackResults(form) {
   }
   return { responses: rows.length, avg: ratingCount ? Math.round(totalRating / ratingCount * 10) / 10 : 0, classBreakdown: form.anonymous ? {} : classBreakdown, answers, responseRows: form.anonymous ? [] : rows.map(row => ({ name: row.displayName, class: row.className, rating: row.rating, createdAt: row.created_at })) };
 }
-function feedbackForClient(form, userId, admin) {
+async function feedbackForClient(form, userId, admin) {
   const questions = jparse(form.questions_json, []);
-  const done = !!db.prepare('SELECT 1 FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(form.id, userId);
+  const done = !!await db.prepare('SELECT 1 FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(form.id, userId);
   return { id: form.id, title: form.title, description: form.description, event: form.related_event || 'Ogólna', relatedEvent: form.related_event,
     category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.points,
-    anonymous: !!form.anonymous, questions, done, results: admin ? buildFeedbackResults(form) : { responses: Number(db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id).n), avg: 0, classBreakdown: {}, answers: {} } };
+    anonymous: !!form.anonymous, questions, done, results: admin ? await buildFeedbackResults(form) : { responses: Number(await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id).n), avg: 0, classBreakdown: {}, answers: {} } };
 }
-function eventForClient(event, userId, admin) {
-  const registrations = db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
+async function eventForClient(event, userId, admin) {
+  const registrations = await db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
     FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id);
-  const joined = !!db.prepare('SELECT 1 FROM event_registrations WHERE event_id=? AND user_id=?').get(event.id, userId);
-  const registrationCount = Number(db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id).n);
-  const feedbackAgg = db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg, MAX(note) AS note FROM event_feedback WHERE event_id=?').get(event.id);
-  const feedback = event.feedback_enabled ? { avg: feedbackAgg.count ? Math.round(feedbackAgg.avg * 10) / 10 : 0, count: feedbackAgg.count, note: feedbackAgg.note || 'Formularz opinii jest otwarty.' } : null;
+  const joined = !!await db.prepare('SELECT 1 FROM event_registrations WHERE event_id=? AND user_id=?').get(event.id, userId);
+  const registrationCount = Number(await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id).n);
+  const feedbackAgg = await db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg FROM event_feedback WHERE event_id=?').get(event.id);
+  const feedback = event.feedback_enabled ? { avg: feedbackAgg.count ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0, count: Number(feedbackAgg.count) } : null;
   return { id: event.id, title: event.title, date: event.date, time: event.time, place: event.place, desc: event.description,
     capacity: event.capacity, joined, status: event.status === 'open' ? 'Otwarte' : 'Zamknięte', feedback,
     registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : Array.from({length: registrationCount}, () => ({ name: '', class: '' })) };
 }
-function buildWorkspace(user) {
+async function buildWorkspace(user) {
   const admin = user.role === 'admin';
-  const surveysRows = db.prepare(`SELECT * FROM surveys ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
+  const surveysRows = await db.prepare(`SELECT * FROM surveys ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
   const eventRows = admin
-    ? db.prepare('SELECT * FROM events ORDER BY created_at DESC').all()
-    : db.prepare("SELECT * FROM events WHERE status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?) ORDER BY created_at DESC").all(user.id);
-  const feedbackRows = db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
-  const ideasRows = db.prepare('SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id GROUP BY i.id ORDER BY i.created_at DESC').all();
-  const impactsRows = db.prepare('SELECT * FROM impacts ORDER BY created_at DESC').all();
-  const votedIds = db.prepare('SELECT survey_id FROM survey_vote_marks WHERE user_id=?').all(user.id).map(x => x.survey_id);
-  const supportedIds = db.prepare('SELECT idea_id FROM idea_supports WHERE user_id=?').all(user.id).map(x => x.idea_id);
-  const submittedIds = db.prepare('SELECT form_id FROM feedback_submission_marks WHERE user_id=?').all(user.id).map(x => x.form_id);
-  const myIdeaIds = db.prepare('SELECT id FROM ideas WHERE user_id=?').all(user.id).map(x => x.id);
-  const myEventIds = db.prepare('SELECT event_id FROM event_registrations WHERE user_id=?').all(user.id).map(x => x.event_id);
-  const events = eventRows.map(e => eventForClient(e, user.id, admin));
-  const surveys = surveysRows.map(s => surveyForClient(s, user.id, admin));
-  const feedbackForms = feedbackRows.map(f => feedbackForClient(f, user.id, admin));
+    ? await db.prepare('SELECT * FROM events ORDER BY created_at DESC').all()
+    : await db.prepare("SELECT * FROM events WHERE status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?) ORDER BY created_at DESC").all(user.id);
+  const feedbackRows = await db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
+  const ideasRows = await db.prepare('SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id GROUP BY i.id ORDER BY i.created_at DESC').all();
+  const impactsRows = await db.prepare('SELECT * FROM impacts ORDER BY created_at DESC').all();
+  const votedIds = await db.prepare('SELECT survey_id FROM survey_vote_marks WHERE user_id=?').all(user.id)).map(x => x.survey_id);
+  const supportedIds = (await db.prepare('SELECT idea_id FROM idea_supports WHERE user_id=?').all(user.id)).map(x => x.idea_id);
+  const submittedIds = (await db.prepare('SELECT form_id FROM feedback_submission_marks WHERE user_id=?').all(user.id)).map(x => x.form_id);
+  const myIdeaIds = (await db.prepare('SELECT id FROM ideas WHERE user_id=?').all(user.id)).map(x => x.id);
+  const myEventIds = (await db.prepare('SELECT event_id FROM event_registrations WHERE user_id=?').all(user.id)).map(x => x.event_id);
+  const events = await Promise.all(eventRows.map(e => eventForClient(e, user.id, admin)));
+  const surveys = await Promise.all(surveysRows.map(s => surveyForClient(s, user.id, admin)));
+  const feedbackForms = await Promise.all(feedbackRows.map(f => feedbackForClient(f, user.id, admin)));
   const ideas = ideasRows.map(i => ({ id: i.id, title: i.title, desc: i.description, cat: i.category, support: i.support,
     status: i.status, msg: i.council_reply, userId: i.user_id, own: i.user_id === user.id }));
   const impact = impactsRows.map(i => ({ id: i.id, title: i.title, status: i.status, text: i.description, createdAt: i.created_at }));
-  const registrations = admin ? db.prepare(`SELECT r.id,r.event_id AS eventId,r.user_id AS userId,e.title AS eventTitle,u.display_name AS name,u.class_name AS class,r.created_at AS createdAt FROM event_registrations r JOIN events e ON e.id=r.event_id JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC`).all() : [];
-  const students = admin ? db.prepare(`SELECT u.id,u.display_name AS name,u.class_name AS class,u.email AS email,u.login_code AS loginCode,u.active,
+  const registrations = admin ? await db.prepare(`SELECT r.id,r.event_id AS eventId,r.user_id AS userId,e.title AS eventTitle,u.display_name AS name,u.class_name AS class,r.created_at AS createdAt FROM event_registrations r JOIN events e ON e.id=r.event_id JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC`).all() : [];
+  const students = admin ? await db.prepare(`SELECT u.id,u.display_name AS name,u.class_name AS class,u.email AS email,u.login_code AS loginCode,u.active,
       COALESCE((SELECT SUM(points) FROM points_log p WHERE p.user_id=u.id),0) AS points,
       (SELECT COUNT(*) FROM survey_vote_marks m JOIN surveys s ON s.id=m.survey_id WHERE m.user_id=u.id) AS surveys,
       (SELECT COUNT(*) FROM event_registrations er WHERE er.user_id=u.id) AS registrations,
       (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks
       FROM users u WHERE u.role='student' ORDER BY u.class_name,u.display_name`).all() : [];
-  const pointLog = admin ? db.prepare('SELECT p.*,u.display_name AS name,u.class_name AS class FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200').all() : db.prepare('SELECT * FROM points_log WHERE user_id=? ORDER BY created_at DESC').all(user.id);
-  const audit = admin ? db.prepare('SELECT a.*,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
+  const pointLog = admin ? await db.prepare('SELECT p.*,u.display_name AS name,u.class_name AS class FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200').all() : await db.prepare('SELECT * FROM points_log WHERE user_id=? ORDER BY created_at DESC').all(user.id);
+  const audit = admin ? await db.prepare('SELECT a.*,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
   return {
-    user: { id: user.id, name: user.display_name, class: user.class_name || null, role: user.role, loginCode: user.login_code, points: getPoints(user.id) },
+    user: { id: user.id, name: user.display_name, class: user.class_name || null, role: user.role, loginCode: user.login_code, points: await getPoints(user.id) },
     surveys, events, feedbackForms, ideas, impact, students, registrations, pointLog,
-    classRanking: getClassRanking(), audit,
+    classRanking: await getClassRanking(), audit,
     votedSurveyIds: votedIds, supportedIdeaIds: supportedIds, submittedFeedbackIds: submittedIds, myIdeaIds, myEventIds,
   };
 }
 
-app.post('/api/login', loginLimiter, sameOrigin, (req, res) => {
+app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   const roleIn = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'student' ? 'student' : null;
   const code = normCode(req.body?.code), pin = String(req.body?.pin || '');
   if (!roleIn || code.length < 3 || pin.length < 4 || pin.length > 12 || !/^\d+$/.test(pin)) return res.status(400).json({ message: 'Podaj prawidłowy kod i PIN.' });
-  const user = db.prepare('SELECT * FROM users WHERE login_code=?').get(code);
+  const user = await db.prepare('SELECT * FROM users WHERE login_code=?').get(code);
   const now = Math.floor(Date.now() / 1000);
   if (!user || !user.active || user.role !== roleIn || (user.locked_until && user.locked_until > now)) return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
   if (user.role === 'student' && !user.registration_completed_at) return res.status(409).json({ message: 'To konto nie zostało jeszcze aktywowane. Wybierz „Zarejestruj się” i użyj przydzielonego kodu ucznia.' });
   if (!bcrypt.compareSync(pin, user.pin_hash)) {
     const attempts = user.failed_attempts + 1;
-    db.prepare('UPDATE users SET failed_attempts=?, locked_until=? WHERE id=?').run(attempts, attempts >= 5 ? now + 15 * 60 : null, user.id);
+    await db.prepare('UPDATE users SET failed_attempts=?, locked_until=? WHERE id=?').run(attempts, attempts >= 5 ? now + 15 * 60 : null, user.id);
     return res.status(401).json({ message: attempts >= 5 ? 'Zbyt wiele prób. Konto zablokowano na 15 minut.' : 'Nieprawidłowy kod, PIN lub typ konta.' });
   }
-  db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
+  await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
   const rememberMe = req.body?.rememberMe === true;
   const ttlMs = rememberMe ? REMEMBER_SESSION_MS : SESSION_MS;
   const token = crypto.randomBytes(32).toString('hex');
-  db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha256(token), user.id, now + Math.floor(ttlMs / 1000));
+  await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha256(token), user.id, now + Math.floor(ttlMs / 1000));
   setCookie(res, token, rememberMe, ttlMs);
-  logAudit(user.id, 'login', 'account', user.id, { role: user.role, rememberMe });
+  await logAudit(user.id, 'login', 'account', user.id, { role: user.role, rememberMe });
   res.json({ user: { id: user.id, name: user.display_name, role: user.role, class: user.class_name, loginCode: user.login_code }, rememberMe });
 });
 
 // Students activate an account once with the school-issued code, then set their own PIN and recovery e-mail.
-app.post('/api/register-student', registrationLimiter, sameOrigin, (req, res) => {
+app.post('/api/register-student', registrationLimiter, sameOrigin, async (req, res) => {
   const code = normCode(req.body?.code);
   const pin = String(req.body?.pin || '').trim();
   const email = normEmail(req.body?.email);
@@ -302,72 +304,74 @@ app.post('/api/register-student', registrationLimiter, sameOrigin, (req, res) =>
   if (code.length < 6 || code.length > 48 || !/^[A-Z0-9-]+$/.test(code)) return res.status(400).json({ message: GENERIC_REGISTRATION_ERROR });
   if (!/^\d{6,12}$/.test(pin)) return res.status(400).json({ message: 'Utwórz PIN składający się z 6–12 cyfr.' });
   if (!validEmail(email) || email !== emailConfirm) return res.status(400).json({ message: 'Wpisz prawidłowy e-mail dwukrotnie i sprawdź, czy oba adresy są identyczne.' });
-  const user = db.prepare("SELECT * FROM users WHERE login_code=? AND role='student' AND active=1 AND registration_completed_at IS NULL").get(code);
+  const user = await db.prepare("SELECT * FROM users WHERE login_code=? AND role='student' AND active=1 AND registration_completed_at IS NULL").get(code);
   if (!user) return res.status(400).json({ message: GENERIC_REGISTRATION_ERROR });
   const now = Math.floor(Date.now() / 1000);
   const pinHash = bcrypt.hashSync(pin, 12);
-  const result = db.transaction(() => {
-    const fresh = db.prepare("SELECT id FROM users WHERE id=? AND role='student' AND active=1 AND registration_completed_at IS NULL").get(user.id);
+  const result = await db.transaction(async () => {
+    const fresh = await db.prepare("SELECT id FROM users WHERE id=? AND role='student' AND active=1 AND registration_completed_at IS NULL").get(user.id);
     if (!fresh) throw new Error('ACCOUNT_ALREADY_REGISTERED');
-    db.prepare('UPDATE users SET pin_hash=?,email=?,registration_completed_at=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(pinHash, email, now, user.id);
-    db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
-    logAudit(user.id, 'self_registered', 'student_account', user.id, { className: user.class_name });
+    await db.prepare('UPDATE users SET pin_hash=?,email=?,registration_completed_at=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(pinHash, email, now, user.id);
+    await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+    await logAudit(user.id, 'self_registered', 'student_account', user.id, { className: user.class_name });
     return true;
   }).immediate();
   if (!result) return res.status(400).json({ message: GENERIC_REGISTRATION_ERROR });
   res.status(201).json({ ok: true, message: 'Konto aktywowano. Zaloguj się kodem ucznia i nowym PIN-em.' });
 });
-app.post('/api/logout', auth, sameOrigin, (req, res) => { db.prepare('DELETE FROM sessions WHERE token_hash=?').run(req.sessionHash); clearCookie(res); res.json({ ok: true }); });
-app.get('/api/state', auth, (req, res) => res.json(buildWorkspace(req.user)));
-app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'Głos Uczniów SLO7' }));
+app.post('/api/logout', auth, sameOrigin, async (req, res) => { await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(req.sessionHash); clearCookie(res); res.json({ ok: true }); });
+app.get('/api/state', auth, async (req, res) => res.json(await buildWorkspace(req.user)));
+app.get('/api/health', async (_req, res) => {
+  try { await db.healthCheck(); return res.json({ ok: true, app: 'Głos Uczniów SLO7', database: 'ok' }); }
+  catch (_) { return res.status(503).json({ ok: false, app: 'Głos Uczniów SLO7', database: 'unavailable' }); }
+});
 
 // Password/PIN reset uses a single-use, time-limited token. The token itself is only emailed;
 // only its SHA-256 hash is stored in the database. No account data is disclosed in responses.
-app.post('/api/recovery/forgot-pin', recoveryLimiter, sameOrigin, (req, res) => {
+app.post('/api/recovery/forgot-pin', recoveryLimiter, sameOrigin, async (req, res) => {
   if (!recoveryConfigured()) return res.status(503).json({ message: 'Odzyskiwanie przez e-mail nie jest jeszcze skonfigurowane. Skontaktuj się z administratorem platformy.' });
   const code = normCode(req.body?.code), email = normEmail(req.body?.email);
   if (code.length < 3 || code.length > 48 || !validEmail(email)) return res.status(400).json({ message: 'Wpisz kod logowania i prawidłowy e-mail przypisany do konta.' });
-  const user = db.prepare("SELECT * FROM users WHERE login_code=? AND lower(email)=? AND active=1 AND (role='admin' OR registration_completed_at IS NOT NULL)").get(code, email);
+  const user = await db.prepare("SELECT * FROM users WHERE login_code=? AND lower(email)=? AND active=1 AND (role='admin' OR registration_completed_at IS NOT NULL)").get(code, email);
   if (user) {
     const now = Math.floor(Date.now() / 1000);
-    if (reserveRecoveryEmail(user.id, 'pin_reset', now)) {
+    if (await reserveRecoveryEmail(user.id, 'pin_reset', now)) {
       const token = crypto.randomBytes(32).toString('base64url');
-      db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(user.id);
-      db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)").run(sha256(token), user.id, now + 30 * 60);
+      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(user.id);
+      await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)").run(sha256(token), user.id, now + 30 * 60);
       sendRecoveryMailLater(user, 'pin_reset', token, req);
     }
   }
   res.json({ ok: true, message: GENERIC_PIN_RECOVERY });
 });
 
-app.post('/api/recovery/forgot-student-code', recoveryLimiter, sameOrigin, (req, res) => {
+app.post('/api/recovery/forgot-student-code', recoveryLimiter, sameOrigin, async (req, res) => {
   if (!recoveryConfigured()) return res.status(503).json({ message: 'Odzyskiwanie przez e-mail nie jest jeszcze skonfigurowane. Skontaktuj się z administratorem platformy.' });
   const firstName = bodyText(req.body?.firstName, 60), lastName = bodyText(req.body?.lastName, 80);
   const cls = normClass(bodyText(req.body?.className, 12)), email = normEmail(req.body?.email);
   if (!firstName || !lastName || !cls || !validEmail(email)) return res.status(400).json({ message: 'Uzupełnij imię, nazwisko, klasę i prawidłowy adres e-mail.' });
-  const candidates = db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND lower(email)=? AND upper(replace(class_name,' ',''))=?").all(email, cls);
+  const candidates = await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND lower(email)=? AND upper(replace(class_name,' ',''))=?").all(email, cls);
   const wantedName = normIdentity(`${firstName} ${lastName}`);
   const user = candidates.find((candidate) => normIdentity(candidate.display_name) === wantedName);
-  if (user && reserveRecoveryEmail(user.id, 'student_code')) sendRecoveryMailLater(user, 'student_code', null, req);
+  if (user && await reserveRecoveryEmail(user.id, 'student_code')) sendRecoveryMailLater(user, 'student_code', null, req);
   res.json({ ok: true, message: GENERIC_CODE_RECOVERY });
 });
 
-app.post('/api/recovery/reset-pin', recoveryLimiter, sameOrigin, (req, res) => {
+app.post('/api/recovery/reset-pin', recoveryLimiter, sameOrigin, async (req, res) => {
   const token = String(req.body?.token || '').trim();
   const pin = String(req.body?.pin || '').trim();
   if (!/^[A-Za-z0-9_-]{32,100}$/.test(token) || !/^\d{6,12}$/.test(pin)) return res.status(400).json({ message: 'Token jest nieprawidłowy albo PIN ma nieprawidłowy format (wymagane 6–12 cyfr).' });
   const now = Math.floor(Date.now() / 1000);
-  const row = db.prepare("SELECT r.token_hash,r.user_id FROM recovery_tokens r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.purpose='pin_reset' AND r.used_at IS NULL AND r.expires_at>? AND u.active=1").get(sha256(token), now);
+  const row = await db.prepare("SELECT r.token_hash,r.user_id FROM recovery_tokens r JOIN users u ON u.id=r.user_id WHERE r.token_hash=? AND r.purpose='pin_reset' AND r.used_at IS NULL AND r.expires_at>? AND u.active=1").get(sha256(token), now);
   if (!row) return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
-  try {
-    db.transaction(() => {
-      const fresh = db.prepare("SELECT user_id FROM recovery_tokens WHERE token_hash=? AND purpose='pin_reset' AND used_at IS NULL AND expires_at>?").get(sha256(token), now);
+  try { await db.transaction(async () => {
+      const fresh = await db.prepare("SELECT user_id FROM recovery_tokens WHERE token_hash=? AND purpose='pin_reset' AND used_at IS NULL AND expires_at>?").get(sha256(token), now);
       if (!fresh) throw new Error('RESET_TOKEN_USED');
-      db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin, 12), row.user_id);
-      db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.user_id);
-      db.prepare('UPDATE recovery_tokens SET used_at=? WHERE token_hash=?').run(now, sha256(token));
-      db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset' AND token_hash!=?").run(row.user_id, sha256(token));
-      logAudit(row.user_id, 'pin_reset_by_email', 'account', row.user_id);
+      await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin, 12), row.user_id);
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.user_id);
+      await db.prepare('UPDATE recovery_tokens SET used_at=? WHERE token_hash=?').run(now, sha256(token));
+      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset' AND token_hash!=?").run(row.user_id, sha256(token));
+      await logAudit(row.user_id, 'pin_reset_by_email', 'account', row.user_id);
     }).immediate();
   } catch (err) {
     if (err && err.message === 'RESET_TOKEN_USED') return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
@@ -376,98 +380,98 @@ app.post('/api/recovery/reset-pin', recoveryLimiter, sameOrigin, (req, res) => {
   res.json({ ok: true, message: 'PIN został zmieniony. Zaloguj się przy użyciu nowego PIN-u.' });
 });
 
-app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, (req, res) => {
+app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
   const name = bodyText(req.body?.name, 100), cls = bodyText(req.body?.className, 12).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), email = normEmail(req.body?.email);
   if (name.length < 2 || cls.length < 1 || (email && !validEmail(email))) return res.status(400).json({ message: 'Podaj imię i nazwisko, klasę oraz — opcjonalnie — prawidłowy e-mail.' });
   let code;
   for (let i=0;i<20;i++) {
     const raw = Array.from({length:12}, randomChar).join('');
     const candidate = `${cls}-${raw.slice(0,4)}-${raw.slice(4,8)}-${raw.slice(8)}`;
-    if (!db.prepare('SELECT 1 FROM users WHERE login_code=?').get(candidate)) { code=candidate; break; }
+    if (!await db.prepare('SELECT 1 FROM users WHERE login_code=?').get(candidate)) { code=candidate; break; }
   }
   if (!code) return res.status(500).json({ message: 'Nie udało się wygenerować unikalnego kodu. Spróbuj ponownie.' });
   // Until claimed, the random unknown hash prevents use of any predictable starter PIN.
   const placeholderPinHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 12);
-  const info = db.prepare(`INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)`).run(name, cls, email || null, code, placeholderPinHash);
-  logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid, { name, className: cls });
+  const info = await db.prepare(`INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)`).run(name, cls, email || null, code, placeholderPinHash);
+  await logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid, { name, className: cls });
   res.status(201).json({ id: Number(info.lastInsertRowid), name, class: cls, loginCode: code, message: 'Konto utworzono. Przekaż uczniowi kod rejestracji; uczeń sam ustawi PIN i e-mail.' });
 });
-app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, (req, res) => {
-  const id = Number(req.params.id), student = db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
+app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, async (req, res) => {
+  const id = Number(req.params.id), student = await db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
   const pin = randomPin();
-  db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin,12),id);
-  logAudit(req.user.id,'reset_pin','student_account',id,{loginCode:student.login_code});
+  await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin,12),id);
+  await logAudit(req.user.id,'reset_pin','student_account',id,{loginCode:student.login_code});
   res.json({ loginCode: student.login_code, pin, name: student.display_name, class: student.class_name, message: 'Nowy PIN zapisany. Poprzedni PIN przestał działać.' });
 });
-app.patch('/api/admin/students/:id/email', auth, role('admin'), sameOrigin, writeLimiter, (req, res) => {
+app.patch('/api/admin/students/:id/email', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), email = normEmail(req.body?.email);
   if (!validEmail(email)) return res.status(400).json({ message: 'Podaj prawidłowy adres e-mail.' });
-  const student = db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
+  const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
-  db.prepare('UPDATE users SET email=? WHERE id=?').run(email, id);
-  logAudit(req.user.id, 'updated_recovery_email', 'student_account', id);
+  await db.prepare('UPDATE users SET email=? WHERE id=?').run(email, id);
+  await logAudit(req.user.id, 'updated_recovery_email', 'student_account', id);
   res.json({ ok: true, message: 'Zaktualizowano e-mail odzyskiwania.' });
 });
 
-app.patch('/api/admin/students/:id/active', auth, role('admin'), sameOrigin, (req, res) => {
+app.patch('/api/admin/students/:id/active', auth, role('admin'), sameOrigin, async (req, res) => {
   const id = Number(req.params.id), active = req.body?.active === true ? 1 : req.body?.active === false ? 0 : null;
   if (!active && active !== 0) return res.status(400).json({ message: 'Nieprawidłowy status.' });
-  const student = db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
+  const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
-  db.prepare('UPDATE users SET active=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(active,id);
-  if (!active) db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
-  logAudit(req.user.id,'updated','student_account',id,{active:!!active});
+  await db.prepare('UPDATE users SET active=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(active,id);
+  if (!active) await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+  await logAudit(req.user.id,'updated','student_account',id,{active:!!active});
   res.json({ ok: true, message: active ? 'Konto aktywowano.' : 'Konto dezaktywowano.' });
 });
 
-app.post('/api/admin/surveys', auth, role('admin'), sameOrigin, writeLimiter, (req,res)=>{
+app.post('/api/admin/surveys', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), description=bodyText(req.body?.description,2000), type=req.body?.type==='ZWYKŁA'?'ZWYKŁA':'ANONIMOWA';
   const points=bodyInt(req.body?.points,0,10,1), questions=Array.isArray(req.body?.questions)?req.body.questions.slice(0,12):[];
   if(title.length<2 || !questions.length) return res.status(400).json({message:'Podaj tytuł i co najmniej jedno pytanie.'});
   for (const q of questions) { if(!q || !['single','rating','text'].includes(q.type) || bodyText(q.label,240).length<2 || (q.type==='single' && (!Array.isArray(q.options)||q.options.length<2))) return res.status(400).json({message:'Sprawdź konstrukcję pytań ankiety.'}); }
   const normalized=questions.map((q,i)=>({id:String(q.id||`q${i+1}`).slice(0,32),type:q.type,label:bodyText(q.label,240),required:q.required!==false,options:q.type==='single'?q.options.map(x=>bodyText(x,100)).filter(Boolean).slice(0,8):[]}));
-  const info=db.prepare('INSERT INTO surveys(title,description,anonymous,points,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?)').run(title,description,type==='ANONIMOWA'?1:0,points,'active',JSON.stringify(normalized),req.user.id);
-  logAudit(req.user.id,'created','survey',info.lastInsertRowid,{title}); res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Ankietę opublikowano.'});
+  const info=await db.prepare('INSERT INTO surveys(title,description,anonymous,points,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?)').run(title,description,type==='ANONIMOWA'?1:0,points,'active',JSON.stringify(normalized),req.user.id);
+  await logAudit(req.user.id,'created','survey',info.lastInsertRowid,{title}); res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Ankietę opublikowano.'});
 });
-app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, (req,res)=>{
+app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, async (req,res)=>{
   const status=req.body?.status==='active'?'active':req.body?.status==='closed'?'closed':null; if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
-  const id=Number(req.params.id); const info=db.prepare('UPDATE surveys SET status=? WHERE id=?').run(status,id); if(!info.changes)return res.status(404).json({message:'Nie znaleziono ankiety.'}); logAudit(req.user.id,'updated','survey',id,{status}); res.json({ok:true});
+  const id=Number(req.params.id); const info=await db.prepare('UPDATE surveys SET status=? WHERE id=?').run(status,id); if(!info.changes)return res.status(404).json({message:'Nie znaleziono ankiety.'}); await logAudit(req.user.id,'updated','survey',id,{status}); res.json({ok:true});
 });
-app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, (req,res)=>{
+app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), date=bodyText(req.body?.date,80), time=bodyText(req.body?.time,20), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
   if(title.length<2||!date||!time||place.length<2)return res.status(400).json({message:'Uzupełnij nazwę, datę, godzinę i miejsce.'});
   try {
     // Zapis wydarzenia i wpisu w dzienniku muszą się udać razem albo zostać wycofane razem.
-    const saveEvent=db.transaction(()=>{
-      const info=db.prepare("INSERT INTO events(title,date,time,place,description,capacity,status,created_by) VALUES(?,?,?,?,?,?,'open',?)").run(title,date,time,place,description,capacity,req.user.id);
+    const saveEvent=db.transaction(async () =>{
+      const info=await db.prepare("INSERT INTO events(title,date,time,place,description,capacity,status,created_by) VALUES(?,?,?,?,?,?,'open',?)").run(title,date,time,place,description,capacity,req.user.id);
       const id=Number(info.lastInsertRowid);
-      logAudit(req.user.id,'created','event',id,{title});
+      await logAudit(req.user.id,'created','event',id,{title});
       return id;
     });
-    const id=saveEvent();
+    const id=await saveEvent();
     return res.status(201).json({ok:true,id,message:'Wydarzenie opublikowano.'});
   } catch(err) {
     console.error('[events.create] Nie udało się zapisać wydarzenia:',err && (err.code||err.name)||'Error',err && err.message||'nieznany błąd');
     return res.status(500).json({message:'Serwer nie zapisał wydarzenia. Spróbuj ponownie. Jeśli problem się powtarza, administrator może sprawdzić logi serwera.'});
   }
 });
-app.patch('/api/admin/events/:id/status', auth, role('admin'), sameOrigin, (req,res)=>{
+app.patch('/api/admin/events/:id/status', auth, role('admin'), sameOrigin, async (req,res)=>{
   const id=Number(req.params.id), status=req.body?.status==='open'?'open':req.body?.status==='closed'?'closed':null;if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
-  const result=db.prepare('UPDATE events SET status=? WHERE id=?').run(status,id);if(!result.changes)return res.status(404).json({message:'Nie znaleziono wydarzenia.'});logAudit(req.user.id,'updated','event',id,{status});res.json({ok:true});
+  const result=await db.prepare('UPDATE events SET status=? WHERE id=?').run(status,id);if(!result.changes)return res.status(404).json({message:'Nie znaleziono wydarzenia.'});await logAudit(req.user.id,'updated','event',id,{status});res.json({ok:true});
 });
-app.post('/api/admin/events/:id/feedback/open', auth, role('admin'), sameOrigin, (req,res)=>{
-  const id=Number(req.params.id), result=db.prepare('UPDATE events SET feedback_enabled=1 WHERE id=?').run(id); if(!result.changes)return res.status(404).json({message:'Nie znaleziono wydarzenia.'});logAudit(req.user.id,'opened_feedback','event',id);res.json({ok:true});
+app.post('/api/admin/events/:id/feedback/open', auth, role('admin'), sameOrigin, async (req,res)=>{
+  const id=Number(req.params.id), result=await db.prepare('UPDATE events SET feedback_enabled=1 WHERE id=?').run(id); if(!result.changes)return res.status(404).json({message:'Nie znaleziono wydarzenia.'});await logAudit(req.user.id,'opened_feedback','event',id);res.json({ok:true});
 });
-app.post('/api/admin/feedback', auth, role('admin'), sameOrigin, writeLimiter, (req,res)=>{
+app.post('/api/admin/feedback', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const form=normalizeFeedback(req.body);if(!form.ok)return res.status(400).json({message:form.message});
-  const x=form.data; const info=db.prepare('INSERT INTO feedback_forms(title,description,related_event,category,is_short,points,anonymous,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?,\'active\',?,?)').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),req.user.id);
-  logAudit(req.user.id,'created','feedback',info.lastInsertRowid,{title:x.title});res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Formularz opinii opublikowano.'});
+  const x=form.data; const info=await db.prepare('INSERT INTO feedback_forms(title,description,related_event,category,is_short,points,anonymous,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?,\'active\',?,?)').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),req.user.id);
+  await logAudit(req.user.id,'created','feedback',info.lastInsertRowid,{title:x.title});res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Formularz opinii opublikowano.'});
 });
-app.put('/api/admin/feedback/:id', auth, role('admin'), sameOrigin, (req,res)=>{
+app.put('/api/admin/feedback/:id', auth, role('admin'), sameOrigin, async (req,res)=>{
   const form=normalizeFeedback(req.body);if(!form.ok)return res.status(400).json({message:form.message});const x=form.data,id=Number(req.params.id);
-  const info=db.prepare('UPDATE feedback_forms SET title=?,description=?,related_event=?,category=?,is_short=?,points=?,anonymous=?,questions_json=? WHERE id=?').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),id);
-  if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});logAudit(req.user.id,'updated','feedback',id,{title:x.title});res.json({ok:true,message:'Formularz zaktualizowano.'});
+  const info=await db.prepare('UPDATE feedback_forms SET title=?,description=?,related_event=?,category=?,is_short=?,points=?,anonymous=?,questions_json=? WHERE id=?').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),id);
+  if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id,{title:x.title});res.json({ok:true,message:'Formularz zaktualizowano.'});
 });
 function normalizeFeedback(body){
   const title=bodyText(body?.title,120),description=bodyText(body?.description,2000),category=bodyText(body?.category,60)||'Konsultacje',relatedEvent=bodyText(body?.relatedEvent,120),points=bodyInt(body?.points,0,10,2),questions=Array.isArray(body?.questions)?body.questions.slice(0,12):[],short=!!body?.short,anonymous=body?.anonymous!==false;
@@ -476,75 +480,75 @@ function normalizeFeedback(body){
   const normalized=questions.map((q,i)=>({id:String(q.id||`q${i+1}`).slice(0,32),type:q.type,label:bodyText(q.label,240),required:q.required!==false,options:q.type==='single'?q.options.map(o=>bodyText(o,100)).filter(Boolean).slice(0,8):[]}));
   return {ok:true,data:{title,description,category,relatedEvent,points,questions:normalized,short,anonymous}};
 }
-app.patch('/api/admin/feedback/:id/status', auth, role('admin'), sameOrigin, (req,res)=>{
+app.patch('/api/admin/feedback/:id/status', auth, role('admin'), sameOrigin, async (req,res)=>{
   const id=Number(req.params.id),status=req.body?.status==='active'?'active':req.body?.status==='closed'?'closed':null;if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
-  const info=db.prepare('UPDATE feedback_forms SET status=? WHERE id=?').run(status,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});logAudit(req.user.id,'updated','feedback',id,{status});res.json({ok:true});
+  const info=await db.prepare('UPDATE feedback_forms SET status=? WHERE id=?').run(status,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id,{status});res.json({ok:true});
 });
-app.post('/api/admin/ideas', auth, role('admin'), sameOrigin, (req,res)=>{
+app.post('/api/admin/ideas', auth, role('admin'), sameOrigin, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';
   if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
-  const info=db.prepare("INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,'Nowy','Dodano przez administratora.',?)").run(title,description,category,req.user.id);
-  logAudit(req.user.id,'created','idea',info.lastInsertRowid,{title});res.status(201).json({ok:true,message:'Pomysł dodano do systemu.'});
+  const info=await db.prepare("INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,'Nowy','Dodano przez administratora.',?)").run(title,description,category,req.user.id);
+  await logAudit(req.user.id,'created','idea',info.lastInsertRowid,{title});res.status(201).json({ok:true,message:'Pomysł dodano do systemu.'});
 });
-app.patch('/api/admin/ideas/:id', auth, role('admin'), sameOrigin, (req,res)=>{
+app.patch('/api/admin/ideas/:id', auth, role('admin'), sameOrigin, async (req,res)=>{
   const id=Number(req.params.id), status=bodyText(req.body?.status,50), reply=bodyText(req.body?.reply,2000); const allowed=['Nowy','Analizujemy','W trakcie','Zrealizowany','Nie możemy zrealizować'];
-  if(!allowed.includes(status))return res.status(400).json({message:'Nieprawidłowy status pomysłu.'});const info=db.prepare('UPDATE ideas SET status=?,council_reply=? WHERE id=?').run(status,reply,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono pomysłu.'});logAudit(req.user.id,'updated','idea',id,{status,reply});res.json({ok:true,message:'Zapisano status i odpowiedź samorządu.'});
+  if(!allowed.includes(status))return res.status(400).json({message:'Nieprawidłowy status pomysłu.'});const info=await db.prepare('UPDATE ideas SET status=?,council_reply=? WHERE id=?').run(status,reply,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono pomysłu.'});await logAudit(req.user.id,'updated','idea',id,{status,reply});res.json({ok:true,message:'Zapisano status i odpowiedź samorządu.'});
 });
-app.post('/api/admin/impact', auth, role('admin'), sameOrigin, (req,res)=>{
+app.post('/api/admin/impact', auth, role('admin'), sameOrigin, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),status=bodyText(req.body?.status,50);
   if(title.length<2||description.length<2||!['ZREALIZOWANY','W TRAKCIE','ANALIZUJEMY','NIE MOŻEMY ZREALIZOWAĆ'].includes(status))return res.status(400).json({message:'Uzupełnij tytuł, opis i status.'});
-  const info=db.prepare('INSERT INTO impacts(title,status,description,created_by) VALUES(?,?,?,?)').run(title,status,description,req.user.id);logAudit(req.user.id,'created','impact',info.lastInsertRowid,{title});res.status(201).json({ok:true});
+  const info=await db.prepare('INSERT INTO impacts(title,status,description,created_by) VALUES(?,?,?,?)').run(title,status,description,req.user.id);await logAudit(req.user.id,'created','impact',info.lastInsertRowid,{title});res.status(201).json({ok:true});
 });
 
-app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, (req,res)=>{
-  const surveyId=Number(req.body?.surveyId), survey=db.prepare('SELECT * FROM surveys WHERE id=?').get(surveyId);
+app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+  const surveyId=Number(req.body?.surveyId), survey=await db.prepare('SELECT * FROM surveys WHERE id=?').get(surveyId);
   if(!survey||survey.status!=='active')return res.status(409).json({message:'Ankieta nie jest już aktywna.'});
   const answers=Array.isArray(req.body?.answers)?req.body.answers:[], questions=jparse(survey.questions_json,[]);
   if(!answers.length || !answers.some(a=>bodyText(a.answer,2000)))return res.status(400).json({message:'Uzupełnij przynajmniej jedną odpowiedź.'});
   if(answers.some(a=>!questions.some(q=>String(q.id)===String(a.questionId))))return res.status(400).json({message:'Nieprawidłowa odpowiedź w formularzu.'});
   for(const q of questions){const answer=answers.find(a=>String(a.questionId)===String(q.id))?.answer||'';if(q.required&& !bodyText(answer,2000))return res.status(400).json({message:`Uzupełnij pytanie: ${q.label}`});if(answer&&q.type==='single'&&!q.options.includes(answer))return res.status(400).json({message:'Wybrana opcja nie należy do ankiety.'});if(answer&&q.type==='rating'&&!['1','2','3','4','5'].includes(String(answer)))return res.status(400).json({message:'Ocena musi mieścić się w skali 1–5.'});}
-  try{db.transaction(()=>{db.prepare('INSERT INTO survey_vote_marks(survey_id,user_id) VALUES(?,?)').run(surveyId,req.user.id);db.prepare('INSERT INTO survey_votes(survey_id,user_id,answers_json) VALUES(?,?,?)').run(surveyId,survey.anonymous?null:req.user.id,JSON.stringify(answers));addPoints(req.user.id,'Udział w ankiecie',survey.points);logAudit(req.user.id,'voted','survey',surveyId,{anonymous:!!survey.anonymous});}).immediate();}
-  catch(err){if(String(err.code||'').includes('SQLITE_CONSTRAINT'))return res.status(409).json({message:'W tej ankiecie możesz zagłosować tylko raz.'});throw err;}
+  try { await db.transaction(async () =>{await db.prepare('INSERT INTO survey_vote_marks(survey_id,user_id) VALUES(?,?)').run(surveyId,req.user.id);await db.prepare('INSERT INTO survey_votes(survey_id,user_id,answers_json) VALUES(?,?,?)').run(surveyId,survey.anonymous?null:req.user.id,JSON.stringify(answers));await addPoints(req.user.id,'Udział w ankiecie',survey.points);await logAudit(req.user.id,'voted','survey',surveyId,{anonymous:!!survey.anonymous});}).immediate();}
+  catch(err){if(isConstraintError(err))return res.status(409).json({message:'W tej ankiecie możesz zagłosować tylko raz.'});throw err;}
   res.json({ok:true,message:`Głos oddany. +${survey.points} pkt`,pointsAwarded:survey.points});
 });
-app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimiter, (req,res)=>{
-  const eventId=Number(req.body?.eventId), event=db.prepare('SELECT * FROM events WHERE id=?').get(eventId);if(!event||event.status!=='open')return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
-  try{db.transaction(()=>{const count=db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(eventId).n;if(count>=event.capacity)throw new Error('Brak wolnych miejsc na to wydarzenie.');db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(eventId,req.user.id);addPoints(req.user.id,'Zapis na wydarzenie',3);logAudit(req.user.id,'registered','event',eventId,{title:event.title});}).immediate();}
-  catch(err){if(String(err.code||'').includes('SQLITE_CONSTRAINT'))return res.status(409).json({message:'Jesteś już zapisany na to wydarzenie.'});if(err.message==='Brak wolnych miejsc na to wydarzenie.')return res.status(409).json({message:err.message});throw err;}
+app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+  const eventId=Number(req.body?.eventId), event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);if(!event||event.status!=='open')return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
+  try { await db.transaction(async () =>{await db.lockEventCapacity(eventId);const count=(await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(eventId)).n;if(count>=event.capacity)throw new Error('Brak wolnych miejsc na to wydarzenie.');await db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(eventId,req.user.id);await addPoints(req.user.id,'Zapis na wydarzenie',3);await logAudit(req.user.id,'registered','event',eventId,{title:event.title});}).immediate();}
+  catch(err){if(isConstraintError(err))return res.status(409).json({message:'Jesteś już zapisany na to wydarzenie.'});if(err.message==='Brak wolnych miejsc na to wydarzenie.')return res.status(409).json({message:err.message});throw err;}
   res.json({ok:true,message:'Zapisano na wydarzenie. +3 pkt',pointsAwarded:3});
 });
-app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, (req,res)=>{
-  const eventId=Number(req.body?.eventId),rating=bodyInt(req.body?.rating,1,5,0),note=bodyText(req.body?.note,2000);const event=db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
+app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, async (req,res)=>{
+  const eventId=Number(req.body?.eventId),rating=bodyInt(req.body?.rating,1,5,0),note=bodyText(req.body?.note,2000);const event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
   if(!event||!event.feedback_enabled)return res.status(409).json({message:'Formularz opinii tego wydarzenia nie jest otwarty.'});if(!rating)return res.status(400).json({message:'Wybierz ocenę od 1 do 5.'});
-  try{db.transaction(()=>{db.prepare('INSERT INTO event_feedback(event_id,user_id,rating,note) VALUES(?,?,?,?)').run(eventId,req.user.id,rating,note);addPoints(req.user.id,'Opinia po wydarzeniu',2);logAudit(req.user.id,'submitted_event_feedback','event',eventId);}).immediate();}catch(err){if(String(err.code||'').includes('SQLITE_CONSTRAINT'))return res.status(409).json({message:'Opinia do tego wydarzenia została już wysłana.'});throw err;}
+  try { await db.transaction(async () =>{await db.prepare('INSERT INTO event_feedback(event_id,user_id,rating,note) VALUES(?,?,?,?)').run(eventId,req.user.id,rating,note);await addPoints(req.user.id,'Opinia po wydarzeniu',2);await logAudit(req.user.id,'submitted_event_feedback','event',eventId);}).immediate();}catch(err){if(isConstraintError(err))return res.status(409).json({message:'Opinia do tego wydarzenia została już wysłana.'});throw err;}
   res.json({ok:true,message:'Opinia wysłana. +2 pkt',pointsAwarded:2});
 });
-app.post('/api/student/ideas', auth, role('student'), sameOrigin, writeLimiter, (req,res)=>{
+app.post('/api/student/ideas', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
-  const info=db.prepare('INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,\'Analizujemy\',\'Pomysł został przesłany do samorządu.\',?)').run(title,description,category,req.user.id);addPoints(req.user.id,'Zgłoszenie pomysłu',2);logAudit(req.user.id,'created','idea',info.lastInsertRowid,{title});res.status(201).json({ok:true,message:'Pomysł zgłoszony. +2 pkt',pointsAwarded:2});
+  const info=await db.prepare('INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,\'Analizujemy\',\'Pomysł został przesłany do samorządu.\',?)').run(title,description,category,req.user.id);await addPoints(req.user.id,'Zgłoszenie pomysłu',2);await logAudit(req.user.id,'created','idea',info.lastInsertRowid,{title});res.status(201).json({ok:true,message:'Pomysł zgłoszony. +2 pkt',pointsAwarded:2});
 });
-app.post('/api/student/ideas/:id/support', auth, role('student'), sameOrigin, (req,res)=>{
-  const id=Number(req.params.id),idea=db.prepare('SELECT user_id FROM ideas WHERE id=?').get(id);if(!idea)return res.status(404).json({message:'Nie znaleziono pomysłu.'});if(idea.user_id===req.user.id)return res.status(409).json({message:'Nie możesz poprzeć własnego pomysłu.'});
-  try{db.prepare('INSERT INTO idea_supports(idea_id,user_id) VALUES(?,?)').run(id,req.user.id);}catch(err){if(String(err.code||'').includes('SQLITE_CONSTRAINT'))return res.status(409).json({message:'Ten pomysł został już przez Ciebie poparty.'});throw err;}
-  logAudit(req.user.id,'supported','idea',id);res.json({ok:true,message:'Dziękujemy za poparcie pomysłu.'});
+app.post('/api/student/ideas/:id/support', auth, role('student'), sameOrigin, async (req,res)=>{
+  const id=Number(req.params.id),idea=await db.prepare('SELECT user_id FROM ideas WHERE id=?').get(id);if(!idea)return res.status(404).json({message:'Nie znaleziono pomysłu.'});if(idea.user_id===req.user.id)return res.status(409).json({message:'Nie możesz poprzeć własnego pomysłu.'});
+  try{await db.prepare('INSERT INTO idea_supports(idea_id,user_id) VALUES(?,?)').run(id,req.user.id);}catch(err){if(isConstraintError(err))return res.status(409).json({message:'Ten pomysł został już przez Ciebie poparty.'});throw err;}
+  await logAudit(req.user.id,'supported','idea',id);res.json({ok:true,message:'Dziękujemy za poparcie pomysłu.'});
 });
-app.post('/api/student/feedback/:id/submit', auth, role('student'), sameOrigin, writeLimiter, (req,res)=>{
-  const formId=Number(req.params.id),form=db.prepare('SELECT * FROM feedback_forms WHERE id=?').get(formId);if(!form||form.status!=='active')return res.status(409).json({message:'Ten formularz opinii nie jest już otwarty.'});
+app.post('/api/student/feedback/:id/submit', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+  const formId=Number(req.params.id),form=await db.prepare('SELECT * FROM feedback_forms WHERE id=?').get(formId);if(!form||form.status!=='active')return res.status(409).json({message:'Ten formularz opinii nie jest już otwarty.'});
   const answers=Array.isArray(req.body?.answers)?req.body.answers:[],questions=jparse(form.questions_json,[]);
   if(!answers.length||!answers.some(a=>bodyText(a.answer,2000)))return res.status(400).json({message:'Uzupełnij przynajmniej jedną odpowiedź.'});
   if(answers.some(a=>!questions.some(q=>String(q.id)===String(a.questionId))))return res.status(400).json({message:'Nieprawidłowa odpowiedź w formularzu.'});
   for(const q of questions){const answer=answers.find(a=>String(a.questionId)===String(q.id))?.answer||'';if(q.required&&!bodyText(answer,2000))return res.status(400).json({message:`Uzupełnij pytanie: ${q.label}`});if(answer&&q.type==='single'&&!q.options.includes(answer))return res.status(400).json({message:'Wybrana opcja nie należy do formularza.'});if(answer&&q.type==='rating'&&!['1','2','3','4','5'].includes(String(answer)))return res.status(400).json({message:'Ocena musi mieścić się w skali 1–5.'});}
   const rating=Number(answers.find(a=>['1','2','3','4','5'].includes(String(a.answer)))?.answer)||null;
-  try{db.transaction(()=>{db.prepare('INSERT INTO feedback_submission_marks(form_id,user_id) VALUES(?,?)').run(formId,req.user.id);db.prepare('INSERT INTO feedback_responses(form_id,user_id,rating,answers_json) VALUES(?,?,?,?)').run(formId,form.anonymous?null:req.user.id,rating,JSON.stringify(answers));addPoints(req.user.id,'Przekazanie odpowiedzi zwrotnej',form.points);logAudit(req.user.id,'submitted','feedback',formId,{anonymous:!!form.anonymous});}).immediate();}
-  catch(err){if(String(err.code||'').includes('SQLITE_CONSTRAINT'))return res.status(409).json({message:'Ten formularz został już przez Ciebie wypełniony.'});throw err;}
+  try { await db.transaction(async () =>{await db.prepare('INSERT INTO feedback_submission_marks(form_id,user_id) VALUES(?,?)').run(formId,req.user.id);await db.prepare('INSERT INTO feedback_responses(form_id,user_id,rating,answers_json) VALUES(?,?,?,?)').run(formId,form.anonymous?null:req.user.id,rating,JSON.stringify(answers));await addPoints(req.user.id,'Przekazanie odpowiedzi zwrotnej',form.points);await logAudit(req.user.id,'submitted','feedback',formId,{anonymous:!!form.anonymous});}).immediate();}
+  catch(err){if(isConstraintError(err))return res.status(409).json({message:'Ten formularz został już przez Ciebie wypełniony.'});throw err;}
   res.json({ok:true,message:`Odpowiedzi wysłane. +${form.points} pkt`,pointsAwarded:form.points});
 });
 
-app.get('*', (req,res,next) => { if (req.path.startsWith('/api/')) return res.status(404).json({message:'Nie znaleziono endpointu.'}); res.sendFile(path.join(__dirname,'public','index.html')); });
+app.get('*', async (req,res,next) => { if (req.path.startsWith('/api/')) return res.status(404).json({message:'Nie znaleziono endpointu.'}); res.sendFile(path.join(__dirname,'public','index.html')); });
 app.use((err, _req, res, _next) => { console.error(err); res.status(500).json({message:'Wystąpił błąd serwera. Spróbuj ponownie.'}); });
 
-function ensureBootstrapAdministrator() {
-  const count = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get().n;
+async function ensureBootstrapAdministrator() {
+  const count = await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get().n;
   if (count > 0) return true;
 
   const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -567,12 +571,12 @@ function ensureBootstrapAdministrator() {
     console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_CODE, BOOTSTRAP_ADMIN_PIN (6–12 cyfr) i BOOTSTRAP_ADMIN_EMAIL.');
     return false;
   }
-  if (db.prepare('SELECT id FROM users WHERE login_code=?').get(code)) {
+  if (await db.prepare('SELECT id FROM users WHERE login_code=?').get(code)) {
     console.error('Nie utworzono początkowego administratora: kod logowania jest już zajęty.');
     return false;
   }
   try {
-    db.prepare("INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'admin',NULL,?,?,?)")
+    await db.prepare("INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'admin',NULL,?,?,?)")
       .run(displayName, email, code, pinHash);
     console.log('Utworzono początkowe konto administratora z konfiguracji wdrożenia.');
     return true;
@@ -582,10 +586,22 @@ function ensureBootstrapAdministrator() {
   }
 }
 
-ensureBootstrapAdministrator();
-
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
-  const admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get().n;
+async function startServer() {
+  await db.init();
+  await ensureBootstrapAdministrator();
+  const admins = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (!admins) console.log('Brak administratora. Uruchom: npm run setup-admin');
-});
+  return app.listen(PORT, '0.0.0.0', () => {
+    console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
+  });
+}
+
+if (require.main === module) {
+  startServer().catch(async (err) => {
+    console.error('[startup] Nie udało się uruchomić aplikacji:', err.message);
+    await db.close().catch(() => {});
+    process.exit(1);
+  });
+}
+
+module.exports = { app, startServer };
