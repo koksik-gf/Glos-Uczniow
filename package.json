@@ -11,7 +11,7 @@
     "seed-test-student": "node scripts/seed-test-student.js",
     "check": "node --check server.js && node --check db.js && node --check scripts/setup-admin.js && node --check set-admin-email.js && node --check scripts/set-admin-credentials.js && node --check scripts/seed-test-student.js && node scripts/check-frontend.js",
     "set-admin-credentials": "node scripts/set-admin-credentials.js",
-    "test": "npm run check && node --test tests/postgres.integration.test.js"
+    "test": "npm run check && node --test tests/test-database-guard.test.js tests/postgres.integration.test.js"
   },
   "engines": {
     "node": ">=20"
