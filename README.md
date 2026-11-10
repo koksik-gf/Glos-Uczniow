@@ -38,7 +38,7 @@ Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi 
 
 ### Aktualizacja lokalnej bazy SQLite (development)
 
-Ten opis dotyczy wyłącznie lokalnego środowiska developerskiego, które nadal może używać SQLite. Produkcyjna baza PostgreSQL jest tworzona od zera i nie importuje automatycznie użytkowników, ankiet, wydarzeń, pomysłów ani innych rekordów ze starej bazy. Przed ewentualnym przenoszeniem danych należy przygotować osobny, zatwierdzony proces migracji; w tym projekcie wybrano pustą bazę.
+Ten opis dotyczy wyłącznie lokalnego środowiska developerskiego, które nadal może używać SQLite. Aktualna gałąź migracyjna tworzy schemat PostgreSQL bez importu danych, ale nie oznacza to decyzji o porzuceniu istniejących rekordów. Przed przełączeniem należy wykonać kopię starej bazy, sprawdzić metadane tabel i ustalić zakres przenoszonych danych. Do czasu zatwierdzenia tej decyzji oraz przetestowania importu nie wolno uruchamiać produkcji na pustej bazie.
 
 Aby sprawdzić składnię projektu przed uruchomieniem:
 
