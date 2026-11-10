@@ -3,7 +3,8 @@
 ## Stan i zasady
 - Produkcja wymaga `DATABASE_URL`; aplikacja nie uruchomi się w trybie `NODE_ENV=production` bez PostgreSQL.
 - SQLite pozostaje dostępny wyłącznie do lokalnego developmentu i testów pomocniczych.
-- Nie ma automatycznego importu z SQLite. Nowa baza jest tworzona ze schematu i pozostaje pusta, poza kontem administratora tworzonym opcjonalnie przez bootstrap.
+- Aktualny kod nie importuje automatycznie danych ze SQLite i utworzy pusty schemat PostgreSQL. **Nie oznacza to zgody na porzucenie dotychczasowych danych** — decyzja o ich zachowaniu nie została jeszcze potwierdzona.
+- Przed jakimkolwiek przełączeniem trzeba wykonać kopię starej bazy SQLite, odczytać wyłącznie metadane (liczności tabel i zakresy dat), ustalić co ma zostać przeniesione, a następnie przygotować jawny import z weryfikacją liczności, kluczy i sekwencji. Do czasu tej decyzji nie wolno kierować użytkowników do nowej pustej bazy.
 - Nie ustawiaj `DATABASE_URL` na zewnętrzny adres w publicznym repozytorium. Ustaw go jako sekret środowiskowy w Render.
 
 ## Render
