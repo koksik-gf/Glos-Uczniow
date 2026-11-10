@@ -49,4 +49,4 @@ jobs:
         env:
           NODE_ENV: test
           APP_SECRET: ci-test-secret-that-is-not-used-in-production
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
+          GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
