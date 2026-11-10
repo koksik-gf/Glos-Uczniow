@@ -1,4 +1,5 @@
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+const ALLOWED_TEST_DATABASES = new Set(['glos_test', 'glos_admin_bootstrap_test']);
 
 function configureIsolatedTestDatabase() {
   const raw = String(process.env.GLOS_TEST_DATABASE_URL || '').trim();
@@ -16,8 +17,8 @@ function configureIsolatedTestDatabase() {
   const databaseName = decodeURIComponent(parsed.pathname.startsWith('/') ? parsed.pathname.slice(1) : parsed.pathname);
   if (!['postgres:', 'postgresql:'].includes(parsed.protocol) ||
       !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) ||
-      !/_test$/i.test(databaseName)) {
-    throw new Error('Odmowa uruchomienia testów: dozwolona jest wyłącznie lokalna baza PostgreSQL o nazwie kończącej się na _test.');
+      !ALLOWED_TEST_DATABASES.has(databaseName)) {
+    throw new Error('Odmowa uruchomienia testów: dozwolona jest wyłącznie jedna z jawnie dozwolonych, lokalnych baz testowych PostgreSQL.');
   }
 
   const configuredUrl = String(process.env.DATABASE_URL || '').trim();
