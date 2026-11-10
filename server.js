@@ -72,7 +72,7 @@ function readCookie(req) {
 async function auth(req, res, next) {
   const token = readCookie(req);
   if (!token) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
-  const session = (await db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
+  const session = await db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
   if (!session || !session.active) {
     if (session) await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha256(token));
     clearCookie(res);
@@ -159,15 +159,16 @@ async function logAudit(userId, action, entityType, entityId, details = {}) {
 async function addPoints(userId, action, points) {
   if (points > 0) await db.prepare('INSERT INTO points_log(user_id,action,points) VALUES(?,?,?)').run(userId, action, points);
 }
-async function getPoints(userId) { return Number(await db.prepare('SELECT COALESCE(SUM(points),0) AS n FROM points_log WHERE user_id=?').get(userId).n || 0); }
+async function getPoints(userId) { return Number((await db.prepare('SELECT COALESCE(SUM(points),0) AS n FROM points_log WHERE user_id=?').get(userId)).n || 0); }
 async function getClassRanking() {
-  return await db.prepare(`SELECT u.class_name AS className, COUNT(DISTINCT u.id) AS studentCount,
+  const rows = await db.prepare(`SELECT u.class_name AS className, COUNT(DISTINCT u.id) AS studentCount,
     COALESCE(SUM(p.points),0) AS points FROM users u LEFT JOIN points_log p ON p.user_id=u.id
     WHERE u.role='student' AND u.active=1 AND u.class_name IS NOT NULL AND u.class_name!=''
-    GROUP BY u.class_name ORDER BY points DESC, u.class_name ASC`).all()).map(r => ({ className: r.className, studentCount: r.studentCount, points: r.points }));
+    GROUP BY u.class_name ORDER BY points DESC, u.class_name ASC`).all();
+  return rows.map(r => ({ className: r.className, studentCount: Number(r.studentCount), points: Number(r.points) }));
 }
 async function listSurveyAnswers(surveyId, questions) {
-  const rows = (await db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
+  const rows = await db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
     FROM survey_votes v LEFT JOIN users u ON u.id=v.user_id WHERE v.survey_id=? ORDER BY v.created_at DESC`).all(surveyId);
   const totals = {};
   const classVotes = {};
@@ -222,13 +223,13 @@ async function feedbackForClient(form, userId, admin) {
   const done = !!await db.prepare('SELECT 1 FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(form.id, userId);
   return { id: form.id, title: form.title, description: form.description, event: form.related_event || 'Ogólna', relatedEvent: form.related_event,
     category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.points,
-    anonymous: !!form.anonymous, questions, done, results: admin ? await buildFeedbackResults(form) : { responses: Number(await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id).n), avg: 0, classBreakdown: {}, answers: {} } };
+    anonymous: !!form.anonymous, questions, done, results: admin ? await buildFeedbackResults(form) : { responses: Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id)).n), avg: 0, classBreakdown: {}, answers: {} } };
 }
 async function eventForClient(event, userId, admin) {
   const registrations = await db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
     FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id);
   const joined = !!await db.prepare('SELECT 1 FROM event_registrations WHERE event_id=? AND user_id=?').get(event.id, userId);
-  const registrationCount = Number(await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id).n);
+  const registrationCount = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id)).n);
   const feedbackAgg = await db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg FROM event_feedback WHERE event_id=?').get(event.id);
   const feedback = event.feedback_enabled ? { avg: feedbackAgg.count ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0, count: Number(feedbackAgg.count) } : null;
   return { id: event.id, title: event.title, date: event.date, time: event.time, place: event.place, desc: event.description,
@@ -244,7 +245,7 @@ async function buildWorkspace(user) {
   const feedbackRows = await db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
   const ideasRows = await db.prepare('SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id GROUP BY i.id ORDER BY i.created_at DESC').all();
   const impactsRows = await db.prepare('SELECT * FROM impacts ORDER BY created_at DESC').all();
-  const votedIds = await db.prepare('SELECT survey_id FROM survey_vote_marks WHERE user_id=?').all(user.id)).map(x => x.survey_id);
+  const votedIds = (await db.prepare('SELECT survey_id FROM survey_vote_marks WHERE user_id=?').all(user.id)).map(x => x.survey_id);
   const supportedIds = (await db.prepare('SELECT idea_id FROM idea_supports WHERE user_id=?').all(user.id)).map(x => x.idea_id);
   const submittedIds = (await db.prepare('SELECT form_id FROM feedback_submission_marks WHERE user_id=?').all(user.id)).map(x => x.form_id);
   const myIdeaIds = (await db.prepare('SELECT id FROM ideas WHERE user_id=?').all(user.id)).map(x => x.id);
@@ -548,7 +549,7 @@ app.get('*', async (req,res,next) => { if (req.path.startsWith('/api/')) return 
 app.use((err, _req, res, _next) => { console.error(err); res.status(500).json({message:'Wystąpił błąd serwera. Spróbuj ponownie.'}); });
 
 async function ensureBootstrapAdministrator() {
-  const count = await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get().n;
+  const count = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (count > 0) return true;
 
   const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\s+/g, '');
