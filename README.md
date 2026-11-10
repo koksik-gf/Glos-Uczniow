@@ -29,7 +29,7 @@ macOS/Linux:
 
 ```bash
 cp .env.example .env
-npm install
+npm ci
 npm run setup-admin
 npm start
 ```
