@@ -179,7 +179,7 @@ function applyWorkspace(d){
  state.surveys=(d.surveys||[]).map(s=>({id:Number(s.id),title:s.title,desc:s.desc,type:s.type,points:Number(s.points)||0,questions:s.questions,questionSet:s.questionSet||[],status:s.status,done:!!s.done,votes:s.votes||{},classVotes:s.classVotes||{},voters:s.voters||[],anonymous:!!s.anonymous}));
  state.events=(d.events||[]).map(e=>({id:Number(e.id),title:e.title,date:e.date,time:e.time,place:e.place,desc:e.desc,joined:!!e.joined,capacity:Number(e.capacity)||0,registrations:e.registrations||[],feedback:e.feedback||null,status:e.status}));
  state.feedbackForms=(d.feedbackForms||[]).map(f=>({id:Number(f.id),title:f.title,description:f.description,event:f.event,relatedEvent:f.relatedEvent||'',category:f.category||'Konsultacje',short:!!f.short,status:f.status,points:Number(f.points)||0,anonymous:f.anonymous!==false,done:!!f.done,questions:f.questions||[],results:f.results||{responses:0,avg:0,classBreakdown:{},answers:{}}}));
- state.ideas=(d.ideas||[]).map(i=>({id:Number(i.id),title:i.title,desc:i.desc,cat:i.cat,support:Number(i.support)||0,status:i.status,msg:i.msg||'',userId:i.userId,own:!!i.own}));
+ state.ideas=(d.ideas||[]).map(i=>({id:Number(i.id),title:i.title,desc:i.desc,cat:i.cat,support:Number(i.support)||0,status:i.status,msg:i.msg||'',own:!!i.own}));
  state.impact=d.impact||[]; state.students=d.students||[]; state.pointLog=d.pointLog||[]; state.classRanking=d.classRanking||[]; state.audit=d.audit||[];
 }
 async function refreshWorkspace(shouldRender=true){const data=await api('/api/state');applyWorkspace(data);if(shouldRender)render();return data;}
