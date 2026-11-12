@@ -131,6 +131,32 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     });
     assert.equal(eventFeedback.response.status, 200);
 
+    const privateIdeaA = await db.prepare(
+      "INSERT INTO ideas(title,description,category,user_id) VALUES(?,?,?,?)"
+    ).run('Pomysł A', 'Test prywatności', 'Test', studentA);
+    const privateIdeaB = await db.prepare(
+      "INSERT INTO ideas(title,description,category,user_id) VALUES(?,?,?,?)"
+    ).run('Pomysł B', 'Test prywatności', 'Test', studentB);
+
+    const studentWorkspace = await request('/api/state', { cookie: studentCookieA });
+    assert.equal(studentWorkspace.response.status, 200);
+    const visibleIdeas = studentWorkspace.data.ideas.filter((idea) =>
+      [privateIdeaA.lastInsertRowid, privateIdeaB.lastInsertRowid].map(String).includes(String(idea.id))
+    );
+    assert.equal(visibleIdeas.length, 2);
+    assert.equal(visibleIdeas.find((idea) => String(idea.id) === String(privateIdeaA.lastInsertRowid)).own, true);
+    assert.equal(visibleIdeas.find((idea) => String(idea.id) === String(privateIdeaB.lastInsertRowid)).own, false);
+    assert.ok(visibleIdeas.every((idea) => !Object.hasOwn(idea, 'userId')));
+    assert.deepEqual(studentWorkspace.data.myIdeaIds.map(String), [String(privateIdeaA.lastInsertRowid)]);
+    assert.equal(studentWorkspace.data.students.length, 0);
+    assert.equal(studentWorkspace.data.registrations.length, 0);
+    assert.equal(studentWorkspace.data.audit.length, 0);
+    assert.equal(JSON.stringify(studentWorkspace.data).includes('PRIVACY-CHECK-DO-NOT-EXPOSE'), false);
+
+    const studentAnonymousSurvey = studentWorkspace.data.surveys.find((item) => Number(item.id) === Number(survey.data.id));
+    assert.deepEqual(studentAnonymousSurvey.voters, []);
+    assert.deepEqual(studentAnonymousSurvey.classVotes, {});
+
     const state = await request('/api/state', { cookie: adminCookie });
     assert.equal(state.response.status, 200, `Panel administratora powinien pobrać dane: ${JSON.stringify(state.data)}`);
     const returnedEvent = state.data.events.find((item) => Number(item.id) === Number(event.data.id));
