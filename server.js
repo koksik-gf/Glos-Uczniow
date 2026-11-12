@@ -253,8 +253,18 @@ async function buildWorkspace(user) {
   const events = await Promise.all(eventRows.map(e => eventForClient(e, user.id, admin)));
   const surveys = await Promise.all(surveysRows.map(s => surveyForClient(s, user.id, admin)));
   const feedbackForms = await Promise.all(feedbackRows.map(f => feedbackForClient(f, user.id, admin)));
-  const ideas = ideasRows.map(i => ({ id: i.id, title: i.title, desc: i.description, cat: i.category, support: i.support,
-    status: i.status, msg: i.council_reply, userId: i.user_id, own: i.user_id === user.id }));
+  // Public workspace data must not expose stable author IDs. The UI only needs
+  // the per-viewer "own" flag; compare as strings for SQLite/PostgreSQL BIGINT parity.
+  const ideas = ideasRows.map((i) => ({
+    id: i.id,
+    title: i.title,
+    desc: i.description,
+    cat: i.category,
+    support: i.support,
+    status: i.status,
+    msg: i.council_reply,
+    own: String(i.user_id) === String(user.id),
+  }));
   const impact = impactsRows.map(i => ({ id: i.id, title: i.title, status: i.status, text: i.description, createdAt: i.created_at }));
   const registrations = admin ? await db.prepare(`SELECT r.id,r.event_id AS eventId,r.user_id AS userId,e.title AS eventTitle,u.display_name AS name,u.class_name AS class,r.created_at AS createdAt FROM event_registrations r JOIN events e ON e.id=r.event_id JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC`).all() : [];
   const students = admin ? await db.prepare(`SELECT u.id,u.display_name AS name,u.class_name AS class,u.email AS email,u.login_code AS loginCode,u.active,
