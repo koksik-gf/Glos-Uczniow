@@ -214,7 +214,7 @@ async function claimRecoveryMailJob(now = Math.floor(Date.now() / 1000)) {
   }).immediate();
 }
 let recoveryMailWorkerBusy = false;
-async function processRecoveryMailQueue() {
+async function processRecoveryMailQueue(sendMail = (message) => mailer.sendMail(message)) {
   if (!recoveryConfigured() || recoveryMailWorkerBusy) return;
   recoveryMailWorkerBusy = true;
   try {
@@ -231,7 +231,7 @@ async function processRecoveryMailQueue() {
         const subject = 'Reset PIN-u — Głos Uczniów SLO7';
         const text = 'Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7. Ustaw nowy PIN (6–12 cyfr) pod tym adresem: ' + link + '\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.';
         const html = '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a></p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
-        await mailer.sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
+        await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
         await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=?")
           .run(now, job.id);
         console.info('[recovery.queue] sent job ' + job.id);
@@ -878,4 +878,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, startServer };
+module.exports = { app, startServer, processRecoveryMailQueue };
