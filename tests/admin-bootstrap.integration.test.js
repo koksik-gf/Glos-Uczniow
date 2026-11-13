@@ -75,7 +75,6 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     APP_SECRET: 'test-only-secret-'.padEnd(64, 'x'),
     DB_PATH: dbPath,
     PORT: String(port),
-    BOOTSTRAP_ADMIN_CODE: 'ADM-TEST-2026',
     BOOTSTRAP_ADMIN_PIN: '583104',
     BOOTSTRAP_ADMIN_PIN_HASH: '',
     BOOTSTRAP_ADMIN_EMAIL: 'admin@example.com',
@@ -100,7 +99,6 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
 
     const changedEnv = {
       ...baseEnv,
-      BOOTSTRAP_ADMIN_CODE: 'ADM-OTHER-2026',
       BOOTSTRAP_ADMIN_PIN: '619275',
     };
     app = startApp(changedEnv);
@@ -114,7 +112,6 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
 
     const rotatedEnv = {
       ...changedEnv,
-      BOOTSTRAP_ADMIN_CODE: 'ADM-ROTATED-2026',
       BOOTSTRAP_ADMIN_PIN: '714286',
       BOOTSTRAP_ADMIN_EMAIL: 'rotated@example.com',
       ADMIN_CREDENTIALS_RESET_ID: 'reset-admin-credentials-v1',
@@ -130,7 +127,6 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
 
     const sameRotationDifferentEnv = {
       ...rotatedEnv,
-      BOOTSTRAP_ADMIN_CODE: 'ADM-MUST-NOT-APPLY',
       BOOTSTRAP_ADMIN_PIN: '814275',
       BOOTSTRAP_ADMIN_EMAIL: 'other@example.com',
     };
