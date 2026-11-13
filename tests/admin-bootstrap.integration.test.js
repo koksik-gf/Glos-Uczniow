@@ -47,13 +47,20 @@ async function stopApp(child) {
   if (child.exitCode === null) child.kill('SIGKILL');
 }
 
-async function login(port, code, pin) {
+async function login(port, email, pin) {
   return fetch(`http://127.0.0.1:${port}/api/login`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       origin: 'https://glos-test.example',
     },
+    body: JSON.stringify({ role: 'admin', email, pin }),
+  });
+}
+async function loginWithLegacyCode(port, code, pin) {
+  return fetch(`http://127.0.0.1:${port}/api/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://glos-test.example' },
     body: JSON.stringify({ role: 'admin', code, pin }),
   });
 }
@@ -84,7 +91,9 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     app = startApp(baseEnv);
     await app.ready;
     assert.match(app.getLogs().stdout, /Utworzono początkowe konto administratora/);
-    const firstLogin = await login(port, 'ADM-TEST-2026', '583104');
+    const firstLogin = await login(port, 'ADMIN@EXAMPLE.COM', '583104');
+    const legacyCodeLogin = await loginWithLegacyCode(port, 'ADM-TEST-2026', '583104');
+    assert.equal(legacyCodeLogin.status, 401, 'administrator login codes must no longer be accepted');
     assert.equal(firstLogin.status, 200, 'the configured code and PIN should authenticate');
     await stopApp(app.child);
     app = null;
@@ -96,10 +105,10 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     };
     app = startApp(changedEnv);
     await app.ready;
-    const originalStillWorks = await login(port, 'ADM-TEST-2026', '583104');
+    const originalStillWorks = await login(port, 'admin@example.com', '583104');
     assert.equal(originalStillWorks.status, 200, 'restart must not reset an existing administrator');
-    const newCredentialsMustNotWork = await login(port, 'ADM-OTHER-2026', '619275');
-    assert.equal(newCredentialsMustNotWork.status, 401, 'bootstrap variables must not replace an existing account');
+    const newPinMustNotWork = await login(port, 'admin@example.com', '619275');
+    assert.equal(newPinMustNotWork.status, 401, 'bootstrap variables must not replace an existing account');
     await stopApp(app.child);
     app = null;
 
@@ -112,10 +121,10 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     };
     app = startApp(rotatedEnv);
     await app.ready;
-    const previousCredentials = await login(port, 'ADM-TEST-2026', '583104');
+    const previousCredentials = await login(port, 'admin@example.com', '583104');
     assert.equal(previousCredentials.status, 401, 'previous credentials must stop working after rotation');
-    const rotatedCredentials = await login(port, 'ADM-ROTATED-2026', '714286');
-    assert.equal(rotatedCredentials.status, 200, 'the configured rotated credentials must authenticate');
+    const rotatedCredentials = await login(port, 'rotated@example.com', '714286');
+    assert.equal(rotatedCredentials.status, 200, 'the configured email and rotated PIN must authenticate');
     await stopApp(app.child);
     app = null;
 
@@ -127,9 +136,9 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     };
     app = startApp(sameRotationDifferentEnv);
     await app.ready;
-    const preservedCredentials = await login(port, 'ADM-ROTATED-2026', '714286');
+    const preservedCredentials = await login(port, 'rotated@example.com', '714286');
     assert.equal(preservedCredentials.status, 200, 'the same rotation ID must never repeat on restart');
-    const ignoredCredentials = await login(port, 'ADM-MUST-NOT-APPLY', '814275');
+    const ignoredCredentials = await login(port, 'other@example.com', '814275');
     assert.equal(ignoredCredentials.status, 401, 'changing bootstrap variables alone must not cause another rotation');
   } finally {
     if (app) await stopApp(app.child);
