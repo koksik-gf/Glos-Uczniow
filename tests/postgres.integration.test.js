@@ -336,6 +336,17 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(activatedStudent.email, activationWinner.email);
     assert.equal(bcrypt.compareSync(activationWinner.pin, activatedStudent.pin_hash), true, 'PIN musi pochodzić z jedynej zaakceptowanej aktywacji.');
 
+    const activatedEmailLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: activationWinner.email.toUpperCase(), pin: activationWinner.pin },
+    });
+    assert.equal(activatedEmailLogin.response.status, 200, 'Po aktywacji uczeń powinien móc logować się przypisanym e-mailem i ustawionym PIN-em.');
+    const activatedCodeLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: 'STU-TEST-003', pin: activationWinner.pin },
+    });
+    assert.equal(activatedCodeLogin.response.status, 200, 'Po aktywacji indywidualny kod nadal powinien logować do tego samego konta.');
+
     // Two simultaneous requests using one reset token must result in exactly one successful reset.
     const rawResetToken = crypto.randomBytes(32).toString('base64url');
     const tokenHash = crypto.createHash('sha256').update(rawResetToken).digest('hex');
