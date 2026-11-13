@@ -66,10 +66,13 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       return { response, data };
     }
 
-    async function login(role, code) {
+    async function login(role, identifier) {
+      const body = role === 'admin'
+        ? { role, email: identifier, pin: '123456' }
+        : { role, code: identifier, pin: '123456' };
       const { response, data } = await request('/api/login', {
         method: 'POST',
-        body: { role, code, pin: '123456' },
+        body,
       });
       assert.equal(response.status, 200, `Logowanie ${role} powinno się udać: ${JSON.stringify(data)}`);
       const setCookie = response.headers.get('set-cookie');
@@ -77,7 +80,12 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       return setCookie.split(';', 1)[0];
     }
 
-    const adminCookie = await login('admin', 'ADM-TEST-001');
+    const adminCookie = await login('admin', 'ADMIN@EXAMPLE.TEST');
+    const legacyAdminLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'admin', code: 'ADM-TEST-001', pin: '123456' },
+    });
+    assert.equal(legacyAdminLogin.response.status, 401, 'administrator login code must not authenticate after the email-login change');
     const studentCookieA = await login('student', 'STU-TEST-001');
     const studentCookieB = await login('student', 'STU-TEST-002');
 
