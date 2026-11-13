@@ -6,11 +6,11 @@
 
 - responsywny interfejs ucznia i administratora na bazie prototypu Beta v7.5.1;
 - serwer Node.js/Express; PostgreSQL w produkcji oraz lokalne SQLite wyłącznie do developmentu;
-- logowanie osobistym kodem i PIN-em, sesje `HttpOnly`, ograniczenie prób logowania oraz uprawnienia oddzielające ucznia i administratora;
+- logowanie administratora adresem e-mail i PIN-em oraz logowanie ucznia osobistym kodem i PIN-em; sesje `HttpOnly`, ograniczenie prób logowania i oddzielne uprawnienia ról;
 - rejestrację/aktywację ucznia po kodzie wydanym przez szkołę: własny PIN i własny e-mail odzyskiwania; kod można wykorzystać do aktywacji tylko raz;
 - opcję „Pamiętaj mnie na tym urządzeniu”: sesja do 30 dni na zaufanym urządzeniu; bez zaznaczenia sesja wygasa najpóźniej po 12 godzinach i jest przechowywana jako sesja przeglądarki;
 - odzyskiwanie dostępu przez e-mail: reset PIN-u jednorazowym linkiem (30 minut) oraz przypomnienie kodu ucznia po dopasowaniu imienia, nazwiska, klasy i e-maila;
-- konfigurator kodu administratora (generuje losowy kod, gdy zostawisz pole puste) i e-mail odzyskiwania dla administratora;
+- konfigurator konta administratora korzystający z e-maila i PIN-u; wewnętrzny identyfikator techniczny generuje się automatycznie;
 - tworzenie uczniowi kodu rejestracyjnego w panelu administratora; uczniowie ustawiają PIN podczas rejestracji, więc PIN nie jest przekazywany przez administratora;
 - konto testowe „Uczeń Testowy” z klasy 3B tworzone osobnym poleceniem i gotowe do pierwszej rejestracji;
 - ankiety; jeden moduł „Wydarzenia” łączący listę wydarzeń, zapisy, limity miejsc, listy uczestników i powiązane opinie; formularze informacji zwrotnej, pomysły i ich statusy, Tablica wpływu, punkty, ranking klas i dziennik zmian;
@@ -34,7 +34,7 @@ npm run setup-admin
 npm start
 ```
 
-Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi o nazwę, kod (możesz nacisnąć Enter, aby wygenerować go automatycznie), e-mail odzyskiwania i PIN. Możesz użyć kodu/PIN-u przekazanego administratorowi w osobnej wiadomości lub samodzielnie wygenerować nowe dane. Zapisz kod i PIN w bezpiecznym miejscu; nie wpisuj ich do kodu strony. Jeśli konto administratora już istnieje, skrypt niczego nie zmienia. Aby uzupełnić jego e-mail odzyskiwania, użyj `npm run set-admin-email`. Konto administratora nie jest dodawane automatycznie.
+Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi o nazwę, adres e-mail i PIN. Administrator loguje się później właśnie adresem e-mail i PIN-em; wewnętrzny identyfikator techniczny jest generowany automatycznie i nie trzeba go zapamiętywać. Jeśli konto administratora już istnieje, skrypt niczego nie zmienia. Aby zmienić e-mail logowania i odzyskiwania, użyj `npm run set-admin-email`. Konto administratora nie jest dodawane automatycznie.
 
 ### Aktualizacja lokalnej bazy SQLite (development)
 
@@ -88,17 +88,16 @@ Plik `render.yaml.example` jest wyłącznie przykładem dla nowej usługi web. N
 ### Dane pierwszego administratora na Renderze
 
 W Render → Environment ustaw:
-- `BOOTSTRAP_ADMIN_CODE` — własny kod logowania (6–48 znaków: A–Z, cyfry, myślniki);
-- `BOOTSTRAP_ADMIN_PIN` — własny PIN składający się z 6–12 cyfr;
-- `BOOTSTRAP_ADMIN_EMAIL` — adres e-mail do odzyskiwania dostępu;
+- `BOOTSTRAP_ADMIN_PIN` — PIN administratora (6–12 cyfr);
+- `BOOTSTRAP_ADMIN_EMAIL` — adres e-mail administratora używany do logowania i odzyskiwania dostępu;
 - `BOOTSTRAP_ADMIN_NAME` — opcjonalnie `Administrator SLO7`.
 
-Aplikacja automatycznie zaszyfruje PIN bcrypt i zapisze w bazie wyłącznie hash. Nie trzeba samodzielnie generować `BOOTSTRAP_ADMIN_PIN_HASH`. Ta konfiguracja tworzy konto tylko wtedy, gdy baza nie zawiera administratora; nie zmienia istniejącego konta. Nie wpisuj tych wartości do repozytorium ani do logów.
+Aplikacja automatycznie wygeneruje wewnętrzny identyfikator administratora, zaszyfruje PIN bcrypt i zapisze w bazie wyłącznie hash. Nie trzeba samodzielnie generować `BOOTSTRAP_ADMIN_PIN_HASH`. Ta konfiguracja tworzy konto tylko wtedy, gdy baza nie zawiera administratora; nie zmienia istniejącego konta. Nie wpisuj tych wartości do repozytorium ani do logów.
 
 **Jednorazowa aktualizacja istniejącego administratora** (np. po zmianie PIN-u w ustawieniach hostingu):
-- Ustaw docelowe wartości `BOOTSTRAP_ADMIN_CODE`, `BOOTSTRAP_ADMIN_PIN` i `BOOTSTRAP_ADMIN_EMAIL` w środowisku usługi.
+- Ustaw docelowe wartości `BOOTSTRAP_ADMIN_PIN` i `BOOTSTRAP_ADMIN_EMAIL` w środowisku usługi.
 - Dodaj `ADMIN_CREDENTIALS_RESET_ID` z nową, unikalną wartością (np. `admin-reset-2026-11-13-01`) i wykonaj wdrożenie.
-- Przy starcie aplikacja zastosuje te dane tylko wtedy, gdy istnieje dokładnie jedno konto administratora. Zresetuje licznik błędnych prób, wyczyści blokadę i unieważni stare sesje. Nie zmieni wydarzeń, ankiet, pomysłów ani kont uczniów.
+- Przy starcie aplikacja zastosuje e-mail i PIN tylko wtedy, gdy istnieje dokładnie jedno konto administratora. Zresetuje licznik błędnych prób, wyczyści blokadę i unieważni stare sesje. Nie zmieni wydarzeń, ankiet, pomysłów ani kont uczniów.
 - Identyfikator operacji zapisuje się w bazie, więc ponowne uruchomienie z tym samym ID nie powtórzy resetu. Każda kolejna świadoma zmiana wymaga nowego ID. Po potwierdzeniu logowania usuń z ustawień hostingu `BOOTSTRAP_ADMIN_PIN`; nie przechowuj go tam dłużej, niż jest to potrzebne.
 
 **Uwaga dotycząca przełączenia:** nie ustawiaj `DATABASE_URL` w aktywnej usłudze przed utworzeniem i sprawdzeniem nowej bazy oraz przygotowaniem testowego wdrożenia. Ustawienie produkcyjnego `NODE_ENV` bez PostgreSQL zatrzyma start aplikacji — to celowe zabezpieczenie przed cichym zapisem do efemerycznego SQLite.
