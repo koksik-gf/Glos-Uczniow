@@ -67,7 +67,7 @@ Odzyskiwanie przez e-mail wymaga działającej skrzynki SMTP, do której szkoła
 - `SMTP_SECURE` — `false` dla portu 587, `true` dla portu 465;
 - `SMTP_USER` i `SMTP_PASS` — dane skrzynki lub dedykowanego konta wysyłkowego;
 - `MAIL_FROM` — adres nadawcy, np. `Głos Uczniów SLO7 <no-reply@domena-szkoly.pl>`;
-- `APP_BASE_URL` — kanoniczny adres strony HTTPS po wdrożeniu; jeśli nie jest podany, link resetujący korzysta z adresu witryny, z której wysłano żądanie.
+- `APP_BASE_URL` — wymagany w produkcji kanoniczny adres strony HTTPS (sam origin, bez ścieżki), np. `https://glos.domena-szkoly.pl`. Serwer odrzuca uruchomienie produkcyjne bez prawidłowej wartości; linki odzyskiwania i kontrola `Origin` korzystają wyłącznie z tego stałego adresu, a nie z nagłówka `Host` żądania. W development może pozostać pusty.
 
 Dopóki SMTP nie jest skonfigurowane, ekran logowania nadal działa, ale formularze odzyskiwania poinformują, że funkcja nie jest gotowa. Nie umieszczaj haseł SMTP w repozytorium — przechowuj je wyłącznie w zmiennych środowiskowych hostingu.
 
