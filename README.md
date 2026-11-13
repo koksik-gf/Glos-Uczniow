@@ -9,7 +9,7 @@
 - logowanie administratora adresem e-mail i PIN-em oraz logowanie ucznia osobistym kodem **lub e-mailem przypisanym podczas aktywacji**, zawsze z tym samym PIN-em; oba identyfikatory prowadzą do jednego konta; w przypadku współdzielonego e-maila uczeń korzysta z indywidualnego kodu; sesje `HttpOnly`, ograniczenie prób logowania i oddzielne uprawnienia ról;
 - rejestrację/aktywację ucznia po kodzie wydanym przez szkołę: własny PIN i własny e-mail odzyskiwania; kod można wykorzystać do aktywacji tylko raz;
 - opcję „Pamiętaj mnie na tym urządzeniu”: sesja do 30 dni na zaufanym urządzeniu; bez zaznaczenia sesja wygasa najpóźniej po 12 godzinach i jest przechowywana jako sesja przeglądarki;
-- odzyskiwanie dostępu przez e-mail: reset PIN-u jednorazowym linkiem (30 minut) oraz przypomnienie kodu ucznia po dopasowaniu imienia, nazwiska, klasy i e-maila;
+- odzyskiwanie dostępu przez e-mail: reset PIN-u jednorazowym linkiem (30 minut), dla ucznia wystarczy e-mail przypisany podczas aktywacji (przy współdzielonym adresie reset jest blokowany, aby nie wybrać niewłaściwego konta), oraz przypomnienie kodu ucznia po dopasowaniu imienia, nazwiska, klasy i e-maila;
 - konfigurator konta administratora korzystający z e-maila i PIN-u; wewnętrzny identyfikator techniczny generuje się automatycznie;
 - tworzenie uczniowi kodu rejestracyjnego w panelu administratora; uczniowie ustawiają PIN podczas rejestracji, więc PIN nie jest przekazywany przez administratora;
 - konto testowe „Uczeń Testowy” z klasy 3B tworzone osobnym poleceniem i gotowe do pierwszej rejestracji;
