@@ -289,9 +289,26 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   if (!roleIn || code.length < 3 || pin.length < 4 || pin.length > 12 || !/^\d+$/.test(pin)) return res.status(400).json({ message: 'Podaj prawidłowy kod i PIN.' });
   const user = await db.prepare('SELECT * FROM users WHERE login_code=?').get(code);
   const now = Math.floor(Date.now() / 1000);
-  if (!user || !user.active || user.role !== roleIn || (user.locked_until && user.locked_until > now)) return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+  // Log only a coarse failure reason. Never write the supplied login code or PIN to logs.
+  if (!user) {
+    console.warn('[auth.login] rejected: account_not_found');
+    return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+  }
+  if (!user.active) {
+    console.warn('[auth.login] rejected: account_inactive');
+    return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+  }
+  if (user.role !== roleIn) {
+    console.warn('[auth.login] rejected: wrong_account_type');
+    return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+  }
+  if (user.locked_until && user.locked_until > now) {
+    console.warn('[auth.login] rejected: account_locked');
+    return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+  }
   if (user.role === 'student' && !user.registration_completed_at) return res.status(409).json({ message: 'To konto nie zostało jeszcze aktywowane. Wybierz „Zarejestruj się” i użyj przydzielonego kodu ucznia.' });
   if (!bcrypt.compareSync(pin, user.pin_hash)) {
+    console.warn('[auth.login] rejected: invalid_pin');
     const attempts = user.failed_attempts + 1;
     await db.prepare('UPDATE users SET failed_attempts=?, locked_until=? WHERE id=?').run(attempts, attempts >= 5 ? now + 15 * 60 : null, user.id);
     return res.status(401).json({ message: attempts >= 5 ? 'Zbyt wiele prób. Konto zablokowano na 15 minut.' : 'Nieprawidłowy kod, PIN lub typ konta.' });
@@ -580,6 +597,55 @@ app.post('/api/student/feedback/:id/submit', auth, role('student'), sameOrigin, 
 app.get('*', async (req,res,next) => { if (req.path.startsWith('/api/')) return res.status(404).json({message:'Nie znaleziono endpointu.'}); res.sendFile(path.join(__dirname,'public','index.html')); });
 app.use((err, _req, res, _next) => { console.error(err); res.status(500).json({message:'Wystąpił błąd serwera. Spróbuj ponownie.'}); });
 
+async function rotateAdministratorCredentialsOnce() {
+  const rotationId = String(process.env.ADMIN_CREDENTIALS_RESET_ID || '').trim();
+  if (!rotationId) return false;
+  if (!/^[A-Za-z0-9._:-]{8,100}$/.test(rotationId)) {
+    console.error('[admin.credentials] Nieprawidłowy ADMIN_CREDENTIALS_RESET_ID; nie zmieniono konta.');
+    return false;
+  }
+
+  const admins = await db.prepare("SELECT id, login_code, credential_rotation_id FROM users WHERE role='admin' ORDER BY id").all();
+  if (admins.length !== 1) {
+    console.error('[admin.credentials] Jednorazowy reset wymaga dokładnie jednego konta administratora; nie zmieniono żadnego konta.');
+    return false;
+  }
+  const admin = admins[0];
+  if (admin.credential_rotation_id === rotationId) {
+    console.log('[admin.credentials] Ta jednorazowa aktualizacja została już zastosowana.');
+    return true;
+  }
+
+  const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\\s+/g, '');
+  const pin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
+  const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
+  if (!/^[A-Z0-9-]{6,48}$/.test(code) || !/^\\d{4,12}$/.test(pin) || !validEmail(email)) {
+    console.error('[admin.credentials] Do jednorazowego resetu wymagane są prawidłowe BOOTSTRAP_ADMIN_CODE, BOOTSTRAP_ADMIN_PIN i BOOTSTRAP_ADMIN_EMAIL; nie zmieniono konta.');
+    return false;
+  }
+  const duplicate = await db.prepare('SELECT id FROM users WHERE login_code=? AND id<>?').get(code, admin.id);
+  if (duplicate) {
+    console.error('[admin.credentials] Kod administratora jest już przypisany innemu kontu; nie zmieniono danych.');
+    return false;
+  }
+
+  const pinHash = bcrypt.hashSync(pin, 12);
+  try {
+    await db.transaction(async () => {
+      await db.prepare('UPDATE users SET login_code=?, email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role=\\'admin\\'')
+        .run(code, email, pinHash, rotationId, admin.id);
+      // Invalidate sessions so the credential rotation takes effect consistently on every device.
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
+      await logAudit(admin.id, 'admin_credentials_rotated', 'admin_account', admin.id, { rotationId });
+    }).immediate();
+    console.log('[admin.credentials] Jednorazowo zaktualizowano dane istniejącego administratora; sesje zostały unieważnione.');
+    return true;
+  } catch (err) {
+    console.error('[admin.credentials] Nie udało się wykonać jednorazowego resetu:', err && err.message ? err.message : 'błąd bazy danych');
+    return false;
+  }
+}
+
 async function ensureBootstrapAdministrator() {
   const count = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (count > 0) return true;
@@ -622,6 +688,7 @@ async function ensureBootstrapAdministrator() {
 async function startServer() {
   await db.init();
   await ensureBootstrapAdministrator();
+  await rotateAdministratorCredentialsOnce();
   const admins = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (!admins) console.log('Brak administratora. Uruchom: npm run setup-admin');
   return app.listen(PORT, '0.0.0.0', () => {
