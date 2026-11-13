@@ -306,14 +306,34 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   const roleIn = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'student' ? 'student' : null;
   const pin = String(req.body?.pin || '').trim();
   const adminEmail = roleIn === 'admin' ? normEmail(req.body?.email) : '';
-  const studentCode = roleIn === 'student' ? normCode(req.body?.code) : '';
+  // Students may use their school-issued code or the recovery e-mail linked during activation.
+  // Keep accepting the legacy "code" property for older clients while the current UI sends "identifier".
+  const studentIdentifier = roleIn === 'student'
+    ? String(req.body?.identifier ?? req.body?.email ?? req.body?.code ?? '').trim()
+    : '';
+  const studentUsesEmail = roleIn === 'student' && studentIdentifier.includes('@');
+  const studentEmail = studentUsesEmail ? normEmail(studentIdentifier) : '';
+  const studentCode = roleIn === 'student' && !studentUsesEmail ? normCode(studentIdentifier) : '';
   if (!roleIn || pin.length < 4 || pin.length > 12 || !/^\d+$/.test(pin)) return res.status(400).json({ message: 'Podaj prawidłowy identyfikator i PIN.' });
   if (roleIn === 'admin' && !validEmail(adminEmail)) return res.status(400).json({ message: 'Wpisz prawidłowy e-mail administratora i PIN.' });
-  if (roleIn === 'student' && (studentCode.length < 3 || studentCode.length > 48)) return res.status(400).json({ message: 'Wpisz prawidłowy kod ucznia i PIN.' });
-  // Administrator signs in with the normalized account email. Student accounts keep their school-issued login codes.
-  const user = roleIn === 'admin'
-    ? await db.prepare("SELECT * FROM users WHERE role='admin' AND active=1 AND lower(email)=?").get(adminEmail)
-    : await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND login_code=?").get(studentCode);
+  if (roleIn === 'student' && (studentUsesEmail ? !validEmail(studentEmail) : (studentCode.length < 3 || studentCode.length > 48))) {
+    return res.status(400).json({ message: 'Wpisz prawidłowy kod ucznia lub adres e-mail i PIN.' });
+  }
+  // E-mail sign-in is allowed only for an activated student account. If a shared address
+  // matches multiple student accounts, fail closed; the student can still use their unique code.
+  let user = null;
+  if (roleIn === 'admin') {
+    user = await db.prepare("SELECT * FROM users WHERE role='admin' AND active=1 AND lower(email)=?").get(adminEmail);
+  } else if (studentUsesEmail) {
+    const matches = await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND lower(email)=? ORDER BY id LIMIT 2").all(studentEmail);
+    if (matches.length > 1) {
+      console.warn('[auth.login] rejected: ambiguous_student_email');
+      return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
+    }
+    user = matches[0] || null;
+  } else {
+    user = await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND login_code=?").get(studentCode);
+  }
   const now = Math.floor(Date.now() / 1000);
   // Log only coarse failure reasons. Never write an administrator e-mail, student code or PIN to logs.
   if (!user) {
