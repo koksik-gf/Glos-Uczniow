@@ -306,6 +306,29 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const resetWinner = resetAttempts.find((item) => item.response.status === 200);
     const resetAccount = await db.prepare('SELECT pin_hash FROM users WHERE id=?').get(studentA);
     assert.equal(bcrypt.compareSync(resetWinner.pin, resetAccount.pin_hash), true, 'Zapisany PIN musi pochodzić z jedynego udanego resetu.');
+
+    // An administrator PIN reset must invalidate active sessions and outstanding email reset links.
+    const oldStudentBRecoveryToken = crypto.randomBytes(32).toString('base64url');
+    await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
+      .run(crypto.createHash('sha256').update(oldStudentBRecoveryToken).digest('hex'), studentB, Math.floor(Date.now() / 1000) + 1800);
+    const adminReset = await request(`/api/admin/students/${studentB}/reset-pin`, {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {},
+    });
+    assert.equal(adminReset.response.status, 200, 'Administrator powinien móc zresetować PIN ucznia.');
+    const revokedStudentSession = await request('/api/state', { cookie: studentCookieB });
+    assert.equal(revokedStudentSession.response.status, 401, 'Reset PIN-u musi unieważnić wszystkie wcześniejsze sesje ucznia.');
+    const revokedEmailReset = await request('/api/recovery/reset-pin', {
+      method: 'POST',
+      body: { token: oldStudentBRecoveryToken, pin: '852741' },
+    });
+    assert.equal(revokedEmailReset.response.status, 400, 'Reset PIN-u administratora musi unieważnić wcześniejsze linki odzyskiwania.');
+    const loginWithAdminIssuedPin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', code: adminReset.data.loginCode, pin: adminReset.data.pin },
+    });
+    assert.equal(loginWithAdminIssuedPin.response.status, 200, 'Nowy PIN wydany przez administratora powinien działać.');
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
