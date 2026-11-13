@@ -145,6 +145,9 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     });
     assert.equal(submittedIdea.response.status, 201, 'Uczeń powinien móc przesłać pomysł przez API.');
     assert.equal(submittedIdea.data.pointsAwarded, 2, 'Za przesłanie pomysłu należy przyznać punkty dokładnie zgodnie z odpowiedzią API.');
+    const submittedIdeaRow = await db.prepare('SELECT id FROM ideas WHERE user_id=? AND title=? ORDER BY id DESC LIMIT 1')
+      .get(studentA, 'Pomysł przesłany przez ucznia');
+    assert.ok(submittedIdeaRow, 'Pomysł przesłany przez ucznia powinien zostać zapisany w PostgreSQL.');
 
     const unauthorizedFeedbackForm = await request('/api/admin/feedback', {
       method: 'POST',
@@ -194,8 +197,8 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(visibleIdeas.find((idea) => String(idea.id) === String(privateIdeaB.lastInsertRowid)).own, false);
     assert.ok(visibleIdeas.every((idea) => !Object.hasOwn(idea, 'userId')));
     assert.ok(studentWorkspace.data.myIdeaIds.map(String).includes(String(privateIdeaA.lastInsertRowid)));
-    assert.ok(studentWorkspace.data.myIdeaIds.map(String).includes(String(submittedIdea.data.id)));
-    const submittedIdeaInWorkspace = studentWorkspace.data.ideas.find((idea) => String(idea.id) === String(submittedIdea.data.id));
+    assert.ok(studentWorkspace.data.myIdeaIds.map(String).includes(String(submittedIdeaRow.id)));
+    const submittedIdeaInWorkspace = studentWorkspace.data.ideas.find((idea) => String(idea.id) === String(submittedIdeaRow.id));
     assert.ok(submittedIdeaInWorkspace, 'Wysłany pomysł powinien pojawić się w obszarze ucznia.');
     assert.equal(submittedIdeaInWorkspace.own, true);
     const studentFeedbackForm = studentWorkspace.data.feedbackForms.find((form) => Number(form.id) === Number(feedbackForm.data.id));
@@ -224,7 +227,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.ok(returnedSurvey, 'Ankieta powinna być widoczna w panelu administratora.');
     assert.equal(Number(returnedSurvey.voteCount), 1, 'Panel administratora powinien pokazać zapisany głos.');
 
-    const adminIdea = state.data.ideas.find((idea) => String(idea.id) === String(submittedIdea.data.id));
+    const adminIdea = state.data.ideas.find((idea) => String(idea.id) === String(submittedIdeaRow.id));
     assert.ok(adminIdea, 'Panel administratora powinien pokazać pomysł przesłany przez ucznia.');
     assert.equal(adminIdea.title, 'Pomysł przesłany przez ucznia');
 
