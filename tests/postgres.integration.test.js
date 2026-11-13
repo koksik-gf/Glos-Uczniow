@@ -138,6 +138,52 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       "INSERT INTO ideas(title,description,category,user_id) VALUES(?,?,?,?)"
     ).run('Pomysł B', 'Test prywatności', 'Test', studentB);
 
+    const submittedIdea = await request('/api/student/ideas', {
+      method: 'POST',
+      cookie: studentCookieA,
+      body: { title: 'Pomysł przesłany przez ucznia', description: 'Prosimy o uruchomienie szkolnego klubu planszówek.', category: 'Kluby' },
+    });
+    assert.equal(submittedIdea.response.status, 201, 'Uczeń powinien móc przesłać pomysł przez API.');
+    assert.equal(submittedIdea.data.pointsAwarded, 2, 'Za przesłanie pomysłu należy przyznać punkty dokładnie zgodnie z odpowiedzią API.');
+
+    const unauthorizedFeedbackForm = await request('/api/admin/feedback', {
+      method: 'POST',
+      cookie: studentCookieA,
+      body: { title: 'Nieuprawniony formularz', questions: [{ id: 'q1', type: 'text', label: 'Pytanie', required: true }] },
+    });
+    assert.equal(unauthorizedFeedbackForm.response.status, 403, 'Uczeń nie może publikować formularzy administratora.');
+
+    const feedbackForm = await request('/api/admin/feedback', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        title: 'Test formularza opinii',
+        description: 'Testowy formularz w środowisku CI.',
+        relatedEvent: 'Test wydarzenia',
+        category: 'Organizacja',
+        short: false,
+        points: 2,
+        anonymous: true,
+        questions: [{ id: 'q-feedback', type: 'text', label: 'Co warto poprawić?', required: true }],
+      },
+    });
+    assert.equal(feedbackForm.response.status, 201, `Administrator powinien opublikować formularz opinii: ${JSON.stringify(feedbackForm.data)}`);
+
+    const feedbackSubmission = await request(`/api/student/feedback/${feedbackForm.data.id}/submit`, {
+      method: 'POST',
+      cookie: studentCookieA,
+      body: { answers: [{ questionId: 'q-feedback', answer: 'Więcej spotkań klubów po lekcjach.' }] },
+    });
+    assert.equal(feedbackSubmission.response.status, 200, 'Uczeń powinien móc wysłać odpowiedź w aktywnym formularzu.');
+    assert.equal(feedbackSubmission.data.pointsAwarded, 2, 'Za odpowiedź należy przyznać skonfigurowaną liczbę punktów.');
+
+    const duplicateFeedbackSubmission = await request(`/api/student/feedback/${feedbackForm.data.id}/submit`, {
+      method: 'POST',
+      cookie: studentCookieA,
+      body: { answers: [{ questionId: 'q-feedback', answer: 'Druga próba.' }] },
+    });
+    assert.equal(duplicateFeedbackSubmission.response.status, 409, 'Uczeń nie może wysłać drugi raz tego samego formularza.');
+
     const studentWorkspace = await request('/api/state', { cookie: studentCookieA });
     assert.equal(studentWorkspace.response.status, 200);
     const visibleIdeas = studentWorkspace.data.ideas.filter((idea) =>
@@ -147,7 +193,16 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(visibleIdeas.find((idea) => String(idea.id) === String(privateIdeaA.lastInsertRowid)).own, true);
     assert.equal(visibleIdeas.find((idea) => String(idea.id) === String(privateIdeaB.lastInsertRowid)).own, false);
     assert.ok(visibleIdeas.every((idea) => !Object.hasOwn(idea, 'userId')));
-    assert.deepEqual(studentWorkspace.data.myIdeaIds.map(String), [String(privateIdeaA.lastInsertRowid)]);
+    assert.ok(studentWorkspace.data.myIdeaIds.map(String).includes(String(privateIdeaA.lastInsertRowid)));
+    assert.ok(studentWorkspace.data.myIdeaIds.map(String).includes(String(submittedIdea.data.id)));
+    const submittedIdeaInWorkspace = studentWorkspace.data.ideas.find((idea) => String(idea.id) === String(submittedIdea.data.id));
+    assert.ok(submittedIdeaInWorkspace, 'Wysłany pomysł powinien pojawić się w obszarze ucznia.');
+    assert.equal(submittedIdeaInWorkspace.own, true);
+    const studentFeedbackForm = studentWorkspace.data.feedbackForms.find((form) => Number(form.id) === Number(feedbackForm.data.id));
+    assert.ok(studentFeedbackForm, 'Aktywny formularz powinien być widoczny dla ucznia.');
+    assert.equal(studentFeedbackForm.done, true, 'Po wysłaniu formularz powinien być oznaczony jako wypełniony.');
+    assert.ok(studentWorkspace.data.submittedFeedbackIds.map(String).includes(String(feedbackForm.data.id)));
+    assert.deepEqual(studentFeedbackForm.results.answers, {}, 'Uczeń nie może pobrać treści anonimowych odpowiedzi.');
     assert.equal(studentWorkspace.data.students.length, 0);
     assert.equal(studentWorkspace.data.registrations.length, 0);
     assert.equal(studentWorkspace.data.audit.length, 0);
@@ -162,6 +217,26 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const returnedEvent = state.data.events.find((item) => Number(item.id) === Number(event.data.id));
     assert.ok(returnedEvent, 'Wydarzenie powinno być widoczne w panelu.');
     assert.equal(Object.hasOwn(returnedEvent.feedback || {}, 'note'), false, 'Indywidualny komentarz do wydarzenia nie może trafiać do publicznych danych wydarzenia.');
+    assert.equal(Number(returnedEvent.registrationCount), 1, 'Panel administratora powinien pokazywać dokładną liczbę zapisów.');
+    assert.equal(returnedEvent.registrations.length, 1, 'Panel administratora powinien pokazywać tylko zwycięski zapis przy limicie jednego miejsca.');
+
+    const returnedSurvey = state.data.surveys.find((item) => Number(item.id) === Number(survey.data.id));
+    assert.ok(returnedSurvey, 'Ankieta powinna być widoczna w panelu administratora.');
+    assert.equal(Number(returnedSurvey.voteCount), 1, 'Panel administratora powinien pokazać zapisany głos.');
+
+    const adminIdea = state.data.ideas.find((idea) => String(idea.id) === String(submittedIdea.data.id));
+    assert.ok(adminIdea, 'Panel administratora powinien pokazać pomysł przesłany przez ucznia.');
+    assert.equal(adminIdea.title, 'Pomysł przesłany przez ucznia');
+
+    const adminFeedbackForm = state.data.feedbackForms.find((form) => Number(form.id) === Number(feedbackForm.data.id));
+    assert.ok(adminFeedbackForm, 'Panel administratora powinien pokazać opublikowany formularz opinii.');
+    assert.equal(Number(adminFeedbackForm.results.responses), 1, 'Panel administratora powinien pokazać jedną odpowiedź.');
+    assert.deepEqual(adminFeedbackForm.results.answers['Co warto poprawić?'], ['Więcej spotkań klubów po lekcjach.']);
+    assert.deepEqual(adminFeedbackForm.results.responseRows, [], 'W anonimowym formularzu panel administratora nie może ujawniać tożsamości respondentów.');
+
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(feedbackForm.data.id, studentA)).n), 1);
+    const feedbackResponse = await db.prepare('SELECT user_id FROM feedback_responses WHERE form_id=?').get(feedbackForm.data.id);
+    assert.equal(feedbackResponse.user_id, null, 'Anonimowa odpowiedź nie może przechowywać identyfikatora ucznia.');
     assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.data.id)).n), 1);
     const registrationPoints = await db.prepare("SELECT COUNT(*) AS n FROM points_log WHERE action='Zapis na wydarzenie' AND user_id IN (?,?)").get(studentA, studentB);
     assert.equal(Number(registrationPoints.n), 1, 'Punkty za zapis muszą zostać przyznane dokładnie raz.');
