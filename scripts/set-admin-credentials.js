@@ -28,8 +28,8 @@ const generatedCode = () => `ADM-${crypto.randomBytes(6).toString('hex').toUpper
     const emailInput = (await ask(`E-mail odzyskiwania [pozostaw puste, aby zachować ${admin.email || 'brak'}]: `)).toLowerCase();
     const email = emailInput || admin.email || '';
     if (!emailOk(email)) throw new Error('Podaj prawidłowy e-mail odzyskiwania.');
-    const pin = await ask('Nowy PIN administratora (6–12 cyfr): ');
-    if (!/^\d{6,12}$/.test(pin)) throw new Error('PIN musi zawierać 6–12 cyfr.');
+    const pin = await ask('Nowy PIN administratora (4–12 cyfr): ');
+    if (!/^\d{4,12}$/.test(pin)) throw new Error('PIN musi zawierać 4–12 cyfr.');
     await db.transaction(async () => {
       await db.prepare('UPDATE users SET login_code=?,email=?,pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(code,email,bcrypt.hashSync(pin,12),admin.id);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
