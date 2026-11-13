@@ -431,21 +431,30 @@ app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, a
   await logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid, { name, className: cls });
   res.status(201).json({ id: Number(info.lastInsertRowid), name, class: cls, loginCode: code, message: 'Konto utworzono. Przekaż uczniowi kod rejestracji; uczeń sam ustawi PIN i e-mail.' });
 });
-app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, async (req, res) => {
+app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), student = await db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
   const pin = randomPin();
-  await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin,12),id);
-  await logAudit(req.user.id,'reset_pin','student_account',id,{loginCode:student.login_code});
-  res.json({ loginCode: student.login_code, pin, name: student.display_name, class: student.class_name, message: 'Nowy PIN zapisany. Poprzedni PIN przestał działać.' });
+  await db.transaction(async () => {
+    await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin,12),id);
+    // Credential resets must revoke existing sessions and any still-valid email reset links.
+    await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+    await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
+    await logAudit(req.user.id,'reset_pin','student_account',id,{loginCode:student.login_code});
+  }).immediate();
+  res.json({ loginCode: student.login_code, pin, name: student.display_name, class: student.class_name, message: 'Nowy PIN zapisany. Poprzedni PIN przestał działać; uczeń musi zalogować się ponownie.' });
 });
 app.patch('/api/admin/students/:id/email', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), email = normEmail(req.body?.email);
   if (!validEmail(email)) return res.status(400).json({ message: 'Podaj prawidłowy adres e-mail.' });
   const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
-  await db.prepare('UPDATE users SET email=? WHERE id=?').run(email, id);
-  await logAudit(req.user.id, 'updated_recovery_email', 'student_account', id);
+  await db.transaction(async () => {
+    await db.prepare('UPDATE users SET email=? WHERE id=?').run(email, id);
+    // A recovery link issued to the previous address must not survive an email change.
+    await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
+    await logAudit(req.user.id, 'updated_recovery_email', 'student_account', id);
+  }).immediate();
   res.json({ ok: true, message: 'Zaktualizowano e-mail odzyskiwania.' });
 });
 
