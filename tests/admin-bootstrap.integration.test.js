@@ -52,7 +52,7 @@ async function login(port, code, pin) {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      origin: `http://127.0.0.1:${port}`,
+      origin: 'https://glos-test.example',
     },
     body: JSON.stringify({ role: 'admin', code, pin }),
   });
@@ -64,6 +64,7 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
   const port = 22000 + Math.floor(Math.random() * 18000);
   const baseEnv = {
     NODE_ENV: 'production',
+    APP_BASE_URL: 'https://glos-test.example',
     APP_SECRET: 'test-only-secret-'.padEnd(64, 'x'),
     DB_PATH: dbPath,
     PORT: String(port),
