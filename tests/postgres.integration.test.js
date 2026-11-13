@@ -85,7 +85,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       method: 'POST',
       body: { role: 'admin', code: 'ADM-TEST-001', pin: '123456' },
     });
-    assert.equal(legacyAdminLogin.response.status, 401, 'administrator login code must not authenticate after the email-login change');
+    assert.equal(legacyAdminLogin.response.status, 400, 'administrator login code must not authenticate after the email-login change');
     const studentCookieA = await login('student', 'STU-TEST-001');
     const studentCookieB = await login('student', 'STU-TEST-002');
 
