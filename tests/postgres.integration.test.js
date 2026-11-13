@@ -153,7 +153,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       'Po wysłaniu kolejka musi oznaczyć zadanie jako sent i usunąć szyfrogram tokenu.');
     const sampleRecoveryMessage = deliveredRecoveryMessages.find((message) => message.to === 'bulk-001@example.test');
     assert.ok(sampleRecoveryMessage, 'Worker powinien wysłać wiadomość na przypisany adres ucznia.');
-    const resetLink = sampleRecoveryMessage.text.match(/https?:\\/\\/\\S+/)?.[0];
+    const resetLink = sampleRecoveryMessage.text.slice(sampleRecoveryMessage.text.indexOf('http')).split(' ')[0];
     assert.ok(resetLink, 'Wiadomość powinna zawierać link odzyskiwania.');
     const deliveredToken = new URL(resetLink).searchParams.get('reset');
     assert.ok(deliveredToken, 'Link powinien zawierać token odzyskiwania.');
