@@ -13,4 +13,11 @@ if (html.includes('1A-9131-A') || html.includes('7B-4829-X') || html.includes('1
 if (html.includes("navItem('registrations','Zapisy na wydarzenia')") || html.includes("['dash','surveys','ideas','registrations','feedback','impact']")) throw new Error('Wydarzenia i zapisy muszą być jednym modułem nawigacji.');
 if (html.includes('onsubmit="createEvent(event)"')) throw new Error('Formularz wydarzeń powinien używać jawnego obsługiwacza submit.');
 if (!html.includes('addEventListener("submit",createEvent)')) throw new Error('Formularz wydarzeń musi mieć jawnie podpięty submit.');
+
+if (!html.includes("state.role==='admin'?'Panel samorządu':esc(state.student.name)")) {
+  throw new Error('Frontend security check failed: student name in the layout must be HTML-escaped.');
+}
+if (!html.includes('<b>${esc(k)}</b>')) {
+  throw new Error('Frontend security check failed: feedback class names must be HTML-escaped.');
+}
 console.log(`OK: sprawdzono składnię ${scripts.length} skryptu/skryptów i podstawowe wymagania strony responsywnej.`);
