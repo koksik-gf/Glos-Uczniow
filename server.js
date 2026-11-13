@@ -649,7 +649,7 @@ async function rotateAdministratorCredentialsOnce() {
     return false;
   }
 
-  const admins = await db.prepare("SELECT id, login_code, credential_rotation_id FROM users WHERE role='admin' ORDER BY id").all();
+  const admins = await db.prepare("SELECT id, credential_rotation_id FROM users WHERE role='admin' ORDER BY id").all();
   if (admins.length !== 1) {
     console.error('[admin.credentials] Jednorazowy reset wymaga dokładnie jednego konta administratora; nie zmieniono żadnego konta.');
     return false;
@@ -660,29 +660,23 @@ async function rotateAdministratorCredentialsOnce() {
     return true;
   }
 
-  const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\s+/g, '');
   const pin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
   const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
-  if (!/^[A-Z0-9-]{6,48}$/.test(code) || !/^\d{4,12}$/.test(pin) || !validEmail(email)) {
-    console.error('[admin.credentials] Do jednorazowego resetu wymagane są prawidłowe BOOTSTRAP_ADMIN_CODE, BOOTSTRAP_ADMIN_PIN i BOOTSTRAP_ADMIN_EMAIL; nie zmieniono konta.');
-    return false;
-  }
-  const duplicate = await db.prepare('SELECT id FROM users WHERE login_code=? AND id<>?').get(code, admin.id);
-  if (duplicate) {
-    console.error('[admin.credentials] Kod administratora jest już przypisany innemu kontu; nie zmieniono danych.');
+  if (!/^\d{6,12}$/.test(pin) || !validEmail(email)) {
+    console.error('[admin.credentials] Do jednorazowego resetu wymagane są prawidłowe BOOTSTRAP_ADMIN_PIN (6–12 cyfr) i BOOTSTRAP_ADMIN_EMAIL; nie zmieniono konta.');
     return false;
   }
 
   const pinHash = bcrypt.hashSync(pin, 12);
   try {
     await db.transaction(async () => {
-      await db.prepare("UPDATE users SET login_code=?, email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role='admin'")
-        .run(code, email, pinHash, rotationId, admin.id);
+      await db.prepare("UPDATE users SET email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role='admin'")
+        .run(email, pinHash, rotationId, admin.id);
       // Invalidate sessions so the credential rotation takes effect consistently on every device.
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
       await logAudit(admin.id, 'admin_credentials_rotated', 'admin_account', admin.id, { rotationId });
     }).immediate();
-    console.log('[admin.credentials] Jednorazowo zaktualizowano dane istniejącego administratora; sesje zostały unieważnione.');
+    console.log('[admin.credentials] Jednorazowo zaktualizowano e-mail i PIN administratora; sesje zostały unieważnione.');
     return true;
   } catch (err) {
     console.error('[admin.credentials] Nie udało się wykonać jednorazowego resetu:', err && err.message ? err.message : 'błąd bazy danych');
@@ -694,7 +688,8 @@ async function ensureBootstrapAdministrator() {
   const count = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (count > 0) return true;
 
-  const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\s+/g, '');
+  // login_code remains an internal unique database identifier; administrators sign in with email.
+  const code = `ADM-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
   const configuredPin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
   let pinHash = String(process.env.BOOTSTRAP_ADMIN_PIN_HASH || '').trim();
   const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
@@ -710,8 +705,8 @@ async function ensureBootstrapAdministrator() {
     pinHash = bcrypt.hashSync(configuredPin, 12);
   }
   // Keep compatibility with deployments that already provide a bcrypt hash.
-  if (!/^[A-Z0-9-]{6,48}$/.test(code) || !/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(pinHash) || !validEmail(email)) {
-    console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_CODE, BOOTSTRAP_ADMIN_PIN (6–12 cyfr) i BOOTSTRAP_ADMIN_EMAIL.');
+  if (!/^ADM-[A-F0-9]{24}$/.test(code) || !/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(pinHash) || !validEmail(email)) {
+    console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_PIN (6–12 cyfr) i BOOTSTRAP_ADMIN_EMAIL.');
     return false;
   }
   if (await db.prepare('SELECT id FROM users WHERE login_code=?').get(code)) {
