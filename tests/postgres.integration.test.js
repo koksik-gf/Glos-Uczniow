@@ -153,10 +153,13 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       'Po wysłaniu kolejka musi oznaczyć zadanie jako sent i usunąć szyfrogram tokenu.');
     const sampleRecoveryMessage = deliveredRecoveryMessages.find((message) => message.to === 'bulk-001@example.test');
     assert.ok(sampleRecoveryMessage, 'Worker powinien wysłać wiadomość na przypisany adres ucznia.');
-    const resetLink = sampleRecoveryMessage.text.slice(sampleRecoveryMessage.text.indexOf('http')).split(' ')[0];
+    const resetLink = sampleRecoveryMessage.text.slice(sampleRecoveryMessage.text.indexOf('http')).split('\n')[0].split(' ')[0];
     assert.ok(resetLink, 'Wiadomość powinna zawierać link odzyskiwania.');
     const deliveredToken = new URL(resetLink).searchParams.get('reset');
     assert.ok(deliveredToken, 'Link powinien zawierać token odzyskiwania.');
+    assert.match(deliveredToken, /^[A-Za-z0-9_-]{32,100}$/, 'Token w wysłanym linku powinien zachować format tokenu jednorazowego.');
+    const storedDeliveredToken = await db.prepare('SELECT user_id FROM recovery_tokens WHERE token_hash=?').get(crypto.createHash('sha256').update(deliveredToken).digest('hex'));
+    assert.equal(Number(storedDeliveredToken?.user_id), Number(bulkRecoveryStudentIds[0]), 'Token z e-maila musi być powiązany dokładnie z kontem adresata.');
     const deliveredReset = await request('/api/recovery/reset-pin', {
       method: 'POST',
       body: { token: deliveredToken, pin: '357951' },
