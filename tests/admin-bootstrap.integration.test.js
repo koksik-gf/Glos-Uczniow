@@ -104,3 +104,67 @@ test('Render bootstrap creates an admin from BOOTSTRAP_ADMIN_PIN and does not ov
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('ADMIN_CREDENTIALS_RESET_ID rotates existing admin credentials exactly once', { timeout: 45000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glos-admin-rotation-'));
+  const dbPath = path.join(dir, 'glos.sqlite');
+  const port = 22000 + Math.floor(Math.random() * 18000);
+  const baseEnv = {
+    NODE_ENV: 'production',
+    APP_SECRET: 'test-only-secret-'.padEnd(64, 'x'),
+    DB_PATH: dbPath,
+    PORT: String(port),
+    BOOTSTRAP_ADMIN_CODE: 'ADM-INITIAL-2026',
+    BOOTSTRAP_ADMIN_PIN: '583104',
+    BOOTSTRAP_ADMIN_PIN_HASH: '',
+    BOOTSTRAP_ADMIN_EMAIL: 'admin@example.com',
+    BOOTSTRAP_ADMIN_NAME: 'Test Administrator',
+    SMTP_HOST: '',
+    SMTP_USER: '',
+    SMTP_PASS: '',
+    MAIL_FROM: '',
+  };
+
+  let app;
+  try {
+    app = startApp(baseEnv);
+    await app.ready;
+    const original = await login(port, 'ADM-INITIAL-2026', '583104');
+    assert.equal(original.status, 200);
+    await stopApp(app.child);
+    app = null;
+
+    const rotatedEnv = {
+      ...baseEnv,
+      BOOTSTRAP_ADMIN_CODE: 'ADM-ROTATED-2026',
+      BOOTSTRAP_ADMIN_PIN: '619275',
+      BOOTSTRAP_ADMIN_EMAIL: 'new-admin@example.com',
+      ADMIN_CREDENTIALS_RESET_ID: 'reset-admin-credentials-v1',
+    };
+    app = startApp(rotatedEnv);
+    await app.ready;
+    const oldCredentials = await login(port, 'ADM-INITIAL-2026', '583104');
+    assert.equal(oldCredentials.status, 401, 'previous credentials must stop working after rotation');
+    const newCredentials = await login(port, 'ADM-ROTATED-2026', '619275');
+    assert.equal(newCredentials.status, 200, 'the requested credentials must authenticate after rotation');
+    await stopApp(app.child);
+    app = null;
+
+    const sameRotationDifferentEnv = {
+      ...rotatedEnv,
+      BOOTSTRAP_ADMIN_CODE: 'ADM-MUST-NOT-APPLY',
+      BOOTSTRAP_ADMIN_PIN: '714286',
+      BOOTSTRAP_ADMIN_EMAIL: 'other@example.com',
+    };
+    app = startApp(sameRotationDifferentEnv);
+    await app.ready;
+    const preservedCredentials = await login(port, 'ADM-ROTATED-2026', '619275');
+    assert.equal(preservedCredentials.status, 200, 'the same rotation ID must never repeat on restart');
+    const ignoredCredentials = await login(port, 'ADM-MUST-NOT-APPLY', '714286');
+    assert.equal(ignoredCredentials.status, 401, 'changing bootstrap variables alone must not cause another rotation');
+  } finally {
+    if (app) await stopApp(app.child);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
