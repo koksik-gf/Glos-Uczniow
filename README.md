@@ -6,7 +6,7 @@
 
 - responsywny interfejs ucznia i administratora na bazie prototypu Beta v7.5.1;
 - serwer Node.js/Express; PostgreSQL w produkcji oraz lokalne SQLite wyłącznie do developmentu;
-- logowanie administratora adresem e-mail i PIN-em oraz logowanie ucznia osobistym kodem i PIN-em; sesje `HttpOnly`, ograniczenie prób logowania i oddzielne uprawnienia ról;
+- logowanie administratora adresem e-mail i PIN-em oraz logowanie ucznia osobistym kodem **lub e-mailem przypisanym podczas aktywacji**, zawsze z tym samym PIN-em; oba identyfikatory prowadzą do jednego konta; w przypadku współdzielonego e-maila uczeń korzysta z indywidualnego kodu; sesje `HttpOnly`, ograniczenie prób logowania i oddzielne uprawnienia ról;
 - rejestrację/aktywację ucznia po kodzie wydanym przez szkołę: własny PIN i własny e-mail odzyskiwania; kod można wykorzystać do aktywacji tylko raz;
 - opcję „Pamiętaj mnie na tym urządzeniu”: sesja do 30 dni na zaufanym urządzeniu; bez zaznaczenia sesja wygasa najpóźniej po 12 godzinach i jest przechowywana jako sesja przeglądarki;
 - odzyskiwanie dostępu przez e-mail: reset PIN-u jednorazowym linkiem (30 minut) oraz przypomnienie kodu ucznia po dopasowaniu imienia, nazwiska, klasy i e-maila;
