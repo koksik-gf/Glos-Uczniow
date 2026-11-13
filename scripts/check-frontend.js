@@ -23,7 +23,7 @@ if (!html.includes('<b>${esc(k)}</b>')) {
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
-const mutatingRoutes = [...server.matchAll(/app\\.(post|put|patch|delete)\\(['"](\\/api\\/[^'"]+)['"],([\\s\\S]*?)=>\\s*\\{/g)];
+const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
 for (const [, method, route, middleware] of mutatingRoutes) {
   if (route.startsWith('/api/admin/')) {
     for (const required of ['auth', "role('admin')", 'sameOrigin', 'writeLimiter']) {
