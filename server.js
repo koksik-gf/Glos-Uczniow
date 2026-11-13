@@ -163,6 +163,7 @@ function sendRecoveryMailLater(user, purpose, token, req) {
         html = `<p>Twój kod logowania do Głosu Uczniów SLO7:</p><p style="font-size:22px;font-weight:bold">${user.login_code}</p><p>Jeśli nie prosiłeś/prosiłaś o przypomnienie kodu, możesz zignorować tę wiadomość.</p>`;
       }
       await mailer.sendMail({ from: mailFrom, to: user.email, subject, text, html });
+      console.info(`[recovery.mail] sent: ${purpose}`);
     } catch (err) {
       console.error('Nie udało się wysłać wiadomości odzyskiwania:', err && err.message ? err.message : 'błąd SMTP');
       try {
@@ -383,8 +384,17 @@ app.post('/api/register-student', registrationLimiter, sameOrigin, async (req, r
 app.post('/api/logout', auth, sameOrigin, writeLimiter, async (req, res) => { await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(req.sessionHash); clearCookie(res); res.json({ ok: true }); });
 app.get('/api/state', auth, async (req, res) => res.json(await buildWorkspace(req.user)));
 app.get('/api/health', async (_req, res) => {
-  try { await db.healthCheck(); return res.json({ ok: true, app: 'Głos Uczniów SLO7', database: 'ok' }); }
-  catch (_) { return res.status(503).json({ ok: false, app: 'Głos Uczniów SLO7', database: 'unavailable' }); }
+  try {
+    await db.healthCheck();
+    return res.json({
+      ok: true,
+      app: 'Głos Uczniów SLO7',
+      database: 'ok',
+      recoveryEmailConfigured: recoveryConfigured(),
+    });
+  } catch (_) {
+    return res.status(503).json({ ok: false, app: 'Głos Uczniów SLO7', database: 'unavailable' });
+  }
 });
 
 // Password/PIN reset uses a single-use, time-limited token. The token itself is only emailed;
