@@ -15,6 +15,19 @@ const SESSION_MS = 12 * 60 * 60 * 1000; // 12 h for a non-persistent browser ses
 const REMEMBER_SESSION_MS = 30 * 24 * 60 * 60 * 1000; // explicit Remember me: 30 days
 const APP_SECRET = process.env.APP_SECRET || 'development-only-change-me';
 const isProd = process.env.NODE_ENV === 'production';
+const appBaseUrl = String(process.env.APP_BASE_URL || '').trim();
+const configuredOrigin = (() => {
+  if (!appBaseUrl) return null;
+  try {
+    const parsed = new URL(appBaseUrl);
+    const allowedProtocols = isProd ? ['https:'] : ['https:', 'http:'];
+    if (!allowedProtocols.includes(parsed.protocol) || parsed.username || parsed.password ||
+        parsed.pathname !== '/' || parsed.search || parsed.hash) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+})();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const normEmail = (value) => String(value || '').trim().toLowerCase();
 const normIdentity = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -30,9 +43,13 @@ const mailer = smtpConfigured ? nodemailer.createTransport({
   auth: { user: smtpUser, pass: smtpPass },
   connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
 }) : null;
-const recoveryConfigured = () => Boolean(mailer && mailFrom);
+const recoveryConfigured = () => Boolean(mailer && mailFrom && (!isProd || configuredOrigin));
 if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32 || APP_SECRET === 'development-only-change-me' || APP_SECRET.startsWith('replace-with-'))) {
   console.error('Brak bezpiecznego APP_SECRET. Ustaw w hostingu losowy sekret o długości co najmniej 32 znaków.');
+  process.exit(1);
+}
+if (isProd && !configuredOrigin) {
+  console.error('Brak prawidłowego APP_BASE_URL. W produkcji ustaw kanoniczny adres HTTPS bez ścieżki.');
   process.exit(1);
 }
 
@@ -98,7 +115,8 @@ function sameOrigin(req, res, next) {
   }
   try {
     const parsed = new URL(origin);
-    if (!['https:', 'http:'].includes(parsed.protocol) || parsed.host !== req.get('host')) {
+    const expectedOrigin = isProd ? configuredOrigin : `${req.protocol}://${req.get('host')}`;
+    if (!['https:', 'http:'].includes(parsed.protocol) || parsed.origin !== expectedOrigin) {
       return res.status(403).json({ message: 'Odrzucono żądanie z obcej witryny.' });
     }
   } catch {
@@ -130,7 +148,7 @@ async function reserveRecoveryEmail(userId, purpose, now = Math.floor(Date.now()
   return true;
 }
 function sendRecoveryMailLater(user, purpose, token, req) {
-  const baseUrl = String(process.env.APP_BASE_URL || req.get('origin') || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const baseUrl = configuredOrigin || `${req.protocol}://${req.get('host')}`;
   setImmediate(async () => {
     try {
       let subject, text, html;
