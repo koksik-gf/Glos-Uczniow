@@ -2,6 +2,13 @@ process.env.NODE_ENV = 'test';
 const configureIsolatedTestDatabase = require('./test-database-guard');
 configureIsolatedTestDatabase();
 process.env.APP_SECRET = process.env.APP_SECRET || 'test-only-secret-32-characters-long';
+// Enable the recovery route in integration tests with a local, intentionally closed SMTP port.
+// No real email is sent; the test verifies that eligible requests reserve the recovery flow.
+process.env.SMTP_HOST = '127.0.0.1';
+process.env.SMTP_PORT = '1';
+process.env.SMTP_USER = 'integration-test';
+process.env.SMTP_PASS = 'integration-test';
+process.env.MAIL_FROM = 'Głos Uczniów <test@example.test>';
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -89,6 +96,20 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const studentCookieA = await login('student', 'STU-TEST-001');
     const studentCookieB = await login('student', 'STU-TEST-002');
 
+    // Student PIN recovery uses only the email linked during activation; no school code is required.
+    const recoveryEventsBefore = Number((await db.prepare(
+      "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id=? AND purpose='pin_reset'"
+    ).get(studentA)).n);
+    const emailOnlyPinRecovery = await request('/api/recovery/forgot-pin', {
+      method: 'POST',
+      body: { role: 'student', email: '  STUDENT-A@EXAMPLE.TEST  ' },
+    });
+    assert.equal(emailOnlyPinRecovery.response.status, 200, 'Uczeń powinien móc rozpocząć reset PIN-u samym przypisanym e-mailem.');
+    const recoveryEventsAfter = Number((await db.prepare(
+      "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id=? AND purpose='pin_reset'"
+    ).get(studentA)).n);
+    assert.equal(recoveryEventsAfter, recoveryEventsBefore + 1, 'Jednoznaczny e-mail ucznia powinien uruchomić odzyskiwanie PIN-u.');
+
     // The same activated student account must accept either the school-issued code or its linked email.
     const studentEmailLogin = await request('/api/login', {
       method: 'POST',
@@ -111,6 +132,20 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       body: { role: 'student', identifier: 'student-a@example.test', pin: '123456' },
     });
     assert.equal(ambiguousEmailLogin.response.status, 401, 'Wspólny e-mail nie może przypadkowo wybrać jednego z kilku kont.');
+
+    const recoveryEventsBeforeAmbiguous = Number((await db.prepare(
+      "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id IN (?,?) AND purpose='pin_reset'"
+    ).get(studentA, Number(duplicateEmailStudent.lastInsertRowid))).n);
+    const ambiguousPinRecovery = await request('/api/recovery/forgot-pin', {
+      method: 'POST',
+      body: { role: 'student', email: 'student-a@example.test' },
+    });
+    assert.equal(ambiguousPinRecovery.response.status, 200, 'Odpowiedź odzyskiwania nie może ujawniać, czy e-mail jest przypisany do wielu kont.');
+    const recoveryEventsAfterAmbiguous = Number((await db.prepare(
+      "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id IN (?,?) AND purpose='pin_reset'"
+    ).get(studentA, Number(duplicateEmailStudent.lastInsertRowid))).n);
+    assert.equal(recoveryEventsAfterAmbiguous, recoveryEventsBeforeAmbiguous, 'Wspólny e-mail nie może uruchomić resetu PIN-u żadnego z kont.');
+
     const duplicateAccountCodeLogin = await request('/api/login', {
       method: 'POST',
       body: { role: 'student', identifier: 'STU-TEST-DUP', pin: '123456' },
