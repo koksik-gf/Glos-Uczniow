@@ -91,8 +91,13 @@ const db = {
       pool = new Pool({
         connectionString: databaseUrl,
         max: Number(process.env.DB_POOL_MAX || 5),
-        idleTimeoutMillis: 30000,
+        // Render's private network may close idle TCP sockets. Recycle idle
+        // clients promptly and enable TCP keepalive so the first request after
+        // a quiet period does not reuse a stale connection.
+        idleTimeoutMillis: 10000,
         connectionTimeoutMillis: 10000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10000,
         ssl,
       });
       pool.on('error', (err) => {
