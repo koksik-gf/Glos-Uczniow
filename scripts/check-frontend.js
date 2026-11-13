@@ -20,4 +20,23 @@ if (!html.includes("state.role==='admin'?'Panel samorządu':esc(state.student.na
 if (!html.includes('<b>${esc(k)}</b>')) {
   throw new Error('Frontend security check failed: feedback class names must be HTML-escaped.');
 }
+
+const serverPath = path.join(__dirname, '..', 'server.js');
+const server = fs.readFileSync(serverPath, 'utf8');
+const mutatingRoutes = [...server.matchAll(/app\\.(post|put|patch|delete)\\(['"](\\/api\\/[^'"]+)['"],([\\s\\S]*?)=>\\s*\\{/g)];
+for (const [, method, route, middleware] of mutatingRoutes) {
+  if (route.startsWith('/api/admin/')) {
+    for (const required of ['auth', "role('admin')", 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} must include ${required}.`);
+    }
+  } else if (route.startsWith('/api/student/')) {
+    for (const required of ['auth', "role('student')", 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} must include ${required}.`);
+    }
+  } else if (route === '/api/logout') {
+    for (const required of ['auth', 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error(`Security check failed: POST ${route} must include ${required}.`);
+    }
+  }
+}
 console.log(`OK: sprawdzono składnię ${scripts.length} skryptu/skryptów i podstawowe wymagania strony responsywnej.`);
