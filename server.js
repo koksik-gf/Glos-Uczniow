@@ -736,6 +736,7 @@ async function ensureBootstrapAdministrator() {
 
 async function startServer() {
   await db.init();
+  console.info(`[recovery.mail] configured: ${recoveryConfigured() ? 'yes' : 'no'}`);
   await ensureBootstrapAdministrator();
   await rotateAdministratorCredentialsOnce();
   const admins = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
