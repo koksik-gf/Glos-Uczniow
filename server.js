@@ -428,10 +428,16 @@ app.post('/api/recovery/forgot-pin', recoveryLimiter, sameOrigin, async (req, re
     if (validEmail(email)) {
       user = await db.prepare("SELECT * FROM users WHERE role='admin' AND lower(email)=? AND active=1").get(email);
     }
-  } else {
-    const code = normCode(req.body?.code);
-    if (code.length >= 3 && code.length <= 48 && validEmail(email)) {
-      user = await db.prepare("SELECT * FROM users WHERE role='student' AND login_code=? AND lower(email)=? AND active=1 AND registration_completed_at IS NOT NULL").get(code, email);
+  } else if (validEmail(email)) {
+    // A recovery email must identify exactly one activated student account.
+    // Shared addresses fail closed; the generic response below avoids account enumeration.
+    const matches = await db.prepare(
+      "SELECT * FROM users WHERE role='student' AND lower(email)=? AND active=1 AND registration_completed_at IS NOT NULL ORDER BY id LIMIT 2"
+    ).all(email);
+    if (matches.length === 1) {
+      user = matches[0];
+    } else if (matches.length > 1) {
+      console.warn('[recovery.pin] rejected: ambiguous_student_email');
     }
   }
   if (user) {
