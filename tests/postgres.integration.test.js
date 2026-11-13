@@ -51,8 +51,8 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     });
     const base = `http://127.0.0.1:${httpServer.address().port}`;
 
-    async function request(path, { method = 'GET', body, cookie } = {}) {
-      const headers = { Origin: base };
+    async function request(path, { method = 'GET', body, cookie, origin = base } = {}) {
+      const headers = { Origin: origin };
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (cookie) headers.Cookie = cookie;
       const response = await fetch(base + path, {
@@ -87,6 +87,14 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       body: { title: 'Nieuprawniona ankieta' },
     });
     assert.equal(forbidden.response.status, 403, 'Uczeń nie może tworzyć ankiet administratora.');
+
+    const crossOriginRequest = await request('/api/admin/surveys', {
+      method: 'POST',
+      cookie: adminCookie,
+      origin: 'https://attacker.example',
+      body: { title: 'Żądanie z obcej witryny', questions: [{ id: 'q1', type: 'text', label: 'Pytanie', required: true }] },
+    });
+    assert.equal(crossOriginRequest.response.status, 403, 'Żądania mutujące z obcej witryny muszą być odrzucane.');
 
     const survey = await request('/api/admin/surveys', {
       method: 'POST',
@@ -329,6 +337,21 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       body: { role: 'student', code: adminReset.data.loginCode, pin: adminReset.data.pin },
     });
     assert.equal(loginWithAdminIssuedPin.response.status, 200, 'Nowy PIN wydany przez administratora powinien działać.');
+
+    const oldAddressResetToken = crypto.randomBytes(32).toString('base64url');
+    await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
+      .run(crypto.createHash('sha256').update(oldAddressResetToken).digest('hex'), studentB, Math.floor(Date.now() / 1000) + 1800);
+    const changedRecoveryEmail = await request(`/api/admin/students/${studentB}/email`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { email: 'updated-student-b@example.test' },
+    });
+    assert.equal(changedRecoveryEmail.response.status, 200, 'Administrator powinien móc zmienić e-mail odzyskiwania ucznia.');
+    const oldAddressTokenAttempt = await request('/api/recovery/reset-pin', {
+      method: 'POST',
+      body: { token: oldAddressResetToken, pin: '741852' },
+    });
+    assert.equal(oldAddressTokenAttempt.response.status, 400, 'Zmiana adresu odzyskiwania musi unieważniać link wysłany na poprzedni adres.');
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
