@@ -314,29 +314,29 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     ? await db.prepare("SELECT * FROM users WHERE role='admin' AND active=1 AND lower(email)=?").get(adminEmail)
     : await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND login_code=?").get(studentCode);
   const now = Math.floor(Date.now() / 1000);
-  // Log only a coarse failure reason. Never write the supplied login code or PIN to logs.
+  // Log only coarse failure reasons. Never write an administrator e-mail, student code or PIN to logs.
   if (!user) {
     console.warn('[auth.login] rejected: account_not_found');
-    return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+    return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
   }
   if (!user.active) {
     console.warn('[auth.login] rejected: account_inactive');
-    return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+    return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
   }
   if (user.role !== roleIn) {
     console.warn('[auth.login] rejected: wrong_account_type');
-    return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+    return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
   }
   if (user.locked_until && user.locked_until > now) {
     console.warn('[auth.login] rejected: account_locked');
-    return res.status(401).json({ message: 'Nieprawidłowy kod, PIN lub typ konta.' });
+    return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
   }
   if (user.role === 'student' && !user.registration_completed_at) return res.status(409).json({ message: 'To konto nie zostało jeszcze aktywowane. Wybierz „Zarejestruj się” i użyj przydzielonego kodu ucznia.' });
   if (!bcrypt.compareSync(pin, user.pin_hash)) {
     console.warn('[auth.login] rejected: invalid_pin');
     const attempts = user.failed_attempts + 1;
     await db.prepare('UPDATE users SET failed_attempts=?, locked_until=? WHERE id=?').run(attempts, attempts >= 5 ? now + 15 * 60 : null, user.id);
-    return res.status(401).json({ message: attempts >= 5 ? 'Zbyt wiele prób. Konto zablokowano na 15 minut.' : 'Nieprawidłowy kod, PIN lub typ konta.' });
+    return res.status(401).json({ message: attempts >= 5 ? 'Zbyt wiele prób. Konto zablokowano na 15 minut.' : 'Nieprawidłowy identyfikator lub PIN.' });
   }
   await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
   const rememberMe = req.body?.rememberMe === true;
