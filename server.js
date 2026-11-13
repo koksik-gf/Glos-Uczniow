@@ -303,9 +303,16 @@ async function buildWorkspace(user) {
 
 app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   const roleIn = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'student' ? 'student' : null;
-  const code = normCode(req.body?.code), pin = String(req.body?.pin || '');
-  if (!roleIn || code.length < 3 || pin.length < 4 || pin.length > 12 || !/^\d+$/.test(pin)) return res.status(400).json({ message: 'Podaj prawidłowy kod i PIN.' });
-  const user = await db.prepare('SELECT * FROM users WHERE login_code=?').get(code);
+  const pin = String(req.body?.pin || '').trim();
+  const adminEmail = roleIn === 'admin' ? normEmail(req.body?.email) : '';
+  const studentCode = roleIn === 'student' ? normCode(req.body?.code) : '';
+  if (!roleIn || pin.length < 4 || pin.length > 12 || !/^\d+$/.test(pin)) return res.status(400).json({ message: 'Podaj prawidłowy identyfikator i PIN.' });
+  if (roleIn === 'admin' && !validEmail(adminEmail)) return res.status(400).json({ message: 'Wpisz prawidłowy e-mail administratora i PIN.' });
+  if (roleIn === 'student' && (studentCode.length < 3 || studentCode.length > 48)) return res.status(400).json({ message: 'Wpisz prawidłowy kod ucznia i PIN.' });
+  // Administrator signs in with the normalized account email. Student accounts keep their school-issued login codes.
+  const user = roleIn === 'admin'
+    ? await db.prepare("SELECT * FROM users WHERE role='admin' AND active=1 AND lower(email)=?").get(adminEmail)
+    : await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND login_code=?").get(studentCode);
   const now = Math.floor(Date.now() / 1000);
   // Log only a coarse failure reason. Never write the supplied login code or PIN to logs.
   if (!user) {
@@ -384,9 +391,19 @@ app.get('/api/health', async (_req, res) => {
 // only its SHA-256 hash is stored in the database. No account data is disclosed in responses.
 app.post('/api/recovery/forgot-pin', recoveryLimiter, sameOrigin, async (req, res) => {
   if (!recoveryConfigured()) return res.status(503).json({ message: 'Odzyskiwanie przez e-mail nie jest jeszcze skonfigurowane. Skontaktuj się z administratorem platformy.' });
-  const code = normCode(req.body?.code), email = normEmail(req.body?.email);
-  if (code.length < 3 || code.length > 48 || !validEmail(email)) return res.status(400).json({ message: 'Wpisz kod logowania i prawidłowy e-mail przypisany do konta.' });
-  const user = await db.prepare("SELECT * FROM users WHERE login_code=? AND lower(email)=? AND active=1 AND (role='admin' OR registration_completed_at IS NOT NULL)").get(code, email);
+  const roleIn = req.body?.role === 'admin' ? 'admin' : 'student';
+  const email = normEmail(req.body?.email);
+  let user = null;
+  if (roleIn === 'admin') {
+    if (validEmail(email)) {
+      user = await db.prepare("SELECT * FROM users WHERE role='admin' AND lower(email)=? AND active=1").get(email);
+    }
+  } else {
+    const code = normCode(req.body?.code);
+    if (code.length >= 3 && code.length <= 48 && validEmail(email)) {
+      user = await db.prepare("SELECT * FROM users WHERE role='student' AND login_code=? AND lower(email)=? AND active=1 AND registration_completed_at IS NOT NULL").get(code, email);
+    }
+  }
   if (user) {
     const now = Math.floor(Date.now() / 1000);
     if (await reserveRecoveryEmail(user.id, 'pin_reset', now)) {
