@@ -593,8 +593,8 @@ async function ensureBootstrapAdministrator() {
   // Prefer a secret PIN env var: hash it immediately and store only the bcrypt hash in SQLite.
   // This only creates the first admin; it deliberately does not reset an existing account.
   if (configuredPin) {
-    if (!/^\d{6,12}$/.test(configuredPin)) {
-      console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PIN musi mieć 6–12 cyfr.');
+    if (!/^\d{4,12}$/.test(configuredPin)) {
+      console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PIN musi mieć 4–12 cyfr.');
       return false;
     }
     pinHash = bcrypt.hashSync(configuredPin, 12);
