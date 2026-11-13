@@ -92,7 +92,7 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     assert.match(app.getLogs().stdout, /Utworzono początkowe konto administratora/);
     const firstLogin = await login(port, 'ADMIN@EXAMPLE.COM', '583104');
     const legacyCodeLogin = await loginWithLegacyCode(port, 'ADM-TEST-2026', '583104');
-    assert.equal(legacyCodeLogin.status, 401, 'administrator login codes must no longer be accepted');
+    assert.equal(legacyCodeLogin.status, 400, 'legacy administrator login code input must be rejected');
     assert.equal(firstLogin.status, 200, 'the configured code and PIN should authenticate');
     await stopApp(app.child);
     app = null;
