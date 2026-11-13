@@ -616,10 +616,10 @@ async function rotateAdministratorCredentialsOnce() {
     return true;
   }
 
-  const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\\s+/g, '');
+  const code = String(process.env.BOOTSTRAP_ADMIN_CODE || '').trim().toUpperCase().replace(/\s+/g, '');
   const pin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
   const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
-  if (!/^[A-Z0-9-]{6,48}$/.test(code) || !/^\\d{4,12}$/.test(pin) || !validEmail(email)) {
+  if (!/^[A-Z0-9-]{6,48}$/.test(code) || !/^\d{4,12}$/.test(pin) || !validEmail(email)) {
     console.error('[admin.credentials] Do jednorazowego resetu wymagane są prawidłowe BOOTSTRAP_ADMIN_CODE, BOOTSTRAP_ADMIN_PIN i BOOTSTRAP_ADMIN_EMAIL; nie zmieniono konta.');
     return false;
   }
@@ -632,7 +632,7 @@ async function rotateAdministratorCredentialsOnce() {
   const pinHash = bcrypt.hashSync(pin, 12);
   try {
     await db.transaction(async () => {
-      await db.prepare('UPDATE users SET login_code=?, email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role=\\'admin\\'')
+      await db.prepare("UPDATE users SET login_code=?, email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role='admin'")
         .run(code, email, pinHash, rotationId, admin.id);
       // Invalidate sessions so the credential rotation takes effect consistently on every device.
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
