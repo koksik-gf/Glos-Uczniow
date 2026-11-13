@@ -95,6 +95,12 @@ W Render → Environment ustaw:
 
 Aplikacja automatycznie zaszyfruje PIN bcrypt i zapisze w bazie wyłącznie hash. Nie trzeba samodzielnie generować `BOOTSTRAP_ADMIN_PIN_HASH`. Ta konfiguracja tworzy konto tylko wtedy, gdy baza nie zawiera administratora; nie zmienia istniejącego konta. Nie wpisuj tych wartości do repozytorium ani do logów.
 
+**Jednorazowa aktualizacja istniejącego administratora** (np. po zmianie PIN-u w ustawieniach hostingu):
+- Ustaw docelowe wartości `BOOTSTRAP_ADMIN_CODE`, `BOOTSTRAP_ADMIN_PIN` i `BOOTSTRAP_ADMIN_EMAIL` w środowisku usługi.
+- Dodaj `ADMIN_CREDENTIALS_RESET_ID` z nową, unikalną wartością (np. `admin-reset-2026-11-13-01`) i wykonaj wdrożenie.
+- Przy starcie aplikacja zastosuje te dane tylko wtedy, gdy istnieje dokładnie jedno konto administratora. Zresetuje licznik błędnych prób, wyczyści blokadę i unieważni stare sesje. Nie zmieni wydarzeń, ankiet, pomysłów ani kont uczniów.
+- Identyfikator operacji zapisuje się w bazie, więc ponowne uruchomienie z tym samym ID nie powtórzy resetu. Każda kolejna świadoma zmiana wymaga nowego ID. Po potwierdzeniu logowania usuń z ustawień hostingu `BOOTSTRAP_ADMIN_PIN`; nie przechowuj go tam dłużej, niż jest to potrzebne.
+
 **Uwaga dotycząca przełączenia:** nie ustawiaj `DATABASE_URL` w aktywnej usłudze przed utworzeniem i sprawdzeniem nowej bazy oraz przygotowaniem testowego wdrożenia. Ustawienie produkcyjnego `NODE_ENV` bez PostgreSQL zatrzyma start aplikacji — to celowe zabezpieczenie przed cichym zapisem do efemerycznego SQLite.
 
 ### Kroki wdrożenia na Render
