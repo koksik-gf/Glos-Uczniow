@@ -110,6 +110,35 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     ).get(studentA)).n);
     assert.equal(recoveryEventsAfter, recoveryEventsBefore + 1, 'Jednoznaczny e-mail ucznia powinien uruchomić odzyskiwanie PIN-u.');
 
+    // Load test: 110 different students request a PIN reset from the same school-network IP.
+    // The route limiter must allow the whole cohort; durable queue entries must be created in PostgreSQL.
+    const bulkRecoveryStudentIds = [];
+    for (let index = 1; index <= 110; index += 1) {
+      const suffix = String(index).padStart(3, '0');
+      const info = await db.prepare(
+        "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+      ).run('Uczeń obciążeniowy ' + suffix, '1B', 'bulk-' + suffix + '@example.test', 'STU-BULK-' + suffix, pinHash, Math.floor(Date.now() / 1000));
+      bulkRecoveryStudentIds.push(info.lastInsertRowid);
+    }
+    const bulkRecoveryRequests = await Promise.all(bulkRecoveryStudentIds.map((_, index) => {
+      const suffix = String(index + 1).padStart(3, '0');
+      return request('/api/recovery/forgot-pin', {
+        method: 'POST',
+        body: { role: 'student', email: 'bulk-' + suffix + '@example.test' },
+      });
+    }));
+    assert.equal(bulkRecoveryRequests.length, 110);
+    assert.ok(bulkRecoveryRequests.every((item) => item.response.status === 200),
+      'Wszystkie 110 zgłoszeń z jednego IP powinny przejść przez limit żądań.');
+    const bulkPlaceholders = bulkRecoveryStudentIds.map(() => '?').join(',');
+    const bulkQueueRows = await db.prepare(
+      'SELECT status,token_ciphertext,token_iv,token_tag,attempts FROM recovery_mail_queue WHERE user_id IN (' + bulkPlaceholders + ')'
+    ).all(...bulkRecoveryStudentIds);
+    assert.equal(bulkQueueRows.length, 110, 'Każdy uczeń powinien otrzymać osobny wpis w trwałej kolejce.');
+    assert.ok(bulkQueueRows.every((job) => job.status === 'queued' && job.token_ciphertext && job.token_iv && job.token_tag && Number(job.attempts) === 0),
+      'Nowe zgłoszenia powinny czekać w kolejce z zaszyfrowanym tokenem i bez prób wysyłki.');
+
+
     // The same activated student account must accept either the school-issued code or its linked email.
     const studentEmailLogin = await request('/api/login', {
       method: 'POST',
