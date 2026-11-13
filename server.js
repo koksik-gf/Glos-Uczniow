@@ -127,6 +127,8 @@ function sameOrigin(req, res, next) {
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Za dużo prób logowania. Spróbuj ponownie za kilkanaście minut.' } });
 const writeLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele żądań. Spróbuj ponownie za chwilę.' } });
 const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób odzyskiwania z tej sieci. Spróbuj ponownie później.' } });
+const recoveryRequestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 250, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele próśb o wysłanie linku z tej sieci. Spróbuj ponownie później.' } });
+const recoveryCompleteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 350, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób zatwierdzenia resetu z tej sieci. Spróbuj ponownie później.' } });
 const registrationLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób rejestracji z tej sieci. Spróbuj ponownie za 15 minut.' } });
 const isConstraintError = (err) => Boolean(err && (String(err.code || '').startsWith('23') || String(err.code || '').includes('SQLITE_CONSTRAINT')));
 const jparse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
@@ -141,11 +143,15 @@ const GENERIC_PIN_RECOVERY = 'Jeśli dane są zgodne z aktywnym kontem i adres j
 const GENERIC_CODE_RECOVERY = 'Jeśli dane są zgodne z aktywnym, zarejestrowanym kontem ucznia, na przypisany e-mail zostanie wysłana wiadomość z kodem logowania.';
 const GENERIC_REGISTRATION_ERROR = 'Nie można aktywować konta. Sprawdź kod ucznia albo skontaktuj się z administratorem szkoły.';
 async function reserveRecoveryEmail(userId, purpose, now = Math.floor(Date.now() / 1000)) {
-  await db.prepare('DELETE FROM recovery_mail_events WHERE created_at<?').run(now - 90 * 24 * 60 * 60);
-  const stats = await db.prepare('SELECT COUNT(*) AS total, MAX(created_at) AS lastSent FROM recovery_mail_events WHERE user_id=? AND purpose=? AND created_at>?').get(userId, purpose, now - 60 * 60);
-  if (Number(stats.total) >= 5 || (stats.lastSent && Number(stats.lastSent) > now - 60)) return false;
-  await db.prepare('INSERT INTO recovery_mail_events(user_id,purpose,created_at) VALUES(?,?,?)').run(userId, purpose, now);
-  return true;
+  return db.transaction(async () => {
+    // Serialize requests for the same account so simultaneous clicks cannot bypass its cooldown.
+    if (db.isPostgres) await db.prepare('SELECT id FROM users WHERE id=? FOR UPDATE').get(userId);
+    await db.prepare('DELETE FROM recovery_mail_events WHERE created_at<?').run(now - 90 * 24 * 60 * 60);
+    const stats = await db.prepare('SELECT COUNT(*) AS total, MAX(created_at) AS lastSent FROM recovery_mail_events WHERE user_id=? AND purpose=? AND created_at>?').get(userId, purpose, now - 60 * 60);
+    if (Number(stats.total) >= 5 || (stats.lastSent && Number(stats.lastSent) > now - 60)) return false;
+    await db.prepare('INSERT INTO recovery_mail_events(user_id,purpose,created_at) VALUES(?,?,?)').run(userId, purpose, now);
+    return true;
+  }).immediate();
 }
 function sendRecoveryMailLater(user, purpose, token, req) {
   const baseUrl = configuredOrigin || `${req.protocol}://${req.get('host')}`;
@@ -172,6 +178,83 @@ function sendRecoveryMailLater(user, purpose, token, req) {
     }
   });
 }
+
+// Durable PIN-recovery email queue. The bearer token is encrypted with AES-256-GCM at rest.
+function recoveryEncryptionKey() {
+  return crypto.createHash('sha256').update('glos-uczniow:recovery-mail:v1:' + APP_SECRET).digest();
+}
+function encryptRecoveryToken(token) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', recoveryEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  return {
+    tokenCiphertext: encrypted.toString('base64url'),
+    tokenIv: iv.toString('base64url'),
+    tokenTag: cipher.getAuthTag().toString('base64url'),
+  };
+}
+function decryptRecoveryToken(job) {
+  const decipher = crypto.createDecipheriv('aes-256-gcm', recoveryEncryptionKey(), Buffer.from(job.token_iv, 'base64url'));
+  decipher.setAuthTag(Buffer.from(job.token_tag, 'base64url'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(job.token_ciphertext, 'base64url')),
+    decipher.final(),
+  ]).toString('utf8');
+}
+async function claimRecoveryMailJob(now = Math.floor(Date.now() / 1000)) {
+  return db.transaction(async () => {
+    const sql = db.isPostgres
+      ? "SELECT * FROM recovery_mail_queue WHERE expires_at>? AND ((status='queued' AND available_at<=?) OR (status='processing' AND locked_until<=?)) ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED"
+      : "SELECT * FROM recovery_mail_queue WHERE expires_at>? AND ((status='queued' AND available_at<=?) OR (status='processing' AND locked_until<=?)) ORDER BY available_at,id LIMIT 1";
+    const job = await db.prepare(sql).get(now, now, now);
+    if (!job) return null;
+    await db.prepare("UPDATE recovery_mail_queue SET status='processing',attempts=attempts+1,locked_until=? WHERE id=?")
+      .run(now + 90, job.id);
+    return { ...job, attempts: Number(job.attempts) + 1 };
+  }).immediate();
+}
+let recoveryMailWorkerBusy = false;
+async function processRecoveryMailQueue() {
+  if (!recoveryConfigured() || recoveryMailWorkerBusy) return;
+  recoveryMailWorkerBusy = true;
+  try {
+    const batchSize = Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5));
+    for (let index = 0; index < batchSize; index += 1) {
+      const job = await claimRecoveryMailJob();
+      if (!job) break;
+      let rawToken = null;
+      const now = Math.floor(Date.now() / 1000);
+      try {
+        rawToken = decryptRecoveryToken(job);
+        if (Number(job.expires_at) <= now) throw new Error('RECOVERY_TOKEN_EXPIRED');
+        const link = job.base_url + '/?reset=' + encodeURIComponent(rawToken);
+        const subject = 'Reset PIN-u — Głos Uczniów SLO7';
+        const text = 'Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7. Ustaw nowy PIN (6–12 cyfr) pod tym adresem: ' + link + '\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.';
+        const html = '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a></p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
+        await mailer.sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
+        await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=?")
+          .run(now, job.id);
+        console.info('[recovery.queue] sent job ' + job.id);
+      } catch (err) {
+        const expired = Number(job.expires_at) <= now || (err && err.message === 'RECOVERY_TOKEN_EXPIRED');
+        const terminal = expired || Number(job.attempts) >= 6;
+        const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
+        const safeError = String(err && err.message ? err.message : 'SMTP error').replace(/[\r\n]/g, ' ').slice(0, 240);
+        await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=?")
+          .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
+        if (terminal && rawToken) {
+          await db.prepare("DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL").run(sha256(rawToken));
+        }
+        console.error('[recovery.queue] job ' + job.id + (terminal ? ' failed permanently: ' : ' scheduled for retry: ') + safeError);
+      }
+    }
+  } catch (err) {
+    console.error('[recovery.queue] worker error:', err && err.message ? err.message : 'database error');
+  } finally {
+    recoveryMailWorkerBusy = false;
+  }
+}
+
 async function logAudit(userId, action, entityType, entityId, details = {}) {
   await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
 }
@@ -419,7 +502,7 @@ app.get('/api/health', async (_req, res) => {
 
 // Password/PIN reset uses a single-use, time-limited token. The token itself is only emailed;
 // only its SHA-256 hash is stored in the database. No account data is disclosed in responses.
-app.post('/api/recovery/forgot-pin', recoveryLimiter, sameOrigin, async (req, res) => {
+app.post('/api/recovery/forgot-pin', recoveryRequestLimiter, sameOrigin, async (req, res) => {
   if (!recoveryConfigured()) return res.status(503).json({ message: 'Odzyskiwanie przez e-mail nie jest jeszcze skonfigurowane. Skontaktuj się z administratorem platformy.' });
   const roleIn = req.body?.role === 'admin' ? 'admin' : 'student';
   const email = normEmail(req.body?.email);
@@ -444,9 +527,17 @@ app.post('/api/recovery/forgot-pin', recoveryLimiter, sameOrigin, async (req, re
     const now = Math.floor(Date.now() / 1000);
     if (await reserveRecoveryEmail(user.id, 'pin_reset', now)) {
       const token = crypto.randomBytes(32).toString('base64url');
-      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(user.id);
-      await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)").run(sha256(token), user.id, now + 30 * 60);
-      sendRecoveryMailLater(user, 'pin_reset', token, req);
+      const encrypted = encryptRecoveryToken(token);
+      const baseUrl = configuredOrigin || (req.protocol + '://' + req.get('host'));
+      const expiresAt = now + 30 * 60;
+      await db.transaction(async () => {
+        // A newer request invalidates any older, not-yet-delivered link for this account.
+        await db.prepare("UPDATE recovery_mail_queue SET status='failed',token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,locked_until=NULL,last_error='superseded' WHERE user_id=? AND purpose='pin_reset' AND status IN ('queued','processing')").run(user.id);
+        await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(user.id);
+        await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)").run(sha256(token), user.id, expiresAt);
+        await db.prepare("INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,?,?)")
+          .run(user.id, user.email, baseUrl, encrypted.tokenCiphertext, encrypted.tokenIv, encrypted.tokenTag, now, expiresAt);
+      }).immediate();
     }
   }
   res.json({ ok: true, message: GENERIC_PIN_RECOVERY });
@@ -464,7 +555,7 @@ app.post('/api/recovery/forgot-student-code', recoveryLimiter, sameOrigin, async
   res.json({ ok: true, message: GENERIC_CODE_RECOVERY });
 });
 
-app.post('/api/recovery/reset-pin', recoveryLimiter, sameOrigin, async (req, res) => {
+app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (req, res) => {
   const token = String(req.body?.token || '').trim();
   const pin = String(req.body?.pin || '').trim();
   if (!/^[A-Za-z0-9_-]{32,100}$/.test(token) || !/^\d{6,12}$/.test(pin)) return res.status(400).json({ message: 'Token jest nieprawidłowy albo PIN ma nieprawidłowy format (wymagane 6–12 cyfr).' });
@@ -767,9 +858,16 @@ async function startServer() {
   await rotateAdministratorCredentialsOnce();
   const admins = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (!admins) console.log('Brak administratora. Uruchom: npm run setup-admin');
-  return app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
   });
+  if (recoveryConfigured()) {
+    setImmediate(() => processRecoveryMailQueue());
+    const recoveryWorkerTimer = setInterval(() => processRecoveryMailQueue(), 2000);
+    recoveryWorkerTimer.unref?.();
+    console.info('[recovery.queue] worker started; batch size ' + Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5)));
+  }
+  return server;
 }
 
 if (require.main === module) {
