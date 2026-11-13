@@ -89,6 +89,35 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const studentCookieA = await login('student', 'STU-TEST-001');
     const studentCookieB = await login('student', 'STU-TEST-002');
 
+    // The same activated student account must accept either the school-issued code or its linked email.
+    const studentEmailLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: '  STUDENT-A@EXAMPLE.TEST  ', pin: '123456' },
+    });
+    assert.equal(studentEmailLogin.response.status, 200, 'Uczeń powinien móc zalogować się przypisanym adresem e-mail.');
+    assert.ok(studentEmailLogin.response.headers.get('set-cookie'), 'Logowanie e-mailem powinno utworzyć zwykłą sesję.');
+    const studentAdminEmailLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: 'admin@example.test', pin: '123456' },
+    });
+    assert.equal(studentAdminEmailLogin.response.status, 401, 'Adres administratora nie może uwierzytelniać konta ucznia.');
+
+    // Shared recovery emails are ambiguous for sign-in; fail closed and retain unique-code access.
+    const duplicateEmailStudent = await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Uczeń ze wspólnym e-mailem', '1A', 'student-a@example.test', 'STU-TEST-DUP', pinHash, Math.floor(Date.now() / 1000));
+    const ambiguousEmailLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: 'student-a@example.test', pin: '123456' },
+    });
+    assert.equal(ambiguousEmailLogin.response.status, 401, 'Wspólny e-mail nie może przypadkowo wybrać jednego z kilku kont.');
+    const duplicateAccountCodeLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: 'STU-TEST-DUP', pin: '123456' },
+    });
+    assert.equal(duplicateAccountCodeLogin.response.status, 200, 'Przy współdzielonym e-mailu indywidualny kod nadal musi działać.');
+    await db.prepare('DELETE FROM users WHERE id=?').run(duplicateEmailStudent.lastInsertRowid);
+
     const forbidden = await request('/api/admin/surveys', {
       method: 'POST',
       cookie: studentCookieA,
