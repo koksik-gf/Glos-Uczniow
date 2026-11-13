@@ -9,13 +9,14 @@ process.env.SMTP_PORT = '1';
 process.env.SMTP_USER = 'integration-test';
 process.env.SMTP_PASS = 'integration-test';
 process.env.MAIL_FROM = 'Głos Uczniów <test@example.test>';
+process.env.RECOVERY_MAIL_BATCH_SIZE = '10';
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { test } = require('node:test');
 const db = require('../db');
-const { app } = require('../server');
+const { app, processRecoveryMailQueue } = require('../server');
 
 test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapisy', async () => {
   assert.equal(db.isPostgres, true, 'Test musi działać na PostgreSQL, a nie na lokalnym SQLite.');
@@ -137,6 +138,54 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(bulkQueueRows.length, 110, 'Każdy uczeń powinien otrzymać osobny wpis w trwałej kolejce.');
     assert.ok(bulkQueueRows.every((job) => job.status === 'queued' && job.token_ciphertext && job.token_iv && job.token_tag && Number(job.attempts) === 0),
       'Nowe zgłoszenia powinny czekać w kolejce z zaszyfrowanym tokenem i bez prób wysyłki.');
+
+    // Run the real queue processor with a deterministic mail transport, not a live SMTP server.
+    const deliveredRecoveryMessages = [];
+    for (let batch = 0; batch < 20; batch += 1) {
+      await processRecoveryMailQueue(async (message) => { deliveredRecoveryMessages.push(message); });
+    }
+    assert.equal(deliveredRecoveryMessages.length, 111, 'Worker powinien dostarczyć wcześniejsze zgłoszenie i wszystkie 110 nowych wiadomości.');
+    const deliveredBulkRows = await db.prepare(
+      'SELECT status,token_ciphertext,attempts FROM recovery_mail_queue WHERE user_id IN (' + bulkPlaceholders + ')'
+    ).all(...bulkRecoveryStudentIds);
+    assert.equal(deliveredBulkRows.length, 110);
+    assert.ok(deliveredBulkRows.every((job) => job.status === 'sent' && job.token_ciphertext === null && Number(job.attempts) === 1),
+      'Po wysłaniu kolejka musi oznaczyć zadanie jako sent i usunąć szyfrogram tokenu.');
+    const sampleRecoveryMessage = deliveredRecoveryMessages.find((message) => message.to === 'bulk-001@example.test');
+    assert.ok(sampleRecoveryMessage, 'Worker powinien wysłać wiadomość na przypisany adres ucznia.');
+    const resetLink = sampleRecoveryMessage.text.match(/https?:\\/\\/\\S+/)?.[0];
+    assert.ok(resetLink, 'Wiadomość powinna zawierać link odzyskiwania.');
+    const deliveredToken = new URL(resetLink).searchParams.get('reset');
+    assert.ok(deliveredToken, 'Link powinien zawierać token odzyskiwania.');
+    const deliveredReset = await request('/api/recovery/reset-pin', {
+      method: 'POST',
+      body: { token: deliveredToken, pin: '357951' },
+    });
+    assert.equal(deliveredReset.response.status, 200, 'Token z wysłanej wiadomości powinien umożliwiać jednorazową zmianę PIN-u.');
+
+    // A transient mail-provider error must leave a job queued for retry, not silently discard it.
+    const retryStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Uczeń testu ponowień', '1B', 'retry-student@example.test', 'STU-RETRY-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const retryRequest = await request('/api/recovery/forgot-pin', {
+      method: 'POST',
+      body: { role: 'student', email: 'retry-student@example.test' },
+    });
+    assert.equal(retryRequest.response.status, 200);
+    await processRecoveryMailQueue(async () => { throw new Error('Temporary SMTP outage'); });
+    let retryJob = await db.prepare('SELECT id,status,attempts FROM recovery_mail_queue WHERE user_id=?').get(retryStudent);
+    assert.equal(retryJob.status, 'queued', 'Przejściowy błąd SMTP powinien pozostawić zadanie w kolejce.');
+    assert.equal(Number(retryJob.attempts), 1, 'Worker powinien odnotować pierwszą próbę wysyłki.');
+    await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?')
+      .run(Math.floor(Date.now() / 1000) - 1, retryJob.id);
+    let retriedMessageCount = 0;
+    await processRecoveryMailQueue(async () => { retriedMessageCount += 1; });
+    retryJob = await db.prepare('SELECT status,attempts,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(retryJob.id);
+    assert.equal(retriedMessageCount, 1, 'Worker powinien ponowić próbę po udostępnieniu zadania.');
+    assert.equal(retryJob.status, 'sent', 'Ponowiona wiadomość powinna zostać oznaczona jako wysłana.');
+    assert.equal(Number(retryJob.attempts), 2, 'Licznik prób powinien uwzględnić ponowienie.');
+    assert.equal(retryJob.token_ciphertext, null, 'Po udanym ponowieniu szyfrogram tokenu musi zostać usunięty.');
+
 
 
     // The same activated student account must accept either the school-issued code or its linked email.
