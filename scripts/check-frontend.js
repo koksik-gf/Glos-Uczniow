@@ -49,7 +49,12 @@ if (!html.includes('minlength="6" maxlength="12" pattern="[0-9]{6,12}"')) {
 if (!server.includes('pin.length < 6 || pin.length > 12')) {
   throw new Error('Backend security check failed: login PIN must be 6–12 digits.');
 }
-if (!server.includes('BOOTSTRAP_ADMIN_PIN must have 6–12 digits.')) {
+const bootstrapPinStart = server.indexOf('const configuredPin');
+const bootstrapPinEnd = server.indexOf('pinHash = bcrypt.hashSync(configuredPin', bootstrapPinStart);
+const bootstrapPinCode = bootstrapPinStart >= 0 && bootstrapPinEnd > bootstrapPinStart
+  ? server.slice(bootstrapPinStart, bootstrapPinEnd)
+  : '';
+if (!bootstrapPinCode.includes('{6,12}')) {
   throw new Error('Backend security check failed: bootstrap admin PIN must be 6–12 digits.');
 }
 const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
