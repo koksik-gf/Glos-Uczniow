@@ -20,8 +20,8 @@ const generatedAdminCode = () => `ADM-${crypto.randomBytes(12).toString('hex').t
     const code = generatedAdminCode();
     const email = (await ask('E-mail administratora do odzyskiwania dostępu: ')).toLowerCase();
     if (!emailOk(email)) throw new Error('Podaj prawidłowy adres e-mail.');
-    const pin = await ask('Nowy PIN administratora (4–12 cyfr): ');
-    if (!/^\d{4,12}$/.test(pin)) throw new Error('PIN musi zawierać 4–12 cyfr.');
+    const pin = await ask('Nowy PIN administratora (6–12 cyfr): ');
+    if (!/^\d{6,12}$/.test(pin)) throw new Error('PIN musi zawierać 6–12 cyfr.');
     const info = await db.prepare("INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'admin',NULL,?,?,?)").run(name,email,code,bcrypt.hashSync(pin,12));
     console.log(`\nKonto administratora utworzone (ID ${info.lastInsertRowid}).\nLogowanie: adres e-mail + PIN.\nE-mail administratora: ${email}\nPIN zapisano jako bezpieczny hash.`);
   } catch (e) { console.error(`Błąd konfiguracji: ${e.message}`); process.exitCode = 1; }
