@@ -40,6 +40,8 @@ Testy PostgreSQL sprawdzają odrzucenie unieważnionej wiadomości, reset przez 
 ### 3.3. Ograniczenie danych w dzienniku i instrukcjach
 
 - Dziennik audytowy resetu PIN-u nie zapisuje już szkolnego kodu logowania ucznia.
+- Dziennik nie powiela już imion/klas uczniów ani pełnej treści odpowiedzi samorządu w metadanych operacji, gdy wystarcza identyfikator rekordu i typ czynności.
+- Endpoint `/api/state` zwraca wyłącznie pola dziennika potrzebne interfejsowi; nie przesyła `details_json` do przeglądarki administratora.
 - Instrukcja repozytorium nie zawiera już imienia konkretnego ucznia; kody rejestracyjne mają być przekazywane bezpiecznym, prywatnym kanałem.
 
 ### 3.4. Równoczesne błędne logowania
