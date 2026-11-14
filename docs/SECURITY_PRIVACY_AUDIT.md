@@ -76,8 +76,10 @@ Frontend nie obiecuje już pełnej anonimowości. Wyjaśnia, że treść odpowie
 
 ## 5. Testy i walidacja
 
-- GitHub Actions przed ostatnimi poprawkami audytowymi: testy PostgreSQL, test bootstrapu administratora, `npm audit --audit-level=high` (0 podatności w tamtym uruchomieniu) i Docker build — sukces.
-- Po ostatnich zmianach w kolejce resetów, liczniku błędnych logowań i komunikatach prywatności CI wymaga ponownego potwierdzenia dla aktualnego HEAD.
+- GitHub Actions dla aktualnego HEAD `4b28a347d4151b8477835d72b71877df9b4a4952`:
+  - Testy PostgreSQL, składni i bezpieczeństwa, `npm audit --audit-level=high` oraz build Docker — **success**: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/43626339317.
+  - Test bootstrapu administratora i ochrony istniejącego konta — **success**: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/43626339220.
+- `npm audit` w aktualnym uruchomieniu: **0 podatności** (0 info, low, moderate, high i critical).
 - Testy CI korzystają z lokalnego PostgreSQL 16 w GitHub Actions; nie są testem odtworzenia rzeczywistej bazy Render.
 
 ## 6. Kryteria zamknięcia audytu
