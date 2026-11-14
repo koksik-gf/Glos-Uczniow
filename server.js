@@ -453,7 +453,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     console.warn('[auth.login] rejected: invalid_pin');
     // Increment atomically: concurrent failed logins must not overwrite each other's counter.
     const failedLogin = await db.prepare(
-      'UPDATE users SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=5 THEN ? ELSE NULL END WHERE id=? RETURNING failed_attempts'
+      'UPDATE users SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=5 THEN CAST(? AS INTEGER) ELSE NULL END WHERE id=? RETURNING failed_attempts'
     ).get(now + 15 * 60, user.id);
     const attempts = Number(failedLogin?.failed_attempts || 1);
     return res.status(401).json({ message: attempts >= 5 ? 'Zbyt wiele prób. Konto zablokowano na 15 minut.' : 'Nieprawidłowy identyfikator lub PIN.' });
