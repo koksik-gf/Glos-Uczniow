@@ -137,6 +137,9 @@ async function main() {
     '--exit-on-error',
     '--no-owner',
     '--no-acl',
+    '--no-password',
+    '--dbname',
+    restoreUrl,
     backupPath,
   ], restoreEnv);
 
