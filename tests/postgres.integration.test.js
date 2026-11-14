@@ -100,14 +100,14 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
       const encrypted = Buffer.concat([cipher.update(rawToken, 'utf8'), cipher.final()]);
       const info = await db.prepare(
-        "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,?,?)"
-      ).run(
+        "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,?,?) RETURNING id"
+      ).get(
         userId, email, base, encrypted.toString('base64url'), iv.toString('base64url'),
         cipher.getAuthTag().toString('base64url'), now, expiresAt
       );
       await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
         .run(tokenHash, userId, expiresAt);
-      return { jobId: Number(info.lastInsertRowid), rawToken };
+      return { jobId: Number(info.id), rawToken };
     }
 
     const adminCookie = await login('admin', 'ADMIN@EXAMPLE.TEST');
