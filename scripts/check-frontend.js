@@ -14,6 +14,12 @@ if (html.includes("navItem('registrations','Zapisy na wydarzenia')") || html.inc
 if (html.includes('onsubmit="createEvent(event)"')) throw new Error('Formularz wydarzeń powinien używać jawnego obsługiwacza submit.');
 if (!html.includes('addEventListener("submit",createEvent)')) throw new Error('Formularz wydarzeń musi mieć jawnie podpięty submit.');
 
+if (!html.includes('W małej grupie nie jest to gwarancja pełnej anonimowości.')) {
+  throw new Error('Frontend privacy check failed: anonymous survey must explain its limits to students.');
+}
+if (!html.includes('System przechowuje osobne znaczniki udziału')) {
+  throw new Error('Frontend privacy check failed: anonymous survey must disclose separate participation marks.');
+}
 if (!html.includes("state.role==='admin'?'Panel samorządu':esc(state.student.name)")) {
   throw new Error('Frontend security check failed: student name in the layout must be HTML-escaped.');
 }
