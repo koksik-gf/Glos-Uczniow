@@ -38,6 +38,11 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
+const adminSetup = fs.readFileSync(path.join(__dirname, 'setup-admin.js'), 'utf8');
+const adminRotation = fs.readFileSync(path.join(__dirname, 'set-admin-credentials.js'), 'utf8');
+if (!adminSetup.includes('\\d{6,12}') || !adminRotation.includes('\\d{6,12}')) {
+  throw new Error('Security check failed: admin setup and credential rotation must require a 6–12 digit PIN.');
+}
 if (!html.includes('minlength="6" maxlength="12" pattern="[0-9]{6,12}"')) {
   throw new Error('Frontend security check failed: login PIN must be 6–12 digits.');
 }
