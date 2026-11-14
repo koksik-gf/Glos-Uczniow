@@ -410,7 +410,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   const studentUsesEmail = roleIn === 'student' && studentIdentifier.includes('@');
   const studentEmail = studentUsesEmail ? normEmail(studentIdentifier) : '';
   const studentCode = roleIn === 'student' && !studentUsesEmail ? normCode(studentIdentifier) : '';
-  if (!roleIn || pin.length < 4 || pin.length > 12 || !/^\d+$/.test(pin)) return res.status(400).json({ message: 'Podaj prawidłowy identyfikator i PIN.' });
+  if (!roleIn || pin.length < 6 || pin.length > 12 || !/^\d+$/.test(pin)) return res.status(400).json({ message: 'Podaj prawidłowy identyfikator i PIN.' });
   if (roleIn === 'admin' && !validEmail(adminEmail)) return res.status(400).json({ message: 'Wpisz prawidłowy e-mail administratora i PIN.' });
   if (roleIn === 'student' && (studentUsesEmail ? !validEmail(studentEmail) : (studentCode.length < 3 || studentCode.length > 48))) {
     return res.status(400).json({ message: 'Wpisz prawidłowy kod ucznia lub adres e-mail i PIN.' });
@@ -849,8 +849,8 @@ async function ensureBootstrapAdministrator() {
   // Prefer a secret PIN env var: hash it immediately and store only the bcrypt hash in SQLite.
   // This only creates the first admin; it deliberately does not reset an existing account.
   if (configuredPin) {
-    if (!/^\d{4,12}$/.test(configuredPin)) {
-      console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PIN musi mieć 4–12 cyfr.');
+    if (!/^\d{6,12}$/.test(configuredPin)) {
+      console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PIN musi mieć 6–12 cyfr.');
       return false;
     }
     pinHash = bcrypt.hashSync(configuredPin, 12);
