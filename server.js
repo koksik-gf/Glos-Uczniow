@@ -389,7 +389,7 @@ async function buildWorkspace(user) {
       (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks
       FROM users u WHERE u.role='student' ORDER BY u.class_name,u.display_name`).all() : [];
   const pointLog = admin ? await db.prepare('SELECT p.*,u.display_name AS name,u.class_name AS class FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200').all() : await db.prepare('SELECT * FROM points_log WHERE user_id=? ORDER BY created_at DESC').all(user.id);
-  const audit = admin ? await db.prepare('SELECT a.*,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
+  const audit = admin ? await db.prepare('SELECT a.id,a.user_id,a.action,a.entity_type,a.entity_id,a.created_at,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
   return {
     user: { id: user.id, name: user.display_name, class: user.class_name || null, role: user.role, loginCode: user.login_code, points: await getPoints(user.id) },
     surveys, events, feedbackForms, ideas, impact, students, registrations, pointLog,
@@ -488,7 +488,7 @@ app.post('/api/register-student', registrationLimiter, sameOrigin, async (req, r
       const claimed = await db.prepare("UPDATE users SET pin_hash=?,email=?,registration_completed_at=?,failed_attempts=0,locked_until=NULL WHERE id=? AND role='student' AND active=1 AND registration_completed_at IS NULL RETURNING id").get(pinHash, email, now, user.id);
       if (!claimed) throw new Error('ACCOUNT_ALREADY_REGISTERED');
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
-      await logAudit(user.id, 'self_registered', 'student_account', user.id, { className: user.class_name });
+      await logAudit(user.id, 'self_registered', 'student_account', user.id);
       return true;
     }).immediate();
   } catch (err) {
@@ -606,7 +606,7 @@ app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, a
   // Until claimed, the random unknown hash prevents use of any predictable starter PIN.
   const placeholderPinHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 12);
   const info = await db.prepare(`INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)`).run(name, cls, email || null, code, placeholderPinHash);
-  await logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid, { name, className: cls });
+  await logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid);
   res.status(201).json({ id: Number(info.lastInsertRowid), name, class: cls, loginCode: code, message: 'Konto utworzono. Przekaż uczniowi kod rejestracji; uczeń sam ustawi PIN i e-mail.' });
 });
 app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
@@ -662,7 +662,7 @@ app.post('/api/admin/surveys', auth, role('admin'), sameOrigin, writeLimiter, as
   for (const q of questions) { if(!q || !['single','rating','text'].includes(q.type) || bodyText(q.label,240).length<2 || (q.type==='single' && (!Array.isArray(q.options)||q.options.length<2))) return res.status(400).json({message:'Sprawdź konstrukcję pytań ankiety.'}); }
   const normalized=questions.map((q,i)=>({id:String(q.id||`q${i+1}`).slice(0,32),type:q.type,label:bodyText(q.label,240),required:q.required!==false,options:q.type==='single'?q.options.map(x=>bodyText(x,100)).filter(Boolean).slice(0,8):[]}));
   const info=await db.prepare('INSERT INTO surveys(title,description,anonymous,points,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?)').run(title,description,type==='ANONIMOWA'?1:0,points,'active',JSON.stringify(normalized),req.user.id);
-  await logAudit(req.user.id,'created','survey',info.lastInsertRowid,{title}); res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Ankietę opublikowano.'});
+  await logAudit(req.user.id,'created','survey',info.lastInsertRowid); res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Ankietę opublikowano.'});
 });
 app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const status=req.body?.status==='active'?'active':req.body?.status==='closed'?'closed':null; if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
@@ -676,7 +676,7 @@ app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, asy
     const saveEvent=db.transaction(async () =>{
       const info=await db.prepare("INSERT INTO events(title,date,time,place,description,capacity,status,created_by) VALUES(?,?,?,?,?,?,'open',?)").run(title,date,time,place,description,capacity,req.user.id);
       const id=Number(info.lastInsertRowid);
-      await logAudit(req.user.id,'created','event',id,{title});
+      await logAudit(req.user.id,'created','event',id);
       return id;
     });
     const id=await saveEvent();
@@ -696,12 +696,12 @@ app.post('/api/admin/events/:id/feedback/open', auth, role('admin'), sameOrigin,
 app.post('/api/admin/feedback', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const form=normalizeFeedback(req.body);if(!form.ok)return res.status(400).json({message:form.message});
   const x=form.data; const info=await db.prepare('INSERT INTO feedback_forms(title,description,related_event,category,is_short,points,anonymous,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?,\'active\',?,?)').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),req.user.id);
-  await logAudit(req.user.id,'created','feedback',info.lastInsertRowid,{title:x.title});res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Formularz opinii opublikowano.'});
+  await logAudit(req.user.id,'created','feedback',info.lastInsertRowid);res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Formularz opinii opublikowano.'});
 });
 app.put('/api/admin/feedback/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const form=normalizeFeedback(req.body);if(!form.ok)return res.status(400).json({message:form.message});const x=form.data,id=Number(req.params.id);
   const info=await db.prepare('UPDATE feedback_forms SET title=?,description=?,related_event=?,category=?,is_short=?,points=?,anonymous=?,questions_json=? WHERE id=?').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),id);
-  if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id,{title:x.title});res.json({ok:true,message:'Formularz zaktualizowano.'});
+  if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id);res.json({ok:true,message:'Formularz zaktualizowano.'});
 });
 function normalizeFeedback(body){
   const title=bodyText(body?.title,120),description=bodyText(body?.description,2000),category=bodyText(body?.category,60)||'Konsultacje',relatedEvent=bodyText(body?.relatedEvent,120),points=bodyInt(body?.points,0,10,2),questions=Array.isArray(body?.questions)?body.questions.slice(0,12):[],short=!!body?.short,anonymous=body?.anonymous!==false;
@@ -718,16 +718,16 @@ app.post('/api/admin/ideas', auth, role('admin'), sameOrigin, writeLimiter, asyn
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';
   if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
   const info=await db.prepare("INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,'Nowy','Dodano przez administratora.',?)").run(title,description,category,req.user.id);
-  await logAudit(req.user.id,'created','idea',info.lastInsertRowid,{title});res.status(201).json({ok:true,message:'Pomysł dodano do systemu.'});
+  await logAudit(req.user.id,'created','idea',info.lastInsertRowid);res.status(201).json({ok:true,message:'Pomysł dodano do systemu.'});
 });
 app.patch('/api/admin/ideas/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id), status=bodyText(req.body?.status,50), reply=bodyText(req.body?.reply,2000); const allowed=['Nowy','Analizujemy','W trakcie','Zrealizowany','Nie możemy zrealizować'];
-  if(!allowed.includes(status))return res.status(400).json({message:'Nieprawidłowy status pomysłu.'});const info=await db.prepare('UPDATE ideas SET status=?,council_reply=? WHERE id=?').run(status,reply,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono pomysłu.'});await logAudit(req.user.id,'updated','idea',id,{status,reply});res.json({ok:true,message:'Zapisano status i odpowiedź samorządu.'});
+  if(!allowed.includes(status))return res.status(400).json({message:'Nieprawidłowy status pomysłu.'});const info=await db.prepare('UPDATE ideas SET status=?,council_reply=? WHERE id=?').run(status,reply,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono pomysłu.'});await logAudit(req.user.id,'updated','idea',id,{status,replyChanged:Boolean(reply)});res.json({ok:true,message:'Zapisano status i odpowiedź samorządu.'});
 });
 app.post('/api/admin/impact', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),status=bodyText(req.body?.status,50);
   if(title.length<2||description.length<2||!['ZREALIZOWANY','W TRAKCIE','ANALIZUJEMY','NIE MOŻEMY ZREALIZOWAĆ'].includes(status))return res.status(400).json({message:'Uzupełnij tytuł, opis i status.'});
-  const info=await db.prepare('INSERT INTO impacts(title,status,description,created_by) VALUES(?,?,?,?)').run(title,status,description,req.user.id);await logAudit(req.user.id,'created','impact',info.lastInsertRowid,{title});res.status(201).json({ok:true});
+  const info=await db.prepare('INSERT INTO impacts(title,status,description,created_by) VALUES(?,?,?,?)').run(title,status,description,req.user.id);await logAudit(req.user.id,'created','impact',info.lastInsertRowid);res.status(201).json({ok:true});
 });
 
 app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
@@ -752,7 +752,7 @@ app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimite
     if (count >= Number(lockedEvent.capacity)) throw new Error('Brak wolnych miejsc na to wydarzenie.');
     await db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(eventId,req.user.id);
     await addPoints(req.user.id,'Zapis na wydarzenie',3);
-    await logAudit(req.user.id,'registered','event',eventId,{title:lockedEvent.title});
+    await logAudit(req.user.id,'registered','event',eventId);
   }).immediate();}
   catch(err) {
     if (isConstraintError(err)) return res.status(409).json({message:'Jesteś już zapisany na to wydarzenie.'});
@@ -770,7 +770,7 @@ app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, write
 });
 app.post('/api/student/ideas', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
-  const info=await db.prepare('INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,\'Analizujemy\',\'Pomysł został przesłany do samorządu.\',?)').run(title,description,category,req.user.id);await addPoints(req.user.id,'Zgłoszenie pomysłu',2);await logAudit(req.user.id,'created','idea',info.lastInsertRowid,{title});res.status(201).json({ok:true,message:'Pomysł zgłoszony. +2 pkt',pointsAwarded:2});
+  const info=await db.prepare('INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,\'Analizujemy\',\'Pomysł został przesłany do samorządu.\',?)').run(title,description,category,req.user.id);await addPoints(req.user.id,'Zgłoszenie pomysłu',2);await logAudit(req.user.id,'created','idea',info.lastInsertRowid);res.status(201).json({ok:true,message:'Pomysł zgłoszony. +2 pkt',pointsAwarded:2});
 });
 app.post('/api/student/ideas/:id/support', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id),idea=await db.prepare('SELECT user_id FROM ideas WHERE id=?').get(id);if(!idea)return res.status(404).json({message:'Nie znaleziono pomysłu.'});if(idea.user_id===req.user.id)return res.status(409).json({message:'Nie możesz poprzeć własnego pomysłu.'});
@@ -825,7 +825,7 @@ async function rotateAdministratorCredentialsOnce() {
         .run(email, pinHash, rotationId, admin.id);
       // Invalidate sessions so the credential rotation takes effect consistently on every device.
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
-      await logAudit(admin.id, 'admin_credentials_rotated', 'admin_account', admin.id, { rotationId });
+      await logAudit(admin.id, 'admin_credentials_rotated', 'admin_account', admin.id);
     }).immediate();
     console.log('[admin.credentials] Jednorazowo zaktualizowano e-mail i PIN administratora; sesje zostały unieważnione.');
     return true;
