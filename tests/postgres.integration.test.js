@@ -88,6 +88,28 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       return setCookie.split(';', 1)[0];
     }
 
+    async function queuePinResetForTest(userId, email) {
+      const now = Math.floor(Date.now() / 1000);
+      const expiresAt = now + 1800;
+      const rawToken = crypto.randomBytes(32).toString('base64url');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const key = crypto.createHash('sha256')
+        .update('glos-uczniow:recovery-mail:v1:' + process.env.APP_SECRET)
+        .digest();
+      const iv = crypto.randomBytes(12);
+      const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+      const encrypted = Buffer.concat([cipher.update(rawToken, 'utf8'), cipher.final()]);
+      const info = await db.prepare(
+        "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,?,?)"
+      ).run(
+        userId, email, base, encrypted.toString('base64url'), iv.toString('base64url'),
+        cipher.getAuthTag().toString('base64url'), now, expiresAt
+      );
+      await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
+        .run(tokenHash, userId, expiresAt);
+      return { jobId: Number(info.lastInsertRowid), rawToken };
+    }
+
     const adminCookie = await login('admin', 'ADMIN@EXAMPLE.TEST');
     const legacyAdminLogin = await request('/api/login', {
       method: 'POST',
@@ -188,6 +210,24 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(retryJob.status, 'sent', 'Ponowiona wiadomość powinna zostać oznaczona jako wysłana.');
     assert.equal(Number(retryJob.attempts), 2, 'Licznik prób powinien uwzględnić ponowienie.');
     assert.equal(retryJob.token_ciphertext, null, 'Po udanym ponowieniu szyfrogram tokenu musi zostać usunięty.');
+
+    // A queued email must be dropped if its bearer token was revoked before the worker sends it.
+    const invalidatedQueueStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Uczeń testu unieważnienia kolejki', '1B', 'invalidated-queue@example.test', 'STU-QUEUE-INVALID-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const invalidatedQueue = await queuePinResetForTest(invalidatedQueueStudent, 'invalidated-queue@example.test');
+    await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(invalidatedQueueStudent);
+    let invalidatedDeliveryCount = 0;
+    await processRecoveryMailQueue(async () => { invalidatedDeliveryCount += 1; });
+    const invalidatedQueueRow = await db.prepare(
+      'SELECT status,token_ciphertext,token_iv,token_tag FROM recovery_mail_queue WHERE id=?'
+    ).get(invalidatedQueue.jobId);
+    assert.equal(invalidatedDeliveryCount, 0, 'Worker nie może wysłać e-maila, gdy token odzyskiwania został wcześniej unieważniony.');
+    assert.equal(invalidatedQueueRow.status, 'failed');
+    assert.equal(invalidatedQueueRow.token_ciphertext, null);
+    assert.equal(invalidatedQueueRow.token_iv, null);
+    assert.equal(invalidatedQueueRow.token_tag, null);
+
 
 
 
@@ -462,6 +502,23 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       body: { role: 'student', identifier: 'STU-TEST-003', pin: activationWinner.pin },
     });
     assert.equal(activatedCodeLogin.response.status, 200, 'Po aktywacji indywidualny kod nadal powinien logować do tego samego konta.');
+    const activatedStudentCookie = activatedEmailLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    const pendingBeforeDeactivation = await queuePinResetForTest(studentC, activationWinner.email);
+    const deactivateStudent = await request(`/api/admin/students/${studentC}/active`, {
+      method: 'PATCH', cookie: adminCookie, body: { active: false },
+    });
+    assert.equal(deactivateStudent.response.status, 200);
+    const deactivatedQueue = await db.prepare(
+      'SELECT status,token_ciphertext,token_iv,token_tag,last_error FROM recovery_mail_queue WHERE id=?'
+    ).get(pendingBeforeDeactivation.jobId);
+    assert.equal(deactivatedQueue.status, 'failed', 'Dezaktywacja konta musi unieważnić oczekujące wiadomości resetujące.');
+    assert.equal(deactivatedQueue.token_ciphertext, null);
+    assert.equal(deactivatedQueue.token_iv, null);
+    assert.equal(deactivatedQueue.token_tag, null);
+    assert.equal(deactivatedQueue.last_error, 'account_deactivated');
+    const deactivatedSession = await request('/api/state', { cookie: activatedStudentCookie });
+    assert.equal(deactivatedSession.response.status, 401, 'Dezaktywacja konta musi odebrać dostęp istniejącym sesjom.');
+
 
     // Two simultaneous requests using one reset token must result in exactly one successful reset.
     const rawResetToken = crypto.randomBytes(32).toString('base64url');
@@ -483,12 +540,26 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const oldStudentBRecoveryToken = crypto.randomBytes(32).toString('base64url');
     await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
       .run(crypto.createHash('sha256').update(oldStudentBRecoveryToken).digest('hex'), studentB, Math.floor(Date.now() / 1000) + 1800);
+    const pendingBeforeAdminReset = await queuePinResetForTest(studentB, 'student-b@example.test');
     const adminReset = await request(`/api/admin/students/${studentB}/reset-pin`, {
       method: 'POST',
       cookie: adminCookie,
       body: {},
     });
     assert.equal(adminReset.response.status, 200, 'Administrator powinien móc zresetować PIN ucznia.');
+    const cancelledByAdminReset = await db.prepare(
+      'SELECT status,token_ciphertext,token_iv,token_tag,last_error FROM recovery_mail_queue WHERE id=?'
+    ).get(pendingBeforeAdminReset.jobId);
+    assert.equal(cancelledByAdminReset.status, 'failed', 'Reset PIN-u przez administratora musi unieważnić oczekujące e-maile resetujące.');
+    assert.equal(cancelledByAdminReset.token_ciphertext, null);
+    assert.equal(cancelledByAdminReset.token_iv, null);
+    assert.equal(cancelledByAdminReset.token_tag, null);
+    assert.equal(cancelledByAdminReset.last_error, 'admin_pin_reset');
+    const resetAudit = await db.prepare(
+      "SELECT details_json FROM audit_log WHERE action='reset_pin' AND entity_id=? ORDER BY id DESC LIMIT 1"
+    ).get(studentB);
+    assert.deepEqual(JSON.parse(resetAudit.details_json), { credentialReset: true }, 'Dziennik audytowy nie może przechowywać szkolnego kodu logowania.');
+
     const revokedStudentSession = await request('/api/state', { cookie: studentCookieB });
     assert.equal(revokedStudentSession.response.status, 401, 'Reset PIN-u musi unieważnić wszystkie wcześniejsze sesje ucznia.');
     const revokedEmailReset = await request('/api/recovery/reset-pin', {
@@ -505,12 +576,22 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const oldAddressResetToken = crypto.randomBytes(32).toString('base64url');
     await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
       .run(crypto.createHash('sha256').update(oldAddressResetToken).digest('hex'), studentB, Math.floor(Date.now() / 1000) + 1800);
+    const pendingBeforeEmailChange = await queuePinResetForTest(studentB, 'student-b@example.test');
     const changedRecoveryEmail = await request(`/api/admin/students/${studentB}/email`, {
       method: 'PATCH',
       cookie: adminCookie,
       body: { email: 'updated-student-b@example.test' },
     });
     assert.equal(changedRecoveryEmail.response.status, 200, 'Administrator powinien móc zmienić e-mail odzyskiwania ucznia.');
+    const cancelledByEmailChange = await db.prepare(
+      'SELECT status,token_ciphertext,token_iv,token_tag,last_error FROM recovery_mail_queue WHERE id=?'
+    ).get(pendingBeforeEmailChange.jobId);
+    assert.equal(cancelledByEmailChange.status, 'failed', 'Zmiana adresu odzyskiwania musi unieważnić oczekujące wiadomości na stary adres.');
+    assert.equal(cancelledByEmailChange.token_ciphertext, null);
+    assert.equal(cancelledByEmailChange.token_iv, null);
+    assert.equal(cancelledByEmailChange.token_tag, null);
+    assert.equal(cancelledByEmailChange.last_error, 'recovery_email_changed');
+
     const oldAddressTokenAttempt = await request('/api/recovery/reset-pin', {
       method: 'POST',
       body: { token: oldAddressResetToken, pin: '741852' },
