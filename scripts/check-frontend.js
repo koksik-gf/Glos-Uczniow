@@ -20,6 +20,15 @@ if (!html.includes("state.role==='admin'?'Panel samorządu':esc(state.student.na
 if (!html.includes('<b>${esc(k)}</b>')) {
   throw new Error('Frontend security check failed: feedback class names must be HTML-escaped.');
 }
+if (!html.includes("${esc(Object.entries(s.votes||{}).sort((a,b)=>b[1]-a[1])[0]?.[0]||'—')}")) {
+  throw new Error('Frontend security check failed: the most common anonymous survey answer must be HTML-escaped.');
+}
+if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="item"><div class="row"><b>${esc(k)}</b>')) {
+  throw new Error('Frontend security check failed: survey class names must be HTML-escaped.');
+}
+if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="row" style="padding:7px 0"><span>${esc(k)}</span>')) {
+  throw new Error('Frontend security check failed: anonymous survey class names must be HTML-escaped.');
+}
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
