@@ -38,6 +38,15 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
+if (!html.includes('minlength="6" maxlength="12" pattern="[0-9]{6,12}"')) {
+  throw new Error('Frontend security check failed: login PIN must be 6–12 digits.');
+}
+if (!server.includes('pin.length < 6 || pin.length > 12')) {
+  throw new Error('Backend security check failed: login PIN must be 6–12 digits.');
+}
+if (!server.includes('BOOTSTRAP_ADMIN_PIN must have 6–12 digits.')) {
+  throw new Error('Backend security check failed: bootstrap admin PIN must be 6–12 digits.');
+}
 const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
 for (const [, method, route, middleware] of mutatingRoutes) {
   if (route.startsWith('/api/admin/')) {
