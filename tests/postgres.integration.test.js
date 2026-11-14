@@ -431,6 +431,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
 
     const state = await request('/api/state', { cookie: adminCookie });
     assert.equal(state.response.status, 200, `Panel administratora powinien pobrać dane: ${JSON.stringify(state.data)}`);
+    assert.ok(state.data.audit.every((entry) => !Object.hasOwn(entry, 'details_json')), 'Panel nie powinien pobierać kopii danych z details_json dziennika audytowego.');
     const returnedEvent = state.data.events.find((item) => Number(item.id) === Number(event.data.id));
     assert.ok(returnedEvent, 'Wydarzenie powinno być widoczne w panelu.');
     assert.equal(Object.hasOwn(returnedEvent.feedback || {}, 'note'), false, 'Indywidualny komentarz do wydarzenia nie może trafiać do publicznych danych wydarzenia.');
