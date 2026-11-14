@@ -56,7 +56,7 @@ npm run seed-test-student
 
 Skrypt zapyta o kod rejestracyjny. Wpisz kod przekazany przez administratora (możesz pozostawić puste pole, aby wygenerować nowy). Następnie podaj e-mail ucznia testowego lub naciśnij Enter, aby podał go sam podczas rejestracji. Skrypt utworzy konto `Uczeń Testowy` w klasie `3B`, wyświetli kod rejestracyjny i nie wygeneruje znanego PIN-u startowego. Uczeń testowy otwiera stronę, wybiera **Zarejestruj się**, wpisuje przydzielony kod, tworzy PIN i podaje swój e-mail dwukrotnie.
 
-Kod rejestracji trzeba przekazać Natalii prywatnie. Jeśli kod zostanie utracony przed pierwszą rejestracją, pomóc może administrator (konto nie ma jeszcze przypisanego e-maila do odzyskiwania). Skrypt nie dodaje konta na produkcji, dopóki administrator świadomie go nie uruchomi.
+Kod rejestracji należy przekazać konkretnemu uczniowi bezpiecznym, prywatnym kanałem. Jeśli kod zostanie utracony przed pierwszą rejestracją, pomóc może administrator (konto nie ma jeszcze przypisanego e-maila do odzyskiwania). Skrypt nie dodaje konta na produkcji, dopóki administrator świadomie go nie uruchomi.
 
 ## 2. Konfiguracja poczty do odzyskiwania dostępu
 
