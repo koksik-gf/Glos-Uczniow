@@ -34,6 +34,18 @@ function fixtureBackup() {
   return dumpPath;
 }
 
+test('backup utility applies a restrictive umask before creating the dump', () => {
+  const source = fs.readFileSync(backupScript, 'utf8');
+  assert.match(source, /process\.umask\(0o077\)/);
+});
+
+test('restore utility supplies an explicit database target and never drops existing objects', () => {
+  const source = fs.readFileSync(restoreScript, 'utf8');
+  assert.match(source, /'--dbname',\s*restoreUrl/);
+  assert.doesNotMatch(source, /'--clean'/);
+  assert.doesNotMatch(source, /DROP\s+(TABLE|DATABASE|SCHEMA|OWNED)/i);
+});
+
 test('backup utility refuses to run without DATABASE_URL', () => {
   const env = { ...process.env };
   delete env.DATABASE_URL;
