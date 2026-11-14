@@ -451,8 +451,11 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   if (user.role === 'student' && !user.registration_completed_at) return res.status(409).json({ message: 'To konto nie zostało jeszcze aktywowane. Wybierz „Zarejestruj się” i użyj przydzielonego kodu ucznia.' });
   if (!bcrypt.compareSync(pin, user.pin_hash)) {
     console.warn('[auth.login] rejected: invalid_pin');
-    const attempts = user.failed_attempts + 1;
-    await db.prepare('UPDATE users SET failed_attempts=?, locked_until=? WHERE id=?').run(attempts, attempts >= 5 ? now + 15 * 60 : null, user.id);
+    // Increment atomically: concurrent failed logins must not overwrite each other's counter.
+    const failedLogin = await db.prepare(
+      'UPDATE users SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=5 THEN ? ELSE NULL END WHERE id=? RETURNING failed_attempts'
+    ).get(now + 15 * 60, user.id);
+    const attempts = Number(failedLogin?.failed_attempts || 1);
     return res.status(401).json({ message: attempts >= 5 ? 'Zbyt wiele prób. Konto zablokowano na 15 minut.' : 'Nieprawidłowy identyfikator lub PIN.' });
   }
   await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
