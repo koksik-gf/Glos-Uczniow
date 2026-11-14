@@ -4,7 +4,9 @@ Ta procedura dotyczy bazy PostgreSQL `glos-uczniow`. Nie importuje danych ze sta
 
 ## Ważne ograniczenie obecnego planu
 
-Instancja Render działa na planie Free (`0.1c-256mb`). Ten plan nie zapewnia wbudowanego point-in-time recovery ani eksportu logicznego w Dashboardzie. Potrzebny jest własny eksport `pg_dump` oraz niezależny test `pg_restore`.
+Instancja Render działa na planie Free (`0.1c-256mb`). Oficjalna dokumentacja Render potwierdza, że ten plan nie zapewnia żadnego rodzaju kopii zapasowych — ani PITR, ani eksportu logicznego w Dashboardzie. Własny eksport `pg_dump` i niezależny test `pg_restore` są więc obowiązkowe.
+
+**Termin ważności:** baza została utworzona 13 listopada 2026 r. Darmowe instancje PostgreSQL wygasają po 30 dniach. Dla tej bazy oznacza to 13 grudnia 2026 r. Po wygaśnięciu jest jeszcze 14-dniowy okres na podniesienie planu; następnie Render usuwa bazę wraz z danymi. Nie traktuj tej instancji jako produkcyjnej. Przed uruchomieniem aplikacji dla uczniów szkoła lub uprawniony opiekun musi zatwierdzić płatny plan i koszty. Nie zmieniam planu automatycznie.
 
 ## 1. Przygotowanie dostępu
 
@@ -26,7 +28,7 @@ pg_restore --version
 psql --version
 ```
 
-W katalogu projektu uruchom `npm ci`.
+W katalogu projektu uruchom `npm ci`. Skrypt backupu ustawia maskę uprawnień procesu na `077`, aby pliki tworzone przez `pg_dump` były od początku niedostępne dla innych kont systemowych.
 
 ## 3. Wykonanie kopii
 
