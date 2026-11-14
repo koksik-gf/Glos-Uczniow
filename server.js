@@ -227,12 +227,20 @@ async function processRecoveryMailQueue(sendMail = (message) => mailer.sendMail(
       try {
         rawToken = decryptRecoveryToken(job);
         if (Number(job.expires_at) <= now) throw new Error('RECOVERY_TOKEN_EXPIRED');
+        const stillValid = await db.prepare("SELECT 1 AS ok FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.user_id=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1 AND lower(u.email)=lower(?)")
+          .get(sha256(rawToken), job.user_id, now, job.recipient_email);
+        if (!stillValid) {
+          await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='invalidated_before_delivery' WHERE id=? AND status='processing'")
+            .run(job.id);
+          console.info('[recovery.queue] skipped invalidated job ' + job.id);
+          continue;
+        }
         const link = job.base_url + '/?reset=' + encodeURIComponent(rawToken);
         const subject = 'Reset PIN-u — Głos Uczniów SLO7';
         const text = 'Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7. Ustaw nowy PIN (6–12 cyfr) pod tym adresem: ' + link + '\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.';
         const html = '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a></p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
         await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
-        await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=?")
+        await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=? AND status='processing'")
           .run(now, job.id);
         console.info('[recovery.queue] sent job ' + job.id);
       } catch (err) {
@@ -240,7 +248,7 @@ async function processRecoveryMailQueue(sendMail = (message) => mailer.sendMail(
         const terminal = expired || Number(job.attempts) >= 6;
         const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
         const safeError = String(err && err.message ? err.message : 'SMTP error').replace(/[\r\n]/g, ' ').slice(0, 240);
-        await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=?")
+        await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing'")
           .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
         if (terminal && rawToken) {
           await db.prepare("DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL").run(sha256(rawToken));
@@ -257,6 +265,11 @@ async function processRecoveryMailQueue(sendMail = (message) => mailer.sendMail(
 
 async function logAudit(userId, action, entityType, entityId, details = {}) {
   await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
+}
+
+async function cancelPendingPinResetMessages(userId, reason) {
+  await db.prepare("UPDATE recovery_mail_queue SET status='failed',token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,locked_until=NULL,last_error=? WHERE user_id=? AND purpose='pin_reset' AND status IN ('queued','processing')")
+    .run(reason, userId);
 }
 async function addPoints(userId, action, points) {
   if (points > 0) await db.prepare('INSERT INTO points_log(user_id,action,points) VALUES(?,?,?)').run(userId, action, points);
@@ -602,7 +615,8 @@ app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, w
     // Credential resets must revoke existing sessions and any still-valid email reset links.
     await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
     await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
-    await logAudit(req.user.id,'reset_pin','student_account',id,{loginCode:student.login_code});
+    await cancelPendingPinResetMessages(id, 'admin_pin_reset');
+    await logAudit(req.user.id,'reset_pin','student_account',id,{credentialReset:true});
   }).immediate();
   res.json({ loginCode: student.login_code, pin, name: student.display_name, class: student.class_name, message: 'Nowy PIN zapisany. Poprzedni PIN przestał działać; uczeń musi zalogować się ponownie.' });
 });
@@ -615,6 +629,7 @@ app.patch('/api/admin/students/:id/email', auth, role('admin'), sameOrigin, writ
     await db.prepare('UPDATE users SET email=? WHERE id=?').run(email, id);
     // A recovery link issued to the previous address must not survive an email change.
     await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
+    await cancelPendingPinResetMessages(id, 'recovery_email_changed');
     await logAudit(req.user.id, 'updated_recovery_email', 'student_account', id);
   }).immediate();
   res.json({ ok: true, message: 'Zaktualizowano e-mail odzyskiwania.' });
@@ -625,9 +640,15 @@ app.patch('/api/admin/students/:id/active', auth, role('admin'), sameOrigin, wri
   if (!active && active !== 0) return res.status(400).json({ message: 'Nieprawidłowy status.' });
   const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
-  await db.prepare('UPDATE users SET active=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(active,id);
-  if (!active) await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
-  await logAudit(req.user.id,'updated','student_account',id,{active:!!active});
+  await db.transaction(async () => {
+    await db.prepare('UPDATE users SET active=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(active,id);
+    if (!active) {
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
+      await cancelPendingPinResetMessages(id, 'account_deactivated');
+    }
+    await logAudit(req.user.id,'updated','student_account',id,{active:!!active});
+  }).immediate();
   res.json({ ok: true, message: active ? 'Konto aktywowano.' : 'Konto dezaktywowano.' });
 });
 
