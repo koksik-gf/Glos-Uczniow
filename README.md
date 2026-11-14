@@ -34,7 +34,7 @@ npm run setup-admin
 npm start
 ```
 
-Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi o nazwę, adres e-mail i PIN. Administrator loguje się później właśnie adresem e-mail i PIN-em; wewnętrzny identyfikator techniczny jest generowany automatycznie i nie trzeba go zapamiętywać. Jeśli konto administratora już istnieje, skrypt niczego nie zmienia. Aby zmienić e-mail logowania i odzyskiwania, użyj `npm run set-admin-email`. Konto administratora nie jest dodawane automatycznie.
+Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi o nazwę, adres e-mail i PIN składający się z 6–12 cyfr. Administrator loguje się później właśnie adresem e-mail i PIN-em; wewnętrzny identyfikator techniczny jest generowany automatycznie i nie trzeba go zapamiętywać. Jeśli konto administratora już istnieje, skrypt niczego nie zmienia. Aby zmienić e-mail logowania i odzyskiwania, użyj `npm run set-admin-email`. Konto administratora nie jest dodawane automatycznie.
 
 ### Aktualizacja lokalnej bazy SQLite (development)
 
