@@ -21,8 +21,8 @@ const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim())
     console.log(`Zmieniane konto: ${admin.display_name} (ID ${admin.id}).`);
     const email = (await ask(`Nowy e-mail logowania i odzyskiwania [${admin.email || 'brak'}]: `)).toLowerCase() || admin.email || '';
     if (!emailOk(email)) throw new Error('Podaj prawidłowy e-mail odzyskiwania.');
-    const pin = await ask('Nowy PIN administratora (4–12 cyfr): ');
-    if (!/^\d{4,12}$/.test(pin)) throw new Error('PIN musi zawierać 4–12 cyfr.');
+    const pin = await ask('Nowy PIN administratora (6–12 cyfr): ');
+    if (!/^\d{6,12}$/.test(pin)) throw new Error('PIN musi zawierać 6–12 cyfr.');
     await db.transaction(async () => {
       await db.prepare('UPDATE users SET email=?,pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(email,bcrypt.hashSync(pin,12),admin.id);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
