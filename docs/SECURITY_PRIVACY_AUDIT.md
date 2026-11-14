@@ -50,6 +50,14 @@ Licznik błędnych prób logowania był aktualizowany na podstawie wartości odc
 
 Frontend nie obiecuje już pełnej anonimowości. Wyjaśnia, że treść odpowiedzi nie zawiera identyfikatora konta, ale system zapisuje osobno znacznik udziału, a w małej grupie metadane mogą pozwalać na domysły.
 
+
+### 3.6. Minimalna długość PIN-u administratora
+   
+- Ujednolicono nowy PIN administratora na 6–12 cyfr: w logowaniu, przy tworzeniu konta, przy ręcznej zmianie i w bootstrapie środowiska.
+- Formularz logowania sprawdza ten format również po stronie przeglądarki; backend pozostaje źródłem prawdy.
+- Przed wdrożeniem należy sprawdzić, czy istniejące konto administratora ma PIN co najmniej 6-cyfrowy, i w razie potrzeby wykonać kontrolowaną rotację po uzgodnieniu z właścicielem konta.
+- Nadal nie ma MFA; 6-cyfrowy PIN nie zastępuje drugiego składnika.
+
 ## 4. Otwarte ryzyka i wymagane decyzje
 
 | Priorytet | Obszar | Stan / wymagane działanie |
