@@ -6,6 +6,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+// Backups may contain student and administrator records. Restrict newly created
+// files before pg_dump starts writing, not only after the export completes.
+process.umask(0o077);
+
 function fail(message) {
   throw new Error(message);
 }
