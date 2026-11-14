@@ -468,7 +468,7 @@ function adminSurveyStats(id){
      <div class="mini-stat"><span class="muted">Typ</span><b style="font-size:14px">${s.type}</b></div>
    </div>
    <div class="section-head"><h3 style="margin:0">Udział wg klas</h3></div>
-   ${Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="item"><div class="row"><b>${k}</b><span>${v} głosów</span></div><div class="progress"><i style="width:${total?Math.round(v/total*100):0}%"></i></div></div>`).join('')}
+   ${Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="item"><div class="row"><b>${esc(k)}</b><span>${v} głosów</span></div><div class="progress"><i style="width:${total?Math.round(v/total*100):0}%"></i></div></div>`).join('')}
    <div class="section-head"><h3 style="margin:0">Rozkład odpowiedzi</h3></div>
    ${Object.entries(s.votes||{}).map(([k,v])=>`<div class="row" style="padding:7px 0"><span>${esc(k)}</span><b>${v}</b></div>`).join('')}
  `);
@@ -488,11 +488,11 @@ function adminAnonymousInfo(id){
    <div class="success"><b>Tożsamość odpowiedzi jest odseparowana od treści głosu.</b><br>Administrator może sprawdzić udział i wyniki, ale nie może przypisać konkretnej odpowiedzi do ucznia.</div>
    <div class="mini-grid" style="margin-top:12px">
      <div class="mini-stat"><span class="muted">Oddane głosy</span><b>${total}</b></div>
-     <div class="mini-stat"><span class="muted">Najwięcej</span><b>${Object.entries(s.votes||{}).sort((a,b)=>b[1]-a[1])[0]?.[0]||'—'}</b></div>
+     <div class="mini-stat"><span class="muted">Najwięcej</span><b>${esc(Object.entries(s.votes||{}).sort((a,b)=>b[1]-a[1])[0]?.[0]||'—')}</b></div>
      <div class="mini-stat"><span class="muted">Klasy</span><b>${Object.keys(s.classVotes||{}).length}</b></div>
    </div>
    <div class="section-head"><h3 style="margin:0">Frekwencja klas</h3></div>
-   ${Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="row" style="padding:7px 0"><span>${k}</span><b>${v} głosów</b></div>`).join('')}
+   ${Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="row" style="padding:7px 0"><span>${esc(k)}</span><b>${v} głosów</b></div>`).join('')}
  `);
 }
 function adminEventView(id){
