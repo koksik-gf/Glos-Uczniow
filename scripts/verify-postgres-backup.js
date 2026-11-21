@@ -149,7 +149,7 @@ async function main() {
     '--no-acl',
     '--no-password',
     '--dbname',
-    restoreUrl,
+    databaseName,
     backupPath,
   ], restoreEnv);
 
