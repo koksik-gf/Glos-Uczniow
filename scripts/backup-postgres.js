@@ -52,13 +52,28 @@ async function main() {
   }
 
   let parsedUrl;
+  let connection;
   try {
     parsedUrl = new URL(databaseUrl);
+    connection = {
+      host: parsedUrl.hostname,
+      port: parsedUrl.port || '5432',
+      user: decodeURIComponent(parsedUrl.username),
+      password: decodeURIComponent(parsedUrl.password),
+      database: decodeURIComponent(parsedUrl.pathname.replace(/^\\/+/, '')),
+    };
   } catch {
     fail('DATABASE_URL nie jest prawidłowym adresem PostgreSQL.');
   }
+
   if (!['postgres:', 'postgresql:'].includes(parsedUrl.protocol)) {
     fail('DATABASE_URL musi wskazywać na PostgreSQL.');
+  }
+  if (!connection.host || !connection.user || !connection.password || !connection.database) {
+    fail('DATABASE_URL nie zawiera kompletnych danych połączenia PostgreSQL.');
+  }
+  if (['localhost', '127.0.0.1', '::1'].includes(connection.host.toLowerCase())) {
+    fail('Eksport wymaga zewnętrznego adresu bazy. Sprawdź, czy używasz External Database URL z Render.');
   }
 
   const outputDir = path.resolve(
@@ -70,7 +85,18 @@ async function main() {
   const backupPath = path.join(outputDir, 'glos-uczniow-' + timestamp + '.dump');
   const checksumPath = backupPath + '.sha256';
 
-  const childEnv = { ...process.env, PGDATABASE: databaseUrl, PGSSLMODE: 'require' };
+  // libpq expects separate PG* variables. PGDATABASE must contain only the
+  // database name, not the full connection URL; otherwise pg_dump falls back
+  // to localhost and tries the default port.
+  const childEnv = {
+    ...process.env,
+    PGHOST: connection.host,
+    PGPORT: connection.port,
+    PGUSER: connection.user,
+    PGPASSWORD: connection.password,
+    PGDATABASE: connection.database,
+    PGSSLMODE: 'require',
+  };
   delete childEnv.DATABASE_URL;
   delete childEnv.RESTORE_DATABASE_URL;
   delete childEnv.BACKUP_DIR;
