@@ -60,7 +60,7 @@ async function main() {
       port: parsedUrl.port || '5432',
       user: decodeURIComponent(parsedUrl.username),
       password: decodeURIComponent(parsedUrl.password),
-      database: decodeURIComponent(parsedUrl.pathname.replace(/^\\/+/, '')),
+      database: decodeURIComponent(parsedUrl.pathname.replace(/^\/+/, '')),
     };
   } catch {
     fail('DATABASE_URL nie jest prawidłowym adresem PostgreSQL.');
