@@ -60,7 +60,7 @@ test('restore utility maps a local URL to individual libpq connection parameters
 
 test('restore utility supplies an explicit database target and never drops existing objects', () => {
   const source = fs.readFileSync(restoreScript, 'utf8');
-  assert.match(source, /'--dbname',\s*restoreUrl/);
+  assert.match(source, /'--dbname',\s*databaseName/);
   assert.doesNotMatch(source, /'--clean'/);
   assert.doesNotMatch(source, /DROP\s+(TABLE|DATABASE|SCHEMA|OWNED)/i);
 });
