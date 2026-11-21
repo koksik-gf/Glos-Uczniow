@@ -49,6 +49,15 @@ test('backup utility maps the external URL to individual libpq connection parame
   assert.doesNotMatch(source, /PGDATABASE:\s*databaseUrl/);
 });
 
+test('restore utility maps a local URL to individual libpq connection parameters', () => {
+  const source = fs.readFileSync(restoreScript, 'utf8');
+  assert.match(source, /PGHOST:\s*hostname/);
+  assert.match(source, /PGPORT:\s*target\.port/);
+  assert.match(source, /PGUSER:\s*decodeURIComponent\(target\.username\)/);
+  assert.match(source, /PGDATABASE:\s*databaseName/);
+  assert.doesNotMatch(source, /PGDATABASE:\s*restoreUrl/);
+});
+
 test('restore utility supplies an explicit database target and never drops existing objects', () => {
   const source = fs.readFileSync(restoreScript, 'utf8');
   assert.match(source, /'--dbname',\s*restoreUrl/);
