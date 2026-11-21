@@ -111,7 +111,17 @@ async function main() {
     fail('Suma SHA-256 nie zgadza się. Nie odtwarzam zmienionego pliku.');
   }
 
-  const restoreEnv = { ...process.env, PGDATABASE: restoreUrl, PGSSLMODE: 'disable' };
+  const restoreEnv = {
+    ...process.env,
+    PGHOST: hostname,
+    PGPORT: target.port || '5432',
+    PGUSER: decodeURIComponent(target.username),
+    PGDATABASE: databaseName,
+    PGSSLMODE: 'disable',
+  };
+  if (target.password) {
+    restoreEnv.PGPASSWORD = decodeURIComponent(target.password);
+  }
   delete restoreEnv.RESTORE_DATABASE_URL;
   delete restoreEnv.DATABASE_URL;
 
