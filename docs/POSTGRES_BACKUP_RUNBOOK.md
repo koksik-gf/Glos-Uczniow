@@ -1,38 +1,46 @@
 # Procedura kopii i odtworzenia PostgreSQL
 
-Ta procedura dotyczy bazy PostgreSQL `glos-uczniow`. Nie importuje danych ze starego SQLite, nie resetuje bazy produkcyjnej i nie zmienia jej schematu.
+Ta procedura dotyczy bazy PostgreSQL `glos-uczniow`. Nie importuje danych ze starego SQLite, nie resetuje bazy źródłowej i nie zmienia jej schematu.
 
-## Ważne ograniczenie obecnego planu
+## 1. Aktualny plan i wbudowana ochrona Render
 
-Instancja Render działa na planie Free (`0.1c-256mb`). Oficjalna dokumentacja Render potwierdza, że ten plan nie zapewnia żadnego rodzaju kopii zapasowych — ani PITR, ani eksportu logicznego w Dashboardzie. Własny eksport `pg_dump` i niezależny test `pg_restore` są więc obowiązkowe.
+Instancja `glos-uczniow` ma plan `0.1c-256mb`, który w aktualnej dokumentacji Render jest oznaczony jako płatny plan o starszej nazwie `basic-256mb`. Nie jest to plan Free. Baza ma PostgreSQL 16 i 1 GB przestrzeni dyskowej.
 
-**Termin ważności:** baza została utworzona 13 listopada 2026 r. Darmowe instancje PostgreSQL wygasają po 30 dniach. Dla tej bazy oznacza to 13 grudnia 2026 r. Po wygaśnięciu jest jeszcze 14-dniowy okres na podniesienie planu; następnie Render usuwa bazę wraz z danymi. Nie traktuj tej instancji jako produkcyjnej. Przed uruchomieniem aplikacji dla uczniów szkoła lub uprawniony opiekun musi zatwierdzić płatny plan i koszty. Nie zmieniam planu automatycznie.
+Render zapewnia ciągłe kopie na potrzeby Point-in-Time Recovery (PITR) dla płatnych instancji PostgreSQL. Okno odzyskiwania zależy od planu workspace'u: Hobby — 3 dni, Pro lub wyższy — 7 dni. Przed użyciem sprawdź dokładny dostępny zakres na stronie **Recovery** tej bazy.
 
-## 1. Przygotowanie dostępu
+Dodatkowo w **Recovery → Create export** można ręcznie wygenerować logiczny eksport. Render przechowuje go przez 7 dni, dlatego po zakończeniu eksportu pobierz plik i zachowaj go w zatwierdzonym, bezpiecznym miejscu poza Render.
+
+PITR pomaga cofnąć bazę do wcześniejszego stanu, ale nie zastępuje niezależnej kopii logicznej. Własny `pg_dump` i okresowy test `pg_restore` pozostają częścią procedury.
+
+## 2. Bezpieczne przygotowanie połączenia zewnętrznego
 
 1. Otwórz Render Dashboard i wybierz bazę `glos-uczniow`.
 2. W sekcji **Connect** pobierz **External Database URL**. Do lokalnego komputera nie używaj Internal Database URL.
-3. W sekcji Networking dodaj wyłącznie swój aktualny adres IP jako pojedynczy wpis `/32` (lub skorzystaj z przycisku dodania własnego IP, jeśli jest dostępny).
+3. W sekcji Networking dodaj tylko aktualny publiczny adres IP komputera wykonującego kopię jako pojedynczy wpis `/32`.
 4. Nie ustawiaj `0.0.0.0/0`. Nie publikuj URL bazy, hasła ani pliku kopii.
-5. Po wykonaniu eksportu usuń tymczasowy wpis IP.
+5. Po zakończeniu zewnętrznych operacji usuń tymczasowy wpis IP, o ile nie jest potrzebny do innego zatwierdzonego połączenia.
 
-Lista IP dotyczy połączeń zewnętrznych. Aplikacja staging w tym samym regionie korzysta z wewnętrznego połączenia Render i nie potrzebuje publicznego dostępu do PostgreSQL.
+Połączenia zewnętrzne wymagają TLS. Aplikacja na Render w tym samym regionie i workspace powinna korzystać z wewnętrznego URL i nie wymaga publicznego otwierania bazy.
 
-## 2. Narzędzia
+## 3. Narzędzia i lokalizacja plików
 
-Zainstaluj PostgreSQL Client Tools w wersji zgodnej z PostgreSQL 16. W PowerShell sprawdź:
+Używaj PostgreSQL Client Tools w wersji 16. W PowerShell możesz sprawdzić ich lokalizację poleceniem:
 
 ```powershell
-pg_dump --version
-pg_restore --version
-psql --version
+& "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe" --version
+& "C:\Program Files\PostgreSQL\16\bin\pg_restore.exe" --version
+& "C:\Program Files\PostgreSQL\16\bin\psql.exe" --version
 ```
 
-W katalogu projektu uruchom `npm ci`. Skrypt backupu ustawia maskę uprawnień procesu na `077`, aby pliki tworzone przez `pg_dump` były od początku niedostępne dla innych kont systemowych.
+Jeśli narzędzia nie są w PATH, wywołuj je pełną ścieżką albo dodaj katalog `C:\Program Files\PostgreSQL\16\bin` do PATH.
 
-## 3. Wykonanie kopii
+W katalogu repozytorium uruchom `npm ci`. Pliki kopii domyślnie trafiają do `%USERPROFILE%\GlosUczniowBackups`, poza repozytorium. Nie dodawaj ich do GitHub.
 
-Poniższy PowerShell pobiera URL w trybie ukrytego wpisywania i ustawia go wyłącznie na czas eksportu:
+Kopia może zawierać konta i dane użytkowników. Traktuj ją jak poufny zbiór danych szkolnych: nie wysyłaj jej na czat, do prywatnego dysku współdzielonego ani osobom nieuprawnionym. Miejsce długoterminowego przechowywania i osoby uprawnione do dostępu musi zaakceptować szkoła. Na Windows prawa dostępu zależą od ACL folderu i konta systemowego — samo `umask` procesu nie zastępuje kontroli uprawnień Windows.
+
+## 4. Wykonanie własnej kopii `pg_dump`
+
+W PowerShell pobierz URL w trybie ukrytego wpisywania i ustaw go tylko na czas eksportu:
 
 ```powershell
 $secure = Read-Host "External Database URL z Render" -AsSecureString
@@ -47,13 +55,22 @@ finally {
 }
 ```
 
-Skrypt zapisuje kopię custom-format poza repozytorium, domyślnie w katalogu `GlosUczniowBackups` w profilu użytkownika. Sprawdza, czy `pg_restore --list` odczytuje archiwum, liczy SHA-256 i usuwa niekompletny plik po błędzie. Nie wykonuje zapisów do źródłowej bazy i nie wyświetla adresu połączenia.
+Skrypt zapisuje archiwum custom-format `.dump` oraz osobny plik `.sha256`. Sprawdza, czy `pg_restore --list` odczytuje archiwum, oblicza SHA-256 i usuwa niekompletny plik po błędzie. Nie zapisuje do źródłowej bazy.
 
-Kopia zawiera również konta administratorów i ewentualne konta uczniów. Chroń plik tak samo jak dane dostępowe. Nigdy nie dodawaj go do GitHub.
+Po eksporcie zweryfikuj kopię: porównaj SHA-256 i wykonaj `pg_restore --list` na konkretnym pliku. Nie uznawaj kopii za sprawdzoną wyłącznie dlatego, że plik istnieje.
 
-## 4. Przygotowanie lokalnej bazy testowej
+## 5. Test odtworzenia na osobnej, lokalnej bazie
 
-Potrzebny jest Docker Desktop i obraz PostgreSQL 16. Uruchom pustą bazę testową:
+Test wykonuj na komputerze uprawnionym do obsługi kopii, najlepiej w izolowanym kontenerze PostgreSQL 16. Nie używaj bazy Render jako celu testowego.
+
+Sprawdź, czy Docker Desktop działa:
+
+```powershell
+docker --version
+docker info
+```
+
+Uruchom tymczasową, pustą bazę testową:
 
 ```powershell
 docker run --name glos-postgres-restore-test --rm -e POSTGRES_PASSWORD=local-only-test -e POSTGRES_DB=glos_restore_test -p 5433:5432 -d postgres:16
@@ -65,9 +82,7 @@ Poczekaj na gotowość:
 docker exec glos-postgres-restore-test pg_isready -U postgres -d glos_restore_test
 ```
 
-## 5. Test odtworzenia
-
-Ustaw lokalny adres bazy testowej i wskaż plik kopii:
+W katalogu repozytorium ustaw testowy adres lokalny i uruchom sprawdzający skrypt:
 
 ```powershell
 $env:RESTORE_DATABASE_URL = "postgresql://postgres:local-only-test@127.0.0.1:5433/glos_restore_test"
@@ -75,18 +90,39 @@ npm run verify:postgres-backup -- "$HOME\GlosUczniowBackups\NAZWA-KOPII.dump"
 Remove-Item Env:RESTORE_DATABASE_URL -ErrorAction SilentlyContinue
 ```
 
-Skrypt wymusza host lokalny, wymaga nazwy bazy zawierającej `test`, sprawdza sumę SHA-256 i odmawia odtwarzania do bazy, która ma już tabele. Nie wykonuje `DROP`, `--clean` ani żadnych operacji na zdalnej bazie.
+Skrypt wymusza host lokalny, nazwę bazy zawierającą `test`, poprawną sumę SHA-256 i pustą bazę docelową. Nie używa `DROP` ani `--clean`. Zaliczenie wymaga komunikatu `ODTWORZENIE ZALICZONE` i wyniku `19/19` tabel. Raportuje tylko liczbę kont według roli, bez danych osobowych.
 
-Zaliczenie: skrypt zgłasza `ODTWORZENIE ZALICZONE`, a liczba tabel schematu wynosi `19/19`. Raportuje jedynie liczbę kont administratorów i uczniów — bez e-maili, nazwisk, PIN-ów ani kodów.
-
-Po teście zatrzymaj lokalny kontener:
+Po teście zatrzymaj kontener:
 
 ```powershell
 docker stop glos-postgres-restore-test
 ```
 
-## 6. Stara baza SQLite — osobne zadanie
+Jeśli Docker nie jest dostępny, nie instaluj ani nie zmieniaj niczego na serwerze Render. Przygotuj lokalne, osobne środowisko PostgreSQL 16 z pustą bazą o nazwie zawierającej `test`; skrypt odtworzenia zaakceptuje wyłącznie localhost.
 
-Ten runbook nie tworzy kopii starego SQLite. Stara usługa produkcyjna i jej plik bazy muszą pozostać nietknięte. Przed restartem, redeployem lub zmianą konfiguracji starej usługi trzeba uzyskać bezpieczny dostęp do pliku SQLite i wykonać osobny, spójny backup. Nie zakładaj, że plik znajdujący się na efemerycznym systemie plików usługi Free jest trwałą kopią.
+## 6. Harmonogram kopii
 
-Nie scalaj PR do `main` ani nie uruchamiaj wersji dla uczniów, dopóki rzeczywisty eksport PostgreSQL, test jego odtworzenia i kontrola starego SQLite nie zostaną udokumentowane.
+Dla obecnej małej aplikacji szkolnej przyjmujemy na start:
+
+- **PITR Render:** działa automatycznie dla płatnej instancji; sprawdzaj dostępne okno Recovery co miesiąc.
+- **Eksport logiczny Render:** raz w tygodniu, w piątek po zakończeniu aktywności użytkowników. Wykonaj **Recovery → Create export**, a po zakończeniu pobierz archiwum tego samego dnia do miejsca zatwierdzonego przez szkołę. Nie polegaj na 7-dniowym przechowywaniu Render jako archiwum długoterminowym.
+- **Własny `pg_dump`:** przed każdą migracją, zmianą schematu lub ryzykownym wdrożeniem; dodatkowo raz w miesiącu jako niezależny eksport.
+- **Test odtworzenia:** raz na kwartał oraz przed istotną migracją. Testuj wyłącznie na osobnej bazie testowej.
+- **Retencja lokalnych kopii:** szkoła zatwierdza okres przechowywania i sposób usuwania kopii. Nie twórz prywatnego archiwum danych uczniów poza zatwierdzonym obiegiem.
+
+Automatyzację eksportu do zewnętrznego magazynu (np. S3) można rozważyć później, jeśli szkoła zatwierdzi lokalizację, szyfrowanie, klucze i koszty. Nie zapisuj kopii na efemerycznym dysku usługi Render jako jedynej lokalizacji.
+
+## 7. Procedura awaryjnego odtworzenia
+
+1. Zgłoś incydent opiekunowi technicznemu szkoły i wstrzymaj dalsze zmiany danych, jeśli jest to bezpieczne i możliwe.
+2. Ustal przybliżony czas błędu i wybierz właściwą metodę: PITR, jeśli mieści się w dostępnym oknie, albo odtworzenie z pobranego eksportu.
+3. Przy PITR użyj **Recovery → Restore Database**. Render tworzy nową instancję — nie przełączaj aplikacji, dopóki nowa baza nie zostanie sprawdzona.
+4. Przy ręcznym odtworzeniu użyj pustej, oddzielnej bazy docelowej i dopasowanych narzędzi PostgreSQL 16. Nigdy nie odtwarzaj testowo na jedynej bazie źródłowej.
+5. Zweryfikuj schemat, liczbę tabel, konta i podstawowe działanie aplikacji.
+6. Zmianę `DATABASE_URL` na nową instancję wykonuje wyłącznie upoważniony opiekun po akceptacji i teście. Zachowaj oryginalną bazę do zakończenia walidacji i zatwierdzenia planu wycofania.
+
+## 8. Stara baza SQLite — osobne zadanie
+
+Ten runbook nie tworzy kopii starego SQLite. Stara usługa produkcyjna i jej plik bazy muszą pozostać nietknięte. Przed restartem, redeployem lub zmianą konfiguracji starej usługi trzeba uzyskać bezpieczny dostęp do pliku SQLite i wykonać osobny, spójny backup. Nie zakładaj, że plik na efemerycznym systemie plików usługi Free jest trwałą kopią.
+
+Nie scalaj PR do `main` ani nie uruchamiaj wersji dla uczniów, dopóki test odtworzenia, kontrola starego SQLite, przeglądarkowe smoke testy oraz akceptacja szkoły nie zostaną udokumentowane.
