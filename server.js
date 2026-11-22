@@ -566,7 +566,9 @@ app.post('/api/recovery/forgot-student-code', recoveryLimiter, sameOrigin, async
   if (!firstName || !lastName || !cls || !validEmail(email)) return res.status(400).json({ message: 'Uzupełnij imię, nazwisko, klasę i prawidłowy adres e-mail.' });
   const candidates = await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND lower(email)=? AND upper(replace(class_name,' ',''))=?").all(email, cls);
   const wantedName = normIdentity(`${firstName} ${lastName}`);
-  const user = candidates.find((candidate) => normIdentity(candidate.display_name) === wantedName);
+  const matches = candidates.filter((candidate) => normIdentity(candidate.display_name) === wantedName);
+  // Shared e-mail addresses are allowed, but duplicate matching records must fail closed.
+  const user = matches.length === 1 ? matches[0] : null;
   if (user && await reserveRecoveryEmail(user.id, 'student_code')) sendRecoveryMailLater(user, 'student_code', null, req);
   res.json({ ok: true, message: GENERIC_CODE_RECOVERY });
 });
@@ -763,9 +765,23 @@ app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimite
   res.json({ok:true,message:'Zapisano na wydarzenie. +3 pkt',pointsAwarded:3});
 });
 app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
-  const eventId=Number(req.body?.eventId),rating=bodyInt(req.body?.rating,1,5,0),note=bodyText(req.body?.note,2000);const event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
-  if(!event||!event.feedback_enabled)return res.status(409).json({message:'Formularz opinii tego wydarzenia nie jest otwarty.'});if(!rating)return res.status(400).json({message:'Wybierz ocenę od 1 do 5.'});
-  try { await db.transaction(async () =>{await db.prepare('INSERT INTO event_feedback(event_id,user_id,rating,note) VALUES(?,?,?,?)').run(eventId,req.user.id,rating,note);await addPoints(req.user.id,'Opinia po wydarzeniu',2);await logAudit(req.user.id,'submitted_event_feedback','event',eventId);}).immediate();}catch(err){if(isConstraintError(err))return res.status(409).json({message:'Opinia do tego wydarzenia została już wysłana.'});throw err;}
+  const eventId=Number(req.body?.eventId),rating=bodyInt(req.body?.rating,1,5,0),note=bodyText(req.body?.note,2000);
+  const event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
+  if(!event||!event.feedback_enabled)return res.status(409).json({message:'Formularz opinii tego wydarzenia nie jest otwarty.'});
+  if(!rating)return res.status(400).json({message:'Wybierz ocenę od 1 do 5.'});
+  try {
+    await db.transaction(async () => {
+      const registration = await db.prepare('SELECT 1 AS ok FROM event_registrations WHERE event_id=? AND user_id=?').get(eventId,req.user.id);
+      if (!registration) throw new Error('EVENT_REGISTRATION_REQUIRED');
+      await db.prepare('INSERT INTO event_feedback(event_id,user_id,rating,note) VALUES(?,?,?,?)').run(eventId,req.user.id,rating,note);
+      await addPoints(req.user.id,'Opinia po wydarzeniu',2);
+      await logAudit(req.user.id,'submitted_event_feedback','event',eventId);
+    }).immediate();
+  } catch(err) {
+    if (err.message === 'EVENT_REGISTRATION_REQUIRED') return res.status(403).json({message:'Opinię może wysłać wyłącznie uczeń zapisany na to wydarzenie.'});
+    if (isConstraintError(err)) return res.status(409).json({message:'Opinia do tego wydarzenia została już wysłana.'});
+    throw err;
+  }
   res.json({ok:true,message:'Opinia wysłana. +2 pkt',pointsAwarded:2});
 });
 app.post('/api/student/ideas', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
