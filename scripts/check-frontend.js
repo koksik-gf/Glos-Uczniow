@@ -73,4 +73,11 @@ for (const [, method, route, middleware] of mutatingRoutes) {
     }
   }
 }
+const dockerIgnore = fs.readFileSync(path.join(__dirname, '..', '.dockerignore'), 'utf8');
+for (const required of ['.env', '.env.*', '!.env.example', 'data/', 'backups/', '*.dump', '*.sqlite', '.git/', 'node_modules/']) {
+  if (!dockerIgnore.includes(required)) {
+    throw new Error(`Docker security check failed: .dockerignore must exclude ${required}.`);
+  }
+}
+
 console.log(`OK: sprawdzono składnię ${scripts.length} skryptu/skryptów i podstawowe wymagania strony responsywnej.`);
