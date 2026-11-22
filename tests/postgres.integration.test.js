@@ -146,6 +146,33 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     ).get(studentA)).n);
     assert.equal(recoveryEventsAfter, recoveryEventsBefore + 1, 'Jednoznaczny e-mail ucznia powinien uruchomić odzyskiwanie PIN-u.');
 
+    // Student-code reminders must resolve exactly one matching account.
+    const uniqueCodeRecovery = await request('/api/recovery/forgot-student-code', {
+      method: 'POST',
+      body: { firstName: 'Uczeń Testowy', lastName: 'A', className: '1A', email: 'student-a@example.test' },
+    });
+    assert.equal(uniqueCodeRecovery.response.status, 200);
+    const uniqueCodeRecoveryEvents = Number((await db.prepare(
+      "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id=? AND purpose='student_code'"
+    ).get(studentA)).n);
+    assert.equal(uniqueCodeRecoveryEvents, 1, 'Jednoznaczne dane ucznia powinny uruchomić przypomnienie kodu.');
+
+    const duplicateCodeStudentA = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Uczeń Duplikat', '2B', 'shared-code@example.test', 'STU-DUP-CODE-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const duplicateCodeStudentB = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Uczeń Duplikat', '2B', 'shared-code@example.test', 'STU-DUP-CODE-002', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const ambiguousCodeRecovery = await request('/api/recovery/forgot-student-code', {
+      method: 'POST',
+      body: { firstName: 'Uczeń', lastName: 'Duplikat', className: '2B', email: 'shared-code@example.test' },
+    });
+    assert.equal(ambiguousCodeRecovery.response.status, 200, 'Odpowiedź odzyskiwania kodu nie powinna ujawniać, czy konto istnieje.');
+    const ambiguousCodeRecoveryEvents = Number((await db.prepare(
+      "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id IN (?,?) AND purpose='student_code'"
+    ).get(duplicateCodeStudentA, duplicateCodeStudentB)).n);
+    assert.equal(ambiguousCodeRecoveryEvents, 0, 'Niejednoznaczne dopasowanie nie może wysłać kodu żadnemu z kont.');
+
     // Load test: 110 different students request a PIN reset from the same school-network IP.
     // The route limiter must allow the whole cohort; durable queue entries must be created in PostgreSQL.
     const bulkRecoveryStudentIds = [];
@@ -338,12 +365,31 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       method: 'POST', cookie: adminCookie, body: {},
     });
     assert.equal(openFeedback.response.status, 200);
+    const registeredIndex = registrations.findIndex((item) => item.response.status === 200);
+    assert.notEqual(registeredIndex, -1, 'Musi istnieć jeden zwycięski zapis na wydarzenie.');
+    const registeredCookie = registeredIndex === 0 ? studentCookieA : studentCookieB;
+    const unregisteredCookie = registeredIndex === 0 ? studentCookieB : studentCookieA;
+    const unregisteredStudentId = registeredIndex === 0 ? studentB : studentA;
+    const pointsBeforeRejectedFeedback = Number((await db.prepare(
+      'SELECT COALESCE(SUM(points),0) AS n FROM points_log WHERE user_id=?'
+    ).get(unregisteredStudentId)).n || 0);
+    const rejectedEventFeedback = await request('/api/student/event-feedback', {
+      method: 'POST',
+      cookie: unregisteredCookie,
+      body: { eventId: event.data.id, rating: 5, note: 'Nie powinno zostać zapisane.' },
+    });
+    assert.equal(rejectedEventFeedback.response.status, 403, 'Uczeń niezapisany na wydarzenie nie może wysłać opinii.');
+    const pointsAfterRejectedFeedback = Number((await db.prepare(
+      'SELECT COALESCE(SUM(points),0) AS n FROM points_log WHERE user_id=?'
+    ).get(unregisteredStudentId)).n || 0);
+    assert.equal(pointsAfterRejectedFeedback, pointsBeforeRejectedFeedback, 'Odrzucona opinia nie może przyznawać punktów.');
+
     const eventFeedback = await request('/api/student/event-feedback', {
       method: 'POST',
-      cookie: studentCookieA,
+      cookie: registeredCookie,
       body: { eventId: event.data.id, rating: 5, note: 'PRIVACY-CHECK-DO-NOT-EXPOSE' },
     });
-    assert.equal(eventFeedback.response.status, 200);
+    assert.equal(eventFeedback.response.status, 200, 'Uczeń zapisany na wydarzenie powinien móc wysłać opinię.');
 
     const privateIdeaA = await db.prepare(
       "INSERT INTO ideas(title,description,category,user_id) VALUES(?,?,?,?)"
