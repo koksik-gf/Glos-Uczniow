@@ -1,14 +1,14 @@
 # Wstępny audyt prywatności i bezpieczeństwa — Głos Uczniów SLO7
 
-**Data:** 14 listopada 2026 r.
+**Data aktualizacji:** 22 listopada 2026 r. (audyt pierwotny: 14 listopada 2026 r.)
 **Zakres:** przegląd statyczny gałęzi `feat/postgres-backend-migration`, backendu Express, adaptera PostgreSQL/SQLite, frontendu oraz testów integracyjnych. Ten raport nie jest audytem prawnym, testem penetracyjnym ani potwierdzeniem bezpieczeństwa wdrożonej produkcji.
 
 ## 1. Status i ograniczenia audytu
 
 - Przegląd dotyczy kodu w gałęzi migracyjnej, a nie wdrożenia `main`.
 - Nie odczytywano danych osobowych uczniów z produkcyjnej ani stagingowej bazy.
-- Nie wykonano rzeczywistego eksportu PostgreSQL, lokalnego odtworzenia kopii ani testu logowania administratora w przeglądarce. Te blokady pozostają otwarte.
-- Staging zgłasza `recovery.mail configured: no`; odzyskiwanie PIN-u e-mailem nie jest gotowe do użycia.
+- 22.11.2026 wykonano lokalny test odtworzenia rzeczywistego archiwum `pg_dump` do dedykowanej, pustej bazy PostgreSQL 16: suma SHA-256 poprawna, `pg_restore` zakończony kodem 0, odtworzono 19/19 tabel oraz wykryto 1 konto administratora i 2 konta uczniów. Test nie używał `DROP` ani `--clean` i nie wypisywał danych osobowych ani danych logowania. Potwierdza to odtwarzalność tego archiwum, ale nie kompletność docelowego zestawu danych produkcyjnych. Test logowania administratora w przeglądarce i staging health check pozostają otwarte.
+- Ostatni znany odczyt stagingu zgłaszał `recovery.mail configured: no`; konfigurację SMTP i dostarczenie wiadomości trzeba ponownie zweryfikować przed uruchomieniem odzyskiwania PIN-u.
 - Produkcja nadal wskazuje na `main` i ma włączone automatyczne wdrożenia. Zmiany audytowe nie zostały wdrożone na produkcję.
 
 ## 2. Zabezpieczenia potwierdzone w kodzie
@@ -60,6 +60,18 @@ Frontend nie obiecuje już pełnej anonimowości. Wyjaśnia, że treść odpowie
 - Przed wdrożeniem należy sprawdzić, czy istniejące konto administratora ma PIN co najmniej 6-cyfrowy, i w razie potrzeby wykonać kontrolowaną rotację po uzgodnieniu z właścicielem konta.
 - Nadal nie ma MFA; 6-cyfrowy PIN nie zastępuje drugiego składnika.
 
+### 3.7. Ograniczenie kontekstu budowania obrazu Docker
+
+W repozytorium dodano \`.dockerignore\`, wykluczający pliki środowiskowe i sekrety, lokalne bazy SQLite, katalogi danych i kopii, archiwa backupów, \`.git\`, \`node_modules\` oraz materiał kluczy prywatnych. \`scripts/check-frontend.js\` sprawdza obecność kluczowych reguł, a workflow CI buduje obraz Docker. Zmiana jest wyłącznie na gałęzi migracyjnej; nie oznacza wdrożenia ani zmiany obrazu działającego na produkcji.
+
+### 3.8. Uprawnienie do wysłania opinii po wydarzeniu
+
+Endpoint \`/api/student/event-feedback\` sprawdza teraz w transakcji, czy konto ma zapis na wydarzenie, zanim zapisze opinię, naliczy punkty i utworzy wpis audytowy. Test integracyjny sprawdza, że niezapisany uczeń otrzymuje 403 i nie dostaje punktów, a zapisany uczeń może wysłać opinię.
+
+### 3.9. Niejednoznaczne przypominanie kodu ucznia
+
+Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po normalizacji dopasowują się do dokładnie jednego aktywnego konta w podanej klasie i z podanym adresem. Przy wielu identycznych dopasowaniach zachowuje ogólną odpowiedź, ale nie wysyła kodu żadnemu z kont. Dodano testy obu przypadków.
+
 ## 4. Otwarte ryzyka i wymagane decyzje
 
 | Priorytet | Obszar | Stan / wymagane działanie |
@@ -70,17 +82,16 @@ Frontend nie obiecuje już pełnej anonimowości. Wyjaśnia, że treść odpowie
 | **Wysoki** | Administrator i MFA | Panel administratora uwierzytelnia przez e-mail + numeryczny PIN; brak drugiego składnika. Przed użyciem szkolnym potrzebna jest decyzja o MFA lub innym silniejszym mechanizmie oraz formalny właściciel konta administratora. |
 | **Średni** | Rate limiting | `express-rate-limit` korzysta z pamięci procesu, więc limity resetują się po restarcie i nie są współdzielone pomiędzy instancjami. Dla aktualnego pojedynczego stagingu to ograniczenie, ale przed skalowaniem potrzebny jest wspólny store (np. Redis/Valkey) i przegląd limitów dla wspólnego szkolnego Wi-Fi. |
 | **Średni** | Brak pełnego cyklu życia konta | Dostępna jest dezaktywacja, ale nie ma zatwierdzonego procesu eksportu, usunięcia/anonymizacji konta ani wszystkich powiązanych danych zgodnie z harmonogramem retencji. |
-| **Bloker operacyjny** | Backup/restore i plan PostgreSQL | Nie potwierdzono rzeczywistego `pg_dump` i `pg_restore`. Obecna baza Render Free nie zapewnia własnych backupów i nie może być uznana za docelową bazę produkcyjną. |
+| **Średni** | Backup/restore i plan PostgreSQL | Rzeczywiste archiwum `pg_dump` zostało lokalnie odtworzone 22.11.2026 (PostgreSQL 16, 19/19 tabel, kod wyjścia 0). Baza PostgreSQL Render ma płatny plan; mechanizmy odzyskiwania hostingu nie zastępują kopii przechowywanej w lokalizacji kontrolowanej przez szkołę. Cotygodniowy eksport i comiesięczny `pg_dump` są opisane jako procedura, ale nie skonfigurowano automatycznego harmonogramu. Szkoła musi zatwierdzić miejsce, dostęp i okres przechowywania kopii. |
 | **Bloker operacyjny** | Recovery e-mail | Staging zgłasza `recovery.mail configured: no`. Przed udostępnieniem uczniom trzeba skonfigurować prawidłową skrzynkę SMTP, przetestować dostarczanie i ustalić odpowiedzialność za jej utrzymanie. |
 | **Bloker organizacyjny** | Akceptacja szkoły | Szkoła powinna zatwierdzić cel i zakres danych, informację dla uczniów/rodziców, retencję, uprawnienia administratora, procedury incydentów i kopii zapasowych. Ten raport nie zastępuje takiej akceptacji ani konsultacji prawnej. |
 
 ## 5. Testy i walidacja
 
-- GitHub Actions dla aktualnego HEAD `4b28a347d4151b8477835d72b71877df9b4a4952`:
-  - Testy PostgreSQL, składni i bezpieczeństwa, `npm audit --audit-level=high` oraz build Docker — **success**: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/43626339317.
-  - Test bootstrapu administratora i ochrony istniejącego konta — **success**: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/43626339220.
-- `npm audit` w aktualnym uruchomieniu: **0 podatności** (0 info, low, moderate, high i critical).
-- Testy CI korzystają z lokalnego PostgreSQL 16 w GitHub Actions; nie są testem odtworzenia rzeczywistej bazy Render.
+- Dla HEAD \`83d52c01ce3d19b9dafe0ecdff70e1041f4202b3\` workflow PostgreSQL w kontekście PR zakończył się **success**: testy składni i integracji na PostgreSQL 16, \`npm audit --audit-level=high\` oraz produkcyjny build Docker: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/45059974539.
+- Test bootstrapu administratora w kontekście PR dla tego samego HEAD zakończył się **success**: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/45059974583.
+- Równoległy workflow push PostgreSQL dla HEAD \`83d52c01ce3d19b9dafe0ecdff70e1041f4202b3\` również zakończył się **success**: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/45059969300.
+- Testy CI korzystają z odizolowanego PostgreSQL 16 i nie są testem połączenia ani odtworzenia danych z bazy Render. Wykonany lokalny test archiwum opisano w sekcji 1.
 
 ## 6. Kryteria zamknięcia audytu
 
@@ -89,7 +100,7 @@ Frontend nie obiecuje już pełnej anonimowości. Wyjaśnia, że treść odpowie
 3. Szkoła zatwierdza retencję, usuwanie/anonimizację, informację o przetwarzaniu i właściciela konta administratora.
 4. Decyzja o MFA / zabezpieczeniu administratora zostaje wdrożona i przetestowana.
 5. CSP zostaje wdrożone po refaktoryzacji inline JavaScript albo ryzyko zostaje formalnie zaakceptowane z planem naprawy i terminem.
-6. Wykonany zostaje rzeczywisty backup i test odtworzenia, staging health check oraz test administratora.
+6. Rzeczywisty backup i test lokalnego odtworzenia są wykonane; nadal wymagane są staging health check oraz test administratora w przeglądarce.
 7. Konfiguracja recovery e-mail przechodzi test dostarczenia i resetu.
 
 **Wniosek:** kod zawiera solidne mechanizmy uwierzytelniania, kontroli ról, transakcji i ochrony sesji, ale przed przekazaniem aplikacji uczniom pozostają istotne kwestie prywatności i operacyjnego bezpieczeństwa. PR nr 7 nie powinien być scalany do `main`, dopóki kryteria powyżej nie zostaną spełnione i zatwierdzone.
