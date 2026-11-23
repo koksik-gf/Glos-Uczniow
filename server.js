@@ -326,7 +326,7 @@ async function surveyForClient(survey, userId, admin) {
   const voted = !!await db.prepare('SELECT 1 FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(survey.id, userId);
   return {
     id: survey.id, title: survey.title, desc: survey.description, type: survey.anonymous ? 'ANONIMOWA' : 'ZWYKŁA',
-    anonymous: !!survey.anonymous, points: survey.points, questions: questions.length, questionSet: questions,
+    anonymous: !!survey.anonymous, points: survey.anonymous ? 0 : survey.points, questions: questions.length, questionSet: questions,
     status: survey.status === 'active' ? 'Aktywna' : 'Zamknięta', done: voted, votes: aggregate.totals,
     classVotes: (!admin || survey.anonymous) ? {} : aggregate.classVotes,
     voters: (!admin || survey.anonymous) ? [] : aggregate.voters,
@@ -355,7 +355,7 @@ async function feedbackForClient(form, userId, admin) {
   const questions = jparse(form.questions_json, []);
   const done = !!await db.prepare('SELECT 1 FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(form.id, userId);
   return { id: form.id, title: form.title, description: form.description, event: form.related_event || 'Ogólna', relatedEvent: form.related_event,
-    category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.points,
+    category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.anonymous ? 0 : form.points,
     anonymous: !!form.anonymous, questions, done, results: admin ? await buildFeedbackResults(form) : { responses: Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id)).n), avg: 0, classBreakdown: {}, answers: {} } };
 }
 async function eventForClient(event, userId, admin) {
@@ -677,7 +677,7 @@ app.patch('/api/admin/students/:id/active', auth, role('admin'), sameOrigin, wri
 
 app.post('/api/admin/surveys', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), description=bodyText(req.body?.description,2000), type=req.body?.type==='ZWYKŁA'?'ZWYKŁA':'ANONIMOWA';
-  const points=bodyInt(req.body?.points,0,10,1), questions=Array.isArray(req.body?.questions)?req.body.questions.slice(0,12):[];
+  const points=type==='ANONIMOWA'?0:bodyInt(req.body?.points,0,10,1), questions=Array.isArray(req.body?.questions)?req.body.questions.slice(0,12):[];
   if(title.length<2 || !questions.length) return res.status(400).json({message:'Podaj tytuł i co najmniej jedno pytanie.'});
   for (const q of questions) { if(!q || !['single','rating','text'].includes(q.type) || bodyText(q.label,240).length<2 || (q.type==='single' && (!Array.isArray(q.options)||q.options.length<2))) return res.status(400).json({message:'Sprawdź konstrukcję pytań ankiety.'}); }
   const normalized=questions.map((q,i)=>({id:String(q.id||`q${i+1}`).slice(0,32),type:q.type,label:bodyText(q.label,240),required:q.required!==false,options:q.type==='single'?q.options.map(x=>bodyText(x,100)).filter(Boolean).slice(0,8):[]}));
@@ -724,7 +724,7 @@ app.put('/api/admin/feedback/:id', auth, role('admin'), sameOrigin, writeLimiter
   if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id);res.json({ok:true,message:'Formularz zaktualizowano.'});
 });
 function normalizeFeedback(body){
-  const title=bodyText(body?.title,120),description=bodyText(body?.description,2000),category=bodyText(body?.category,60)||'Konsultacje',relatedEvent=bodyText(body?.relatedEvent,120),points=bodyInt(body?.points,0,10,2),questions=Array.isArray(body?.questions)?body.questions.slice(0,12):[],short=!!body?.short,anonymous=body?.anonymous!==false;
+  const title=bodyText(body?.title,120),description=bodyText(body?.description,2000),category=bodyText(body?.category,60)||'Konsultacje',relatedEvent=bodyText(body?.relatedEvent,120),questions=Array.isArray(body?.questions)?body.questions.slice(0,12):[],short=!!body?.short,anonymous=body?.anonymous!==false,points=anonymous?0:bodyInt(body?.points,0,10,2);
   if(title.length<2||!questions.length)return {ok:false,message:'Podaj tytuł i przynajmniej jedno pytanie.'};
   for(const q of questions){if(!q||!['single','rating','text'].includes(q.type)||bodyText(q.label,240).length<2||(q.type==='single'&&(!Array.isArray(q.options)||q.options.length<2)))return {ok:false,message:'Sprawdź konstrukcję pytań formularza.'};}
   const normalized=questions.map((q,i)=>({id:String(q.id||`q${i+1}`).slice(0,32),type:q.type,label:bodyText(q.label,240),required:q.required!==false,options:q.type==='single'?q.options.map(o=>bodyText(o,100)).filter(Boolean).slice(0,8):[]}));
@@ -757,9 +757,27 @@ app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, a
   if(!answers.length || !answers.some(a=>bodyText(a.answer,2000)))return res.status(400).json({message:'Uzupełnij przynajmniej jedną odpowiedź.'});
   if(answers.some(a=>!questions.some(q=>String(q.id)===String(a.questionId))))return res.status(400).json({message:'Nieprawidłowa odpowiedź w formularzu.'});
   for(const q of questions){const answer=answers.find(a=>String(a.questionId)===String(q.id))?.answer||'';if(q.required&& !bodyText(answer,2000))return res.status(400).json({message:`Uzupełnij pytanie: ${q.label}`});if(answer&&q.type==='single'&&!q.options.includes(answer))return res.status(400).json({message:'Wybrana opcja nie należy do ankiety.'});if(answer&&q.type==='rating'&&!['1','2','3','4','5'].includes(String(answer)))return res.status(400).json({message:'Ocena musi mieścić się w skali 1–5.'});}
-  try { await db.transaction(async () =>{await db.prepare('INSERT INTO survey_vote_marks(survey_id,user_id) VALUES(?,?)').run(surveyId,req.user.id);await db.prepare('INSERT INTO survey_votes(survey_id,user_id,answers_json) VALUES(?,?,?)').run(surveyId,survey.anonymous?null:req.user.id,JSON.stringify(answers));await addPoints(req.user.id,'Udział w ankiecie',survey.points);await logAudit(req.user.id,'voted','survey',surveyId,{anonymous:!!survey.anonymous});}).immediate();}
-  catch(err){if(isConstraintError(err))return res.status(409).json({message:'W tej ankiecie możesz zagłosować tylko raz.'});throw err;}
-  res.json({ok:true,message:`Głos oddany. +${survey.points} pkt`,pointsAwarded:survey.points});
+  const anonymous = !!survey.anonymous;
+  const pointsAwarded = anonymous ? 0 : Number(survey.points) || 0;
+  try {
+    await db.transaction(async () => {
+      // Anonymous-mode participation is tracked only to enforce one submission per account.
+      // A fixed sentinel removes the precise per-account timestamp that could be matched to a response.
+      await db.prepare('INSERT INTO survey_vote_marks(survey_id,user_id,created_at) VALUES(?,?,?)')
+        .run(surveyId, req.user.id, anonymous ? 0 : Math.floor(Date.now() / 1000));
+      await db.prepare('INSERT INTO survey_votes(survey_id,user_id,answers_json) VALUES(?,?,?)')
+        .run(surveyId, anonymous ? null : req.user.id, JSON.stringify(answers));
+      // Per-user points and audit rows would create a second, time-correlated identity trail.
+      if (!anonymous) {
+        await addPoints(req.user.id, 'Udział w ankiecie', pointsAwarded);
+        await logAudit(req.user.id, 'voted', 'survey', surveyId, { anonymous: false });
+      }
+    }).immediate();
+  } catch(err) {
+    if(isConstraintError(err)) return res.status(409).json({message:'W tej ankiecie możesz zagłosować tylko raz.'});
+    throw err;
+  }
+  res.json({ok:true,message:anonymous ? 'Głos zapisany. Ta anonimowa ankieta nie przyznaje punktów indywidualnych.' : `Głos oddany. +${pointsAwarded} pkt`,pointsAwarded});
 });
 app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
   const eventId=Number(req.body?.eventId), event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);if(!event||event.status!=='open')return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
@@ -818,9 +836,25 @@ app.post('/api/student/feedback/:id/submit', auth, role('student'), sameOrigin, 
   if(answers.some(a=>!questions.some(q=>String(q.id)===String(a.questionId))))return res.status(400).json({message:'Nieprawidłowa odpowiedź w formularzu.'});
   for(const q of questions){const answer=answers.find(a=>String(a.questionId)===String(q.id))?.answer||'';if(q.required&&!bodyText(answer,2000))return res.status(400).json({message:`Uzupełnij pytanie: ${q.label}`});if(answer&&q.type==='single'&&!q.options.includes(answer))return res.status(400).json({message:'Wybrana opcja nie należy do formularza.'});if(answer&&q.type==='rating'&&!['1','2','3','4','5'].includes(String(answer)))return res.status(400).json({message:'Ocena musi mieścić się w skali 1–5.'});}
   const rating=Number(answers.find(a=>['1','2','3','4','5'].includes(String(a.answer)))?.answer)||null;
-  try { await db.transaction(async () =>{await db.prepare('INSERT INTO feedback_submission_marks(form_id,user_id) VALUES(?,?)').run(formId,req.user.id);await db.prepare('INSERT INTO feedback_responses(form_id,user_id,rating,answers_json) VALUES(?,?,?,?)').run(formId,form.anonymous?null:req.user.id,rating,JSON.stringify(answers));await addPoints(req.user.id,'Przekazanie odpowiedzi zwrotnej',form.points);await logAudit(req.user.id,'submitted','feedback',formId,{anonymous:!!form.anonymous});}).immediate();}
-  catch(err){if(isConstraintError(err))return res.status(409).json({message:'Ten formularz został już przez Ciebie wypełniony.'});throw err;}
-  res.json({ok:true,message:`Odpowiedzi wysłane. +${form.points} pkt`,pointsAwarded:form.points});
+  const anonymous = !!form.anonymous;
+  const pointsAwarded = anonymous ? 0 : Number(form.points) || 0;
+  try {
+    await db.transaction(async () => {
+      // Keep the one-submission guard separate, without a precise timestamp in anonymous mode.
+      await db.prepare('INSERT INTO feedback_submission_marks(form_id,user_id,created_at) VALUES(?,?,?)')
+        .run(formId, req.user.id, anonymous ? 0 : Math.floor(Date.now() / 1000));
+      await db.prepare('INSERT INTO feedback_responses(form_id,user_id,rating,answers_json) VALUES(?,?,?,?)')
+        .run(formId, anonymous ? null : req.user.id, rating, JSON.stringify(answers));
+      if (!anonymous) {
+        await addPoints(req.user.id, 'Przekazanie odpowiedzi zwrotnej', pointsAwarded);
+        await logAudit(req.user.id, 'submitted', 'feedback', formId, { anonymous: false });
+      }
+    }).immediate();
+  } catch(err) {
+    if(isConstraintError(err)) return res.status(409).json({message:'Ten formularz został już przez Ciebie wypełniony.'});
+    throw err;
+  }
+  res.json({ok:true,message:anonymous ? 'Odpowiedzi zapisane. Ten anonimowy formularz nie przyznaje punktów indywidualnych.' : `Odpowiedzi wysłane. +${pointsAwarded} pkt`,pointsAwarded});
 });
 
 app.get('*', async (req,res,next) => { if (req.path.startsWith('/api/')) return res.status(404).json({message:'Nie znaleziono endpointu.'}); res.sendFile(path.join(__dirname,'public','index.html')); });
