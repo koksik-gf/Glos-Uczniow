@@ -14,8 +14,8 @@ if (html.includes("navItem('registrations','Zapisy na wydarzenia')") || html.inc
 if (html.includes('onsubmit="createEvent(event)"')) throw new Error('Formularz wydarzeń powinien używać jawnego obsługiwacza submit.');
 if (!html.includes('addEventListener("submit",createEvent)')) throw new Error('Formularz wydarzeń musi mieć jawnie podpięty submit.');
 
-if (!html.includes('W małej grupie nie jest to gwarancja pełnej anonimowości.')) {
-  throw new Error('Frontend privacy check failed: anonymous survey must explain its limits to students.');
+if (!html.includes('nie gwarantuje pełnej anonimowości') && !html.includes('nie jest gwarancją pełnej anonimowości')) {
+  throw new Error('Frontend privacy check failed: limited-linkability mode must explain its limits.');
 }
 if (!html.includes('osobny znacznik udziału z ID konta') || !html.includes('bez dokładnego czasu')) {
   throw new Error('Frontend privacy check failed: limited-linkability mode must disclose its separate participation marker and reduced timestamp precision.');
