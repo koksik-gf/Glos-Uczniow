@@ -16,12 +16,14 @@
 
 - Produkcyjne uruchomienie wymaga `DATABASE_URL` i poprawnego `APP_BASE_URL`; brak konfiguracji zatrzymuje start zamiast cicho zapisywać dane do efemerycznego SQLite.
 - Sesje korzystają z losowego tokenu, w bazie przechowywany jest jego SHA-256, a cookie produkcyjne ma `HttpOnly`, `Secure`, `SameSite=Lax` i prefiks `__Host-`.
+- Nowe ankiety i formularze w trybie „ograniczone powiązanie” zapisują odpowiedź bez `user_id`; osobny znacznik jednokrotnego udziału zachowuje ID konta, ale bez dokładnego czasu. Dla tych odpowiedzi nie są zapisywane indywidualne punkty ani wpis audytowy. Nie jest to gwarancja pełnej anonimowości.
 - Żądania zmieniające stan z panelu administratora i ucznia wymagają uwierzytelnienia, właściwej roli, kontroli `Origin` i limitera żądań.
 - API ma `Cache-Control: no-store` dla odpowiedzi zawierających dane kont, ankiet i aktywności.
 - Na gałęzi migracyjnej włączono CSP w trybie `Report-Only`; kontrola `scripts/check-frontend.js` zabezpiecza konfigurację przed przypadkowym usunięciem. Polityka nie blokuje jeszcze skryptów inline i nie jest równoznaczna z egzekwowaniem restrykcyjnej CSP.
 - PIN-y są haszowane bcrypt; jednorazowe linki resetowania są przechowywane jako SHA-256, a sekret tokenu w kolejce jest szyfrowany AES-256-GCM.
 - Aktywacja konta ucznia, oddawanie głosu, zapis na wydarzenie i użycie tokenu resetu są objęte transakcjami oraz testami scenariuszy współbieżnych.
 - W testach CI baza testowa jest ograniczona do jawnie dozwolonych baz lokalnych; testy odmawiają połączenia z hostami zewnętrznymi i nazwami baz produkcyjnych.
+- Projekt harmonogramu retencji i protokół akceptacji przygotowano w `docs/DATA_RETENTION_AND_ANONYMITY.md`; wartości pozostają propozycją do decyzji szkoły, a automatyczne kasowanie danych głównych nie zostało włączone.
 
 ## 3. Znaleziska naprawione na gałęzi migracyjnej
 
@@ -50,9 +52,9 @@ Testy PostgreSQL sprawdzają odrzucenie unieważnionej wiadomości, reset przez 
 
 Licznik błędnych prób logowania był aktualizowany na podstawie wartości odczytanej wcześniej; równoczesne żądania mogły nadpisywać sobie wynik. Zmieniono go na atomowe `failed_attempts=failed_attempts+1` z `RETURNING` i dodano test równoczesnych błędnych prób.
 
-### 3.5. Dokładniejsze komunikaty o anonimowości
+### 3.5. Dokładniejsze komunikaty o ograniczonym powiązaniu
 
-Frontend nie obiecuje już pełnej anonimowości. Wyjaśnia, że treść odpowiedzi nie zawiera identyfikatora konta, ale system zapisuje osobno znacznik udziału, a w małej grupie metadane mogą pozwalać na domysły.
+Frontend nie obiecuje pełnej anonimowości. Tryb w interfejsie jest opisany jako „ograniczone powiązanie”: treść odpowiedzi nie zawiera identyfikatora konta, ale system przechowuje osobny znacznik udziału z ID konta. W małych grupach lub w sytuacjach, gdy znane są informacje zewnętrzne, nadal można próbować wywnioskować autora.
 
 
 ### 3.6. Minimalna długość PIN-u administratora
@@ -70,6 +72,17 @@ W repozytorium dodano \`.dockerignore\`, wykluczający pliki środowiskowe i sek
 
 Endpoint \`/api/student/event-feedback\` sprawdza teraz w transakcji, czy konto ma zapis na wydarzenie, zanim zapisze opinię, naliczy punkty i utworzy wpis audytowy. Test integracyjny sprawdza, że niezapisany uczeń otrzymuje 403 i nie dostaje punktów, a zapisany uczeń może wysłać opinię.
 
+### 3.10. Ograniczenie śladów identyfikacyjnych w odpowiedziach o ograniczonym powiązaniu
+
+Dla nowych odpowiedzi w trybie ograniczonego powiązania:
+- rekord `survey_votes` / `feedback_responses` ma `user_id = NULL`;
+- osobny znacznik `survey_vote_marks` / `feedback_submission_marks` nadal przechowuje ID konta w celu wymuszenia jednej odpowiedzi, ale `created_at = 0` (brak dokładnego czasu udziału);
+- nie są tworzone indywidualne wpisy `points_log` ani `audit_log` dla oddania takiej odpowiedzi;
+- frontend nazywa ten tryb „OGRANICZONE POWIĄZANIE”, pokazuje ograniczenia i nie obiecuje pełnej anonimowości;
+- testy integracyjne sprawdzają brak powiązanych punktów/audytu i poprawność znacznika, a testy trybu zwykłego potwierdzają zachowanie dotychczasowego przypisywania odpowiedzi do kont.
+
+Nie zmieniano wstecz historycznych rekordów. Starsze odpowiedzi zachowują wcześniejsze znaczniki czasu, punkty i wpisy dziennika. Nie wolno przedstawiać ich jako pozbawionych możliwości korelacji.
+
 ### 3.9. Niejednoznaczne przypominanie kodu ucznia
 
 Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po normalizacji dopasowują się do dokładnie jednego aktywnego konta w podanej klasie i z podanym adresem. Przy wielu identycznych dopasowaniach zachowuje ogólną odpowiedź, ale nie wysyła kodu żadnemu z kont. Dodano testy obu przypadków.
@@ -78,8 +91,8 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 
 | Priorytet | Obszar | Stan / wymagane działanie |
 |---|---|---|
-| **Bloker przed prawdziwymi danymi** | Retencja i usuwanie | Brak zatwierdzonego harmonogramu retencji i procedury usuwania/anonimizacji kont oraz powiązanej aktywności. Szkoła musi określić okresy przechowywania i odpowiedzialną osobę. |
-| **Bloker przed deklaracją anonimowości** | Ankiety i formularze anonimowe | Treść odpowiedzi ma `user_id = NULL`, ale osobne znaczniki udziału mają identyfikator ucznia i czas utworzenia. W małej grupie dokładność czasu i kolejność wpisów mogą umożliwiać korelację. To nie jest gwarancja anonimowości wobec operatora bazy. Potrzebna jest decyzja szkoły co do modelu ankiet i języka obietnic dla uczniów. |
+| **Bloker przed prawdziwymi danymi** | Retencja i usuwanie | Przygotowano projekt harmonogramu, inwentaryzację i protokół akceptacji w `docs/DATA_RETENTION_AND_ANONYMITY.md`. Okresy nie są zatwierdzone przez szkołę/IOD, a automatyczne kasowanie danych głównych nie jest włączone. Przed użyciem prawdziwych danych szkoła musi określić okresy, właściciela procesu, wyjątki i sposób obsługi żądań osób, których dane dotyczą. |
+| **Bloker przed deklaracją pełnej anonimowości** | Ankiety i formularze o ograniczonym powiązaniu | Dla nowych odpowiedzi `user_id = NULL`; znacznik jednorazowego udziału zachowuje ID ucznia, ale ma `created_at = 0`. Nie ma indywidualnych punktów ani wpisu audytowego za taką odpowiedź, a panel nie pokazuje listy osób ani frekwencji klas. Nadal możliwe są wnioski z treści odpowiedzi, małej liczby respondentów, zewnętrznej wiedzy lub dostępu operatora do bazy. To nie jest pełna anonimizacja. Szkoła musi zatwierdzić model i komunikat dla uczniów. Historyczne rekordy zachowują poprzednie metadane. |
 | **Wysoki** | Content Security Policy | Naprawiono pierwszy etap: `helmet` ustawia CSP `Report-Only` na gałęzi migracyjnej, a `scripts/check-frontend.js` sprawdza obecność tej konfiguracji. Polityka dopuszcza obecny inline JavaScript (`'unsafe-inline'`) i nie egzekwuje ograniczeń; nie należy jej przedstawiać jako pełnej ochrony przed XSS. Kolejny etap: przenieść skrypt i obsługę zdarzeń do bezpiecznego modelu z nonce/hash lub zewnętrznych plików, zebrać naruszenia, następnie wdrożyć CSP w trybie egzekwowania. |
 | **Wysoki** | Administrator i MFA | Panel administratora uwierzytelnia przez e-mail + numeryczny PIN; brak drugiego składnika. Przed użyciem szkolnym potrzebna jest decyzja o MFA lub innym silniejszym mechanizmie oraz formalny właściciel konta administratora. |
 | **Średni** | Rate limiting | `express-rate-limit` korzysta z pamięci procesu, więc limity resetują się po restarcie i nie są współdzielone pomiędzy instancjami. Dla aktualnego pojedynczego stagingu to ograniczenie, ale przed skalowaniem potrzebny jest wspólny store (np. Redis/Valkey) i przegląd limitów dla wspólnego szkolnego Wi-Fi. |
@@ -99,8 +112,8 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 ## 6. Kryteria zamknięcia audytu
 
 1. Wszystkie nowe testy CI przechodzą na aktualnym HEAD.
-2. Model ankiet anonimowych i formularzy zostaje zatwierdzony przez szkołę; interfejs nie składa silniejszej obietnicy niż rzeczywiste właściwości systemu.
-3. Szkoła zatwierdza retencję, usuwanie/anonimizację, informację o przetwarzaniu i właściciela konta administratora.
+2. Model „ograniczonego powiązania” i komunikaty dla uczniów zostają zatwierdzone przez szkołę/IOD; interfejs nie składa silniejszej obietnicy niż rzeczywiste właściwości systemu.
+3. Szkoła zatwierdza harmonogram retencji, usuwanie/anonimizację, informację o przetwarzaniu, wyjątki, retencję backupów i właściciela procesu.
 4. Decyzja o MFA / zabezpieczeniu administratora zostaje wdrożona i przetestowana.
 5. CSP Report-Only jest aktywne na gałęzi migracyjnej; tryb egzekwowania pozostaje otwarty do czasu refaktoryzacji inline JavaScript i obsługi zdarzeń.
 6. Rzeczywisty backup i test lokalnego odtworzenia są udokumentowane; staging deploy i health check `/api/health` przeszły 23.11.2026. Nadal wymagany jest interaktywny test logowania administratora w przeglądarce.
