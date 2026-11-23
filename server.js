@@ -56,7 +56,25 @@ if (isProd && !configuredOrigin) {
 app.disable('x-powered-by');
 // Docelowy hosting działa za jednym zaufanym reverse proxy.
 if (process.env.TRUST_PROXY === '1' || process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
-app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+// CSP w trybie Report-Only pozwala wykrywać naruszenia bez blokowania obecnego interfejsu.
+app.use(helmet({
+  contentSecurityPolicy: {
+    reportOnly: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      baseUri: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      formAction: ["'self'"],
+      imgSrc: ["'self'", "data:", "https:"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      connectSrc: ["'self'"],
+      upgradeInsecureRequests: isProd ? [] : null,
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}));
 // Dane sesji, uczniów i ankiet nie mogą być przechowywane w cache HTTP.
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store, private, max-age=0'); res.set('Pragma', 'no-cache'); next(); });
 app.use(express.json({ limit: '300kb' }));
