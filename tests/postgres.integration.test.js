@@ -702,6 +702,14 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
 
     // Reversible archive: preserve submitted data, hide archived objects from students,
     // reject student actions while archived, and allow the administrator to restore them.
+    // The earlier PIN-reset test deliberately revoked studentCookieA.
+    // Authenticate again with the new PIN returned by the successful one-time reset.
+    const archiveStudentLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', code: 'STU-TEST-001', pin: resetWinner.pin },
+    });
+    assert.equal(archiveStudentLogin.response.status, 200, 'Uczeń powinien móc zalogować się nowym PIN-em przed testem archiwum.');
+    const archiveStudentCookie = archiveStudentLogin.response.headers.get('set-cookie').split(';', 1)[0];
     const archiveSurveyId = (await db.prepare(
       'INSERT INTO surveys(title,questions_json,created_by) VALUES(?,?,?)'
     ).run('Ankieta archiwizacji', JSON.stringify([{ id: 'q1', type: 'single', label: 'Wybór', options: ['Tak', 'Nie'], required: true }]), adminId)).lastInsertRowid;
@@ -741,7 +749,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
 
     const forbiddenArchive = await request('/api/admin/archive/survey/' + archiveSurveyId, {
       method: 'PATCH',
-      cookie: studentCookieA,
+      cookie: archiveStudentCookie,
       body: { archived: true },
     });
     assert.equal(forbiddenArchive.response.status, 403, 'Uczeń nie może archiwizować danych.');
@@ -757,7 +765,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       assert.equal(Number(stored.archived), 1, 'Flaga archiwizacji powinna zostać zapisana dla: ' + item.type);
     }
 
-    const archivedStudentState = await request('/api/state', { cookie: studentCookieA });
+    const archivedStudentState = await request('/api/state', { cookie: archiveStudentCookie });
     assert.equal(archivedStudentState.response.status, 200);
     assert.equal(archivedStudentState.data.surveys.some(item => Number(item.id) === Number(archiveSurveyId)), false,
       'Uczeń nie powinien widzieć zarchiwizowanej ankiety.');
@@ -771,19 +779,19 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       'Uczeń nie powinien widzieć zarchiwizowanego rezultatu.');
 
     const archivedVoteAttempt = await request('/api/student/vote', {
-      method: 'POST', cookie: studentCookieA, body: { surveyId: archiveSurveyId, answers: [{ questionId: 'q1', answer: 'Nie' }] },
+      method: 'POST', cookie: archiveStudentCookie, body: { surveyId: archiveSurveyId, answers: [{ questionId: 'q1', answer: 'Nie' }] },
     });
     assert.equal(archivedVoteAttempt.response.status, 409, 'Nie można głosować w zarchiwizowanej ankiecie.');
     const archivedEventSignup = await request('/api/student/register', {
-      method: 'POST', cookie: studentCookieA, body: { eventId: archiveEventId },
+      method: 'POST', cookie: archiveStudentCookie, body: { eventId: archiveEventId },
     });
     assert.equal(archivedEventSignup.response.status, 409, 'Nie można zapisać się na zarchiwizowane wydarzenie.');
     const archivedFeedbackSubmit = await request('/api/student/feedback/' + archiveFeedbackId + '/submit', {
-      method: 'POST', cookie: studentCookieA, body: { answers: [{ questionId: 'q1', answer: 'Nowa odpowiedź' }] },
+      method: 'POST', cookie: archiveStudentCookie, body: { answers: [{ questionId: 'q1', answer: 'Nowa odpowiedź' }] },
     });
     assert.equal(archivedFeedbackSubmit.response.status, 409, 'Nie można wypełnić zarchiwizowanego formularza.');
     const archivedIdeaSupport = await request('/api/student/ideas/' + archiveIdeaId + '/support', {
-      method: 'POST', cookie: studentCookieA, body: {},
+      method: 'POST', cookie: archiveStudentCookie, body: {},
     });
     assert.equal(archivedIdeaSupport.response.status, 404, 'Nie można poprzeć zarchiwizowanego pomysłu.');
 
@@ -817,7 +825,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       assert.equal(Number(stored.archived), 0, 'Rekord powinien zostać przywrócony: ' + item.type);
     }
 
-    const restoredStudentState = await request('/api/state', { cookie: studentCookieA });
+    const restoredStudentState = await request('/api/state', { cookie: archiveStudentCookie });
     assert.ok(restoredStudentState.data.surveys.some(item => Number(item.id) === Number(archiveSurveyId)),
       'Przywrócona ankieta powinna wrócić do widoku ucznia.');
     assert.ok(restoredStudentState.data.events.some(item => Number(item.id) === Number(archiveEventId)),
