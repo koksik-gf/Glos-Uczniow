@@ -221,7 +221,7 @@ function sidebar(){
 function mobileNav(){const ids=state.role==='admin'?['dash','surveys','ideas','events','feedback','impact']:['start','surveys','ideas','events','feedback','impact'];const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Odpowiedzi zwrotne',ideas:'Pomysły',impact:'Wpływ'};return `<nav class="mobile-nav" aria-label="Nawigacja mobilna">${ids.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${id==='feedback'?'Odpowiedzi<br>zwrotne':labels[id]}</span></button>`).join('')}</nav>`}
 function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions"><span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':esc(state.student.name)}</span></div></div>${content}</main>${mobileNav()}</div>`}
 function hasVotedSurvey(id){return Array.isArray(state.student.surveyVotes)&&state.student.surveyVotes.includes(id)}
-function cardSurvey(s){const voted=hasVotedSurvey(s.id);return `<div class="card survey-card ${voted?'is-done':''}"><div class="survey-topline"><div class="survey-icon">✓</div><div class="survey-labels"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span><span class="tag">${s.type==='ANONIMOWA'?'bez punktów indywidualnych':s.points?`+${s.points} pkt`:''}</span></div>${voted?'<span class="survey-done">ODDANO ✓</span>':''}</div><h3>${esc(s.title)}</h3><p class="muted survey-desc">${esc(s.desc)}</p><div class="survey-meta"><span>${s.questions} ${s.questions===1?'pytanie':'pytania'}</span><span>⏱ ${s.questions<=2?'1–2':'3–5'} min</span><span>•</span><span>${s.type==='ANONIMOWA'?'ograniczone powiązanie z kontem':'udział zapisany'}</span></div><div class="survey-cta">${voted?'<span class="muted">Dziękujemy za udział w tej ankiecie.</span>':'<button class="btn red" onclick="openSurvey('+s.id+')">Otwórz ankietę <span aria-hidden="true">→</span></button>'}</div></div>`}
+function cardSurvey(s){const voted=hasVotedSurvey(s.id);return `<div class="card survey-card ${voted?'is-done':''}"><div class="survey-topline"><div class="survey-icon">✓</div><div class="survey-labels"><span class="tag ${s.anonymous?'red':''}">${s.anonymous?'OGRANICZONE POWIĄZANIE':s.type}</span><span class="tag">${s.anonymous?'bez punktów indywidualnych':s.points?`+${s.points} pkt`:''}</span></div>${voted?'<span class="survey-done">ODDANO ✓</span>':''}</div><h3>${esc(s.title)}</h3><p class="muted survey-desc">${esc(s.desc)}</p><div class="survey-meta"><span>${s.questions} ${s.questions===1?'pytanie':'pytania'}</span><span>⏱ ${s.questions<=2?'1–2':'3–5'} min</span><span>•</span><span>${s.anonymous?'ograniczone powiązanie z kontem':'udział zapisany'}</span></div><div class="survey-cta">${voted?'<span class="muted">Dziękujemy za udział w tej ankiecie.</span>':'<button class="btn red" onclick="openSurvey('+s.id+')">Otwórz ankietę <span aria-hidden="true">→</span></button>'}</div></div>`}
 function startPage(){let active=state.surveys.filter(s=>!hasVotedSurvey(s.id)).length;return layout(`
 <div class="hero"><div><div class="eyebrow" style="color:#f26b73">TWOJA SZKOŁA. TWÓJ GŁOS.</div><h2>Cześć, ${esc(state.student.name.split(' ')[0])} 👋</h2><p>Sprawdź, co dzieje się w szkole, wyraź opinię i zobacz, jaki wpływ mają głosy uczniów.</p></div><div class="big7">7</div></div>
 <div class="section-head"><h2>Twoja aktywność</h2></div>
@@ -242,7 +242,7 @@ function surveysPage(){
    if(!admin) return cardSurvey(s);
    const total=Object.values(s.votes||{}).reduce((a,b)=>a+b,0);
    return `<div class="card">
-      <div class="row"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span><span class="tag">${s.status}</span></div>
+      <div class="row"><span class="tag ${s.anonymous?'red':''}">${s.anonymous?'OGRANICZONE POWIĄZANIE':s.type}</span><span class="tag">${s.status}</span></div>
       <h3>${esc(s.title)}</h3><p class="muted">${esc(s.desc)}</p>
       <div class="mini-grid">
         <div class="mini-stat"><span class="muted">Głosów</span><b>${total}</b></div>
@@ -252,7 +252,7 @@ function surveysPage(){
       <div class="admin-tools">
         <button class="btn red" onclick="adminSurveyView(${s.id})">👁 Podgląd</button>
         <button class="btn ghost" onclick="adminSurveyStats(${s.id})">📊 Statystyki</button>
-        ${s.type==='ZWYKŁA'?`<button class="btn ghost" onclick="adminSurveyVoters(${s.id})">👤 Kto głosował</button>`:`<button class="btn ghost" onclick="adminAnonymousInfo(${s.id})">🔒 Anonimowość</button>`}
+        ${!s.anonymous?`<button class="btn ghost" onclick="adminSurveyVoters(${s.id})">👤 Kto głosował</button>`:`<button class="btn ghost" onclick="adminAnonymousInfo(${s.id})">🔒 Anonimowość</button>`}
         <button class="btn ghost" onclick="toggleSurvey(${s.id})">${s.status==='Aktywna'?'Zamknij ankietę':'Otwórz ponownie'}</button>
       </div>
    </div>`;
@@ -452,7 +452,7 @@ function adminSurveyView(id){
    ${s.questionSet?`<div class="section-head"><h3 style="margin:0">Struktura ankiety</h3></div><div class="question-list">${s.questionSet.map(questionPreview).join('')}</div>`:''}
    <div class="admin-tools">
      <button class="btn red" onclick="adminSurveyStats(${id})">📊 Statystyki</button>
-     ${s.type==='ZWYKŁA'?`<button class="btn ghost" onclick="adminSurveyVoters(${id})">👤 Kto głosował</button>`:''}
+     ${!s.anonymous?`<button class="btn ghost" onclick="adminSurveyVoters(${id})">👤 Kto głosował</button>`:''}
    </div>
    <div class="section-head"><h3 style="margin:0">Odpowiedzi</h3><span class="muted">${total} głosów</span></div>
    ${Object.entries(s.votes||{}).map(([k,v])=>`<div class="item"><div class="row"><b>${esc(k)}</b><span>${v} (${total?Math.round(v/total*100):0}%)</span></div><div class="progress"><i style="width:${total?Math.round(v/total*100):0}%"></i></div></div>`).join('')}
@@ -475,7 +475,7 @@ function adminSurveyStats(id){
 }
 function adminSurveyVoters(id){
  const s=state.surveys.find(x=>x.id===id);
- if(s.type==='ANONIMOWA'){adminAnonymousInfo(id);return;}
+ if(s.anonymous){adminAnonymousInfo(id);return;}
  openModal('Kto oddał głos — ankieta zwykła',`
    <div class="notice">Ta ankieta nie jest anonimowa. Administrator może zobaczyć listę osób, które oddały głos, ale widok nie ujawnia treści ich odpowiedzi w tej becie.</div>
    <div class="vote-list">${(s.voters||[]).map(v=>`<div class="vote-row"><span>${esc(v.name)}</span><b>${esc(v.class)}</b></div>`).join('')||'<div class="muted">Brak zapisanych głosujących.</div>'}</div>
@@ -484,7 +484,7 @@ function adminSurveyVoters(id){
 function adminAnonymousInfo(id){
  const s=state.surveys.find(x=>x.id===id);
  const total=Object.values(s.votes||{}).reduce((a,b)=>a+b,0);
- openModal('Anonimowa ankieta — podgląd administratora',`
+ openModal('Ankieta — ograniczone powiązanie',`
    <div class="notice"><b>Treść głosu nie zawiera identyfikatora konta, a panel administratora nie pokazuje listy autorów ani frekwencji według klas.</b><br>System przechowuje osobny znacznik udziału z ID konta, ale bez dokładnego czasu. Dla głosu anonimowego nie zapisuje indywidualnych punktów ani wpisu dziennika. Nadal jest to ograniczenie możliwości powiązania, a nie gwarancja pełnej anonimowości wobec operatora bazy.</div>
    <div class="mini-grid" style="margin-top:12px">
      <div class="mini-stat"><span class="muted">Oddane głosy</span><b>${total}</b></div>
@@ -640,7 +640,7 @@ function openSurvey(id){
   if(q.type==='text') return `<div class="survey-question"><div class="question-number">0${i+1}</div><div class="question-content"><label>Pytanie ${i+1} ${required}<span class="question-label">${esc(q.label)}</span><textarea data-survey-q="${q.id}" placeholder="Twoja odpowiedź…"></textarea></label></div></div>`;
   return `<div class="survey-question"><div class="question-number">0${i+1}</div><div class="question-content"><label>Pytanie ${i+1} ${required}<span class="question-label">${esc(q.label)}</span><select data-survey-q="${q.id}"><option value="">Wybierz odpowiedź</option>${(q.options||['Tak','Nie','Nie wiem']).map(o=>`<option>${esc(o)}</option>`).join('')}</select></label></div></div>`;
  }).join('');
- openModal(esc(s.title),`<div class="survey-modal-intro"><div class="survey-modal-badges"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span>${s.type==='ANONIMOWA'?'<span class="tag">bez punktów indywidualnych</span>':`<span class="tag">+${s.points} pkt</span>`}<span class="tag">${qs.length} ${qs.length===1?'pytanie':'pytań'}</span></div><p>${esc(s.desc)}</p></div><form class="form survey-form" onsubmit="answerSurvey(event,${id})"><div class="survey-question-list">${fields}</div><button class="btn red survey-submit">Oddaj odpowiedzi <span aria-hidden="true">→</span></button></form><div class="notice">${s.type==='ANONIMOWA'?'🔒 Odpowiedź nie zawiera identyfikatora konta. Aby zablokować ponowne głosowanie, system przechowuje osobny znacznik udziału z ID konta, ale bez dokładnego czasu. Nie zapisuje punktów ani indywidualnego wpisu dziennika dla takiego głosu. To ogranicza możliwość powiązania, ale nie gwarantuje pełnej anonimowości wobec administratora bazy.':'✓ Twój udział jest zapisywany wraz z kontem, aby zapobiec wielokrotnemu głosowaniu.'}</div>`);
+ openModal(esc(s.title),`<div class="survey-modal-intro"><div class="survey-modal-badges"><span class="tag ${s.anonymous?'red':''}">${s.anonymous?'OGRANICZONE POWIĄZANIE':s.type}</span>${s.anonymous?'<span class="tag">bez punktów indywidualnych</span>':`<span class="tag">+${s.points} pkt</span>`}<span class="tag">${qs.length} ${qs.length===1?'pytanie':'pytań'}</span></div><p>${esc(s.desc)}</p></div><form class="form survey-form" onsubmit="answerSurvey(event,${id})"><div class="survey-question-list">${fields}</div><button class="btn red survey-submit">Oddaj odpowiedzi <span aria-hidden="true">→</span></button></form><div class="notice">${s.anonymous?'🔒 Odpowiedź nie zawiera identyfikatora konta. Aby zablokować ponowne głosowanie, system przechowuje osobny znacznik udziału z ID konta, ale bez dokładnego czasu. Nie zapisuje punktów ani indywidualnego wpisu dziennika dla takiego głosu. To ogranicza możliwość powiązania, ale nie gwarantuje pełnej anonimowości wobec administratora bazy.':'✓ Twój udział jest zapisywany wraz z kontem, aby zapobiec wielokrotnemu głosowaniu.'}</div>`);
 }
 async function answerSurvey(e,id){e.preventDefault();if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const s=state.surveys.find(x=>x.id===id);if(!s)return;if(hasVotedSurvey(id)){closeModal();toast('W tej ankiecie możesz zagłosować tylko raz.');return;}const qs=s.questionSet||[];for(const q of qs.filter(q=>q.required)){const el=document.querySelector(`[data-survey-q="${q.id}"]`);if(!el||!el.value){alert('Uzupełnij wszystkie wymagane pytania.');return;}}const answers=qs.map(q=>({questionId:q.id,answer:document.querySelector(`[data-survey-q="${q.id}"]`)?.value||''}));try{const result=await api('/api/student/vote',{method:'POST',body:{surveyId:id,answers}});closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
 async function joinEvent(id){if(state.mode==='preview'){toast('Podgląd ucznia jest tylko do odczytu.');return}const e=state.events.find(x=>Number(x.id)===Number(id));if(!e)return;if(e.joined){eventFilter='mine';state.page='events';render();toast('Jesteś już zapisany na to wydarzenie.');return}if(e.status!=='Otwarte'){toast('Zapisy na to wydarzenie są zamknięte.');return}const capacity=Number(e.capacity)||0;if(capacity>0&&(e.registrations||[]).length>=capacity){toast('To wydarzenie nie ma już wolnych miejsc.');return}try{const result=await api('/api/student/register',{method:'POST',body:{eventId:id}});await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
@@ -658,7 +658,7 @@ function newSurvey(){
   <form class="form" onsubmit="createSurvey(event)">
    <label>Tytuł<input id="nt" placeholder="np. Czy chcesz szkolny turniej?" required></label>
    <label>Opis<input id="nd" placeholder="Krótki opis ankiety" required></label>
-   <label>Typ<select id="nty"><option>ANONIMOWA</option><option>ZWYKŁA</option></select></label>
+   <label>Typ<select id="nty"><option value="ANONIMOWA">Ograniczone powiązanie</option><option value="ZWYKŁA">Zwykła — udział przypisany do konta</option></select></label>
    <label>Punkty (tylko dla ankiet zwykłych)<input id="np" type="number" value="1" min="0"></label>
    <div class="notice">Ankiety anonimowe nie przyznają punktów indywidualnych. To celowe: zapis punktów przy koncie mógłby ułatwić powiązanie ucznia z odpowiedzią.</div>
    <div class="section-head"><h3 style="margin:0">Pytania ankiety</h3></div>
