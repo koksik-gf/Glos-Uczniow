@@ -7,9 +7,10 @@
 
 - Przegląd dotyczy kodu w gałęzi migracyjnej, a nie wdrożenia `main`.
 - Nie odczytywano danych osobowych uczniów z produkcyjnej ani stagingowej bazy.
-- 22.11.2026 wykonano lokalny test odtworzenia rzeczywistego archiwum `pg_dump` do dedykowanej, pustej bazy PostgreSQL 16: suma SHA-256 poprawna, `pg_restore` zakończony kodem 0, odtworzono 19/19 tabel oraz wykryto 1 konto administratora i 2 konta uczniów. Test nie używał `DROP` ani `--clean` i nie wypisywał danych osobowych ani danych logowania. Potwierdza to odtwarzalność tego archiwum, ale nie kompletność docelowego zestawu danych produkcyjnych. Test logowania administratora w przeglądarce i staging health check pozostają otwarte.
-- Ostatni znany odczyt stagingu zgłaszał `recovery.mail configured: no`; konfigurację SMTP i dostarczenie wiadomości trzeba ponownie zweryfikować przed uruchomieniem odzyskiwania PIN-u.
-- Produkcja nadal wskazuje na `main` i ma włączone automatyczne wdrożenia. Zmiany audytowe nie zostały wdrożone na produkcję.
+- 22.11.2026 wykonano lokalny test odtworzenia rzeczywistego archiwum `pg_dump` do dedykowanej, pustej bazy PostgreSQL 16: suma SHA-256 poprawna, `pg_restore` zakończony kodem 0, odtworzono 19/19 tabel oraz wykryto 1 konto administratora i 2 konta uczniów. Test nie używał `DROP` ani `--clean` i nie wypisywał danych osobowych ani danych logowania. Potwierdza to odtwarzalność tego archiwum, ale nie kompletność docelowego zestawu danych produkcyjnych.
+- 23.11.2026 wdrożono na staging commit `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` (deploy `dep-dc24dmrl550s73838tmg`, status `live`). Usługa wystartowała na porcie 10000 i Render oznaczył deploy jako gotowy; przy skonfigurowanym HTTP health check `/api/health` oznacza to przejście kontroli gotowości aplikacji i zależności bazy. W logach po starcie nie znaleziono poziomu error ani odpowiedzi HTTP 500/502/503/504 w sprawdzonym oknie. Interaktywne logowanie w przeglądarce pozostaje do sprawdzenia.
+- Po wdrożeniu 23.11 staging nadal zgłasza `recovery.mail configured: no`; konfiguracji dostawcy i dostarczenia wiadomości nie potwierdzono.
+- Usługa demo/legacy `glos-uczniow-slo7-demo` nadal wskazuje na `main` i ma włączone automatyczne wdrożenia. Nie zmieniono tej usługi ani gałęzi `main`.
 
 ## 2. Zabezpieczenia potwierdzone w kodzie
 
@@ -89,9 +90,10 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 
 ## 5. Testy i walidacja
 
-- Dla HEAD \`83d52c01ce3d19b9dafe0ecdff70e1041f4202b3\` workflow PostgreSQL w kontekście PR zakończył się **success**: testy składni i integracji na PostgreSQL 16, \`npm audit --audit-level=high\` oraz produkcyjny build Docker: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/45059974539.
-- Test bootstrapu administratora w kontekście PR dla tego samego HEAD zakończył się **success**: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/45059974583.
-- Równoległy workflow push PostgreSQL dla HEAD \`83d52c01ce3d19b9dafe0ecdff70e1041f4202b3\` również zakończył się **success**: https://github.com/koksik-gf/Glos-Uczniow/actions/runs/45059969300.
+- Dla wcześniejszego HEAD `83d52c01ce3d19b9dafe0ecdff70e1041f4202b3` workflow PR PostgreSQL, bootstrap administratora i workflow push zakończyły się **success** (uruchomienia historyczne: 45059974539, 45059974583 i 45059969300).
+- Dla aktualnego kodowego HEAD `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` dnia 23.11.2026 workflow PostgreSQL zakończył się **success**: testy składni i integracji PostgreSQL 16, `npm audit --audit-level=high` oraz build obrazu Docker (run 45189148149).
+- Dla tego samego HEAD test bootstrapu administratora zakończył się **success** (run 45189148037).
+- Deploy stagingu dla tego HEAD zakończył się `live`; logi potwierdzają start aplikacji. Publiczne wywołanie endpointu z zewnętrznej sesji przeglądarkowej nie było dostępne, natomiast kontrola Render `/api/health` przeszła.
 - Testy CI korzystają z odizolowanego PostgreSQL 16 i nie są testem połączenia ani odtworzenia danych z bazy Render. Wykonany lokalny test archiwum opisano w sekcji 1.
 
 ## 6. Kryteria zamknięcia audytu
@@ -101,7 +103,7 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 3. Szkoła zatwierdza retencję, usuwanie/anonimizację, informację o przetwarzaniu i właściciela konta administratora.
 4. Decyzja o MFA / zabezpieczeniu administratora zostaje wdrożona i przetestowana.
 5. CSP Report-Only jest aktywne na gałęzi migracyjnej; tryb egzekwowania pozostaje otwarty do czasu refaktoryzacji inline JavaScript i obsługi zdarzeń.
-6. Rzeczywisty backup i test lokalnego odtworzenia są wykonane; nadal wymagane są staging health check oraz test administratora w przeglądarce.
+6. Rzeczywisty backup i test lokalnego odtworzenia są udokumentowane; staging deploy i health check `/api/health` przeszły 23.11.2026. Nadal wymagany jest interaktywny test logowania administratora w przeglądarce.
 7. Konfiguracja recovery e-mail przechodzi test dostarczenia i resetu.
 
 **Wniosek:** kod zawiera solidne mechanizmy uwierzytelniania, kontroli ról, transakcji i ochrony sesji, ale przed przekazaniem aplikacji uczniom pozostają istotne kwestie prywatności i operacyjnego bezpieczeństwa. PR nr 7 nie powinien być scalany do `main`, dopóki kryteria powyżej nie zostaną spełnione i zatwierdzone.
