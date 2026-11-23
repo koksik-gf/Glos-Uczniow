@@ -17,8 +17,14 @@ if (!html.includes('addEventListener("submit",createEvent)')) throw new Error('F
 if (!html.includes('W małej grupie nie jest to gwarancja pełnej anonimowości.')) {
   throw new Error('Frontend privacy check failed: anonymous survey must explain its limits to students.');
 }
-if (!html.includes('System przechowuje osobne znaczniki udziału')) {
-  throw new Error('Frontend privacy check failed: anonymous survey must disclose separate participation marks.');
+if (!html.includes('osobny znacznik udziału z ID konta') || !html.includes('bez dokładnego czasu')) {
+  throw new Error('Frontend privacy check failed: limited-linkability mode must disclose its separate participation marker and reduced timestamp precision.');
+}
+if (!html.includes('OGRANICZONE POWIĄZANIE')) {
+  throw new Error('Frontend privacy check failed: surveys must not be labelled as fully anonymous.');
+}
+if (!html.includes('nie jest gwarancją pełnej anonimowości') && !html.includes('nie gwarantuje pełnej anonimowości')) {
+  throw new Error('Frontend privacy check failed: limits of anonymity must be disclosed.');
 }
 if (!html.includes("state.role==='admin'?'Panel samorządu':esc(state.student.name)")) {
   throw new Error('Frontend security check failed: student name in the layout must be HTML-escaped.');
@@ -39,6 +45,9 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
 if (!server.includes('reportOnly: true')) throw new Error('CSP powinna być włączona przynajmniej w trybie Report-Only.');
+if (!server.includes("anonymous ? 0 : Math.floor(Date.now() / 1000)")) throw new Error('Privacy check failed: anonymous participation markers must not store precise timestamps.');
+if (!server.includes('if (!anonymous) {\n        await addPoints')) throw new Error('Privacy check failed: anonymous submissions must not create account-linked points.');
+if (!server.includes('if (!anonymous) {\n        await addPoints') || !server.includes("logAudit(req.user.id, 'voted'")) throw new Error('Privacy check failed: non-anonymous audit trail must remain explicit.');
 const adminSetup = fs.readFileSync(path.join(__dirname, 'setup-admin.js'), 'utf8');
 const adminRotation = fs.readFileSync(path.join(__dirname, 'set-admin-credentials.js'), 'utf8');
 if (!adminSetup.includes('\\d{6,12}') || !adminRotation.includes('\\d{6,12}')) {
