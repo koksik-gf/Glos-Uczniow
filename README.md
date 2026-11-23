@@ -112,7 +112,7 @@ Aplikacja automatycznie wygeneruje wewnętrzny identyfikator administratora, zas
 6. Po utworzeniu konta administratora usuń `BOOTSTRAP_ADMIN_PIN` z Environment. Nie uruchamiaj konta „Uczeń Testowy” na produkcji bez świadomej potrzeby.
 7. Przed użyciem szkolnym wykonaj próbny `pg_dump` i odtworzenie na oddzielnej bazie. Dopiero po akceptacji wyników można zaplanować osobne przełączenie produkcji.
 
-**Nie wprowadzaj prawdziwych danych uczniów przed zatwierdzeniem wdrożenia przez szkołę.** Administrator szkoły powinien zaakceptować sposób przetwarzania danych, zasady anonimowości, retencję, kopie zapasowe i procedurę odzyskiwania kont. To ważne, bo platforma przechowuje konta użytkowników, aktywność i opinie.
+**Nie wprowadzaj prawdziwych danych uczniów przed zatwierdzeniem wdrożenia przez szkołę.** Administrator szkoły i IOD (jeżeli został wyznaczony) powinni zatwierdzić sposób przetwarzania danych, okresy retencji, komunikaty o ograniczonym powiązaniu odpowiedzi, kopie zapasowe i procedurę odzyskiwania kont. Projekt do zatwierdzenia i inwentaryzację danych opisuje [`docs/DATA_RETENTION_AND_ANONYMITY.md`](docs/DATA_RETENTION_AND_ANONYMITY.md).
 
 ## 4. Podłączenie do głównej strony szkoły
 
