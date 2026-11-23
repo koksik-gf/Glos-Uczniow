@@ -8,7 +8,7 @@
 - Przegląd dotyczy kodu w gałęzi migracyjnej, a nie wdrożenia `main`.
 - Nie odczytywano danych osobowych uczniów z produkcyjnej ani stagingowej bazy.
 - 22.11.2026 wykonano lokalny test odtworzenia rzeczywistego archiwum `pg_dump` do dedykowanej, pustej bazy PostgreSQL 16: suma SHA-256 poprawna, `pg_restore` zakończony kodem 0, odtworzono 19/19 tabel oraz wykryto 1 konto administratora i 2 konta uczniów. Test nie używał `DROP` ani `--clean` i nie wypisywał danych osobowych ani danych logowania. Potwierdza to odtwarzalność tego archiwum, ale nie kompletność docelowego zestawu danych produkcyjnych.
-- 23.11.2026 wdrożono na staging commit `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` (deploy `dep-dc24dmrl550s73838tmg`, status `live`). Usługa wystartowała na porcie 10000 i Render oznaczył deploy jako gotowy; przy skonfigurowanym HTTP health check `/api/health` oznacza to przejście kontroli gotowości aplikacji i zależności bazy. W logach po starcie nie znaleziono poziomu error ani odpowiedzi HTTP 500/502/503/504 w sprawdzonym oknie. Interaktywne logowanie w przeglądarce pozostaje do sprawdzenia.
+- 23.11.2026 wdrożono na staging commit `9a3612e5d3c07c3d3f8e862b8385f6b9952fe048` (deploy `dep-dc2504t9fdbs73cefdq0`, status `live`). Kod obejmuje ograniczenie korelacji odpowiedzi, komunikaty „ograniczone powiązanie” i projekt retencji. Usługa wystartowała na porcie 10000; Render oznaczył deploy jako gotowy, a skonfigurowany HTTP health check `/api/health` przeszedł. W sprawdzonym oknie po wdrożeniu nie znaleziono logów poziomu error. Interaktywne testy logowania i modułów w przeglądarce pozostają do sprawdzenia.
 - Po wdrożeniu 23.11 staging nadal zgłasza `recovery.mail configured: no`; konfiguracji dostawcy i dostarczenia wiadomości nie potwierdzono.
 - Usługa demo/legacy `glos-uczniow-slo7-demo` nadal wskazuje na `main` i ma włączone automatyczne wdrożenia. Nie zmieniono tej usługi ani gałęzi `main`.
 
@@ -104,9 +104,10 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 ## 5. Testy i walidacja
 
 - Dla wcześniejszego HEAD `83d52c01ce3d19b9dafe0ecdff70e1041f4202b3` workflow PR PostgreSQL, bootstrap administratora i workflow push zakończyły się **success** (uruchomienia historyczne: 45059974539, 45059974583 i 45059969300).
-- Dla aktualnego kodowego HEAD `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` dnia 23.11.2026 workflow PostgreSQL zakończył się **success**: testy składni i integracji PostgreSQL 16, `npm audit --audit-level=high` oraz build obrazu Docker (run 45189148149).
-- Dla tego samego HEAD test bootstrapu administratora zakończył się **success** (run 45189148037).
-- Deploy stagingu dla tego HEAD zakończył się `live`; logi potwierdzają start aplikacji. Publiczne wywołanie endpointu z zewnętrznej sesji przeglądarkowej nie było dostępne, natomiast kontrola Render `/api/health` przeszła.
+- Dla wcześniejszego kodowego HEAD `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` workflow PostgreSQL i bootstrap administratora zakończyły się **success** (run 45189148149 i 45189148037).
+- Dla aktualnego HEAD `9a3612e5d3c07c3d3f8e862b8385f6b9952fe048` workflow PostgreSQL zakończył się **success** (run 45196313023): testy składni i integracji PostgreSQL 16, `npm audit --audit-level=high`, testy nowego trybu ograniczonego powiązania oraz build obrazu Docker.
+- Dla tego samego HEAD test bootstrapu administratora zakończył się **success** (run 45196312830).
+- Deploy stagingu dla tego HEAD zakończył się `live` (deploy `dep-dc2504t9fdbs73cefdq0`); Render health check `/api/health` przeszedł, a w sprawdzonym oknie nie znaleziono logów poziomu error.
 - Testy CI korzystają z odizolowanego PostgreSQL 16 i nie są testem połączenia ani odtworzenia danych z bazy Render. Wykonany lokalny test archiwum opisano w sekcji 1.
 
 ## 6. Kryteria zamknięcia audytu
