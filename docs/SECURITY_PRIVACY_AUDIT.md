@@ -1,6 +1,6 @@
 # Wstępny audyt prywatności i bezpieczeństwa — Głos Uczniów SLO7
 
-**Data aktualizacji:** 22 listopada 2026 r. (audyt pierwotny: 14 listopada 2026 r.)
+**Data aktualizacji:** 23 listopada 2026 r. (audyt pierwotny: 14 listopada 2026 r.)
 **Zakres:** przegląd statyczny gałęzi `feat/postgres-backend-migration`, backendu Express, adaptera PostgreSQL/SQLite, frontendu oraz testów integracyjnych. Ten raport nie jest audytem prawnym, testem penetracyjnym ani potwierdzeniem bezpieczeństwa wdrożonej produkcji.
 
 ## 1. Status i ograniczenia audytu
@@ -17,6 +17,7 @@
 - Sesje korzystają z losowego tokenu, w bazie przechowywany jest jego SHA-256, a cookie produkcyjne ma `HttpOnly`, `Secure`, `SameSite=Lax` i prefiks `__Host-`.
 - Żądania zmieniające stan z panelu administratora i ucznia wymagają uwierzytelnienia, właściwej roli, kontroli `Origin` i limitera żądań.
 - API ma `Cache-Control: no-store` dla odpowiedzi zawierających dane kont, ankiet i aktywności.
+- Na gałęzi migracyjnej włączono CSP w trybie `Report-Only`; kontrola `scripts/check-frontend.js` zabezpiecza konfigurację przed przypadkowym usunięciem. Polityka nie blokuje jeszcze skryptów inline i nie jest równoznaczna z egzekwowaniem restrykcyjnej CSP.
 - PIN-y są haszowane bcrypt; jednorazowe linki resetowania są przechowywane jako SHA-256, a sekret tokenu w kolejce jest szyfrowany AES-256-GCM.
 - Aktywacja konta ucznia, oddawanie głosu, zapis na wydarzenie i użycie tokenu resetu są objęte transakcjami oraz testami scenariuszy współbieżnych.
 - W testach CI baza testowa jest ograniczona do jawnie dozwolonych baz lokalnych; testy odmawiają połączenia z hostami zewnętrznymi i nazwami baz produkcyjnych.
@@ -78,13 +79,13 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 |---|---|---|
 | **Bloker przed prawdziwymi danymi** | Retencja i usuwanie | Brak zatwierdzonego harmonogramu retencji i procedury usuwania/anonimizacji kont oraz powiązanej aktywności. Szkoła musi określić okresy przechowywania i odpowiedzialną osobę. |
 | **Bloker przed deklaracją anonimowości** | Ankiety i formularze anonimowe | Treść odpowiedzi ma `user_id = NULL`, ale osobne znaczniki udziału mają identyfikator ucznia i czas utworzenia. W małej grupie dokładność czasu i kolejność wpisów mogą umożliwiać korelację. To nie jest gwarancja anonimowości wobec operatora bazy. Potrzebna jest decyzja szkoły co do modelu ankiet i języka obietnic dla uczniów. |
-| **Wysoki** | Content Security Policy | `helmet` ma `contentSecurityPolicy: false`. Frontend korzysta z jednego dużego skryptu inline i licznych inline event handlers; włączenie CSP bez refaktoryzacji zablokowałoby interfejs. Należy przenieść skrypt i obsługę zdarzeń do bezpiecznego modelu z nonce/hash lub zewnętrznych plików, a następnie wdrożyć restrykcyjne CSP. |
+| **Wysoki** | Content Security Policy | Naprawiono pierwszy etap: `helmet` ustawia CSP `Report-Only` na gałęzi migracyjnej, a `scripts/check-frontend.js` sprawdza obecność tej konfiguracji. Polityka dopuszcza obecny inline JavaScript (`'unsafe-inline'`) i nie egzekwuje ograniczeń; nie należy jej przedstawiać jako pełnej ochrony przed XSS. Kolejny etap: przenieść skrypt i obsługę zdarzeń do bezpiecznego modelu z nonce/hash lub zewnętrznych plików, zebrać naruszenia, następnie wdrożyć CSP w trybie egzekwowania. |
 | **Wysoki** | Administrator i MFA | Panel administratora uwierzytelnia przez e-mail + numeryczny PIN; brak drugiego składnika. Przed użyciem szkolnym potrzebna jest decyzja o MFA lub innym silniejszym mechanizmie oraz formalny właściciel konta administratora. |
 | **Średni** | Rate limiting | `express-rate-limit` korzysta z pamięci procesu, więc limity resetują się po restarcie i nie są współdzielone pomiędzy instancjami. Dla aktualnego pojedynczego stagingu to ograniczenie, ale przed skalowaniem potrzebny jest wspólny store (np. Redis/Valkey) i przegląd limitów dla wspólnego szkolnego Wi-Fi. |
 | **Średni** | Brak pełnego cyklu życia konta | Dostępna jest dezaktywacja, ale nie ma zatwierdzonego procesu eksportu, usunięcia/anonymizacji konta ani wszystkich powiązanych danych zgodnie z harmonogramem retencji. |
-| **Średni** | Backup/restore i plan PostgreSQL | Rzeczywiste archiwum `pg_dump` zostało lokalnie odtworzone 22.11.2026 (PostgreSQL 16, 19/19 tabel, kod wyjścia 0). Baza PostgreSQL Render ma płatny plan; mechanizmy odzyskiwania hostingu nie zastępują kopii przechowywanej w lokalizacji kontrolowanej przez szkołę. Cotygodniowy eksport i comiesięczny `pg_dump` są opisane jako procedura, ale nie skonfigurowano automatycznego harmonogramu. Szkoła musi zatwierdzić miejsce, dostęp i okres przechowywania kopii. |
-| **Bloker operacyjny** | Recovery e-mail | Staging zgłasza `recovery.mail configured: no`. Przed udostępnieniem uczniom trzeba skonfigurować prawidłową skrzynkę SMTP, przetestować dostarczanie i ustalić odpowiedzialność za jej utrzymanie. |
-| **Bloker organizacyjny** | Akceptacja szkoły | Szkoła powinna zatwierdzić cel i zakres danych, informację dla uczniów/rodziców, retencję, uprawnienia administratora, procedury incydentów i kopii zapasowych. Ten raport nie zastępuje takiej akceptacji ani konsultacji prawnej. |
+| **Średni** | Backup/restore i plan PostgreSQL | Rzeczywiste archiwum `pg_dump` zostało lokalnie odtworzone 22.11.2026 (PostgreSQL 16, 19/19 tabel, kod wyjścia 0 — według udokumentowanego wyniku testu). Render potwierdza plan DB `0.1c-256mb` — płatny Basic 256 MB, nie Free; PITR jest dostępne dla płatnych instancji. Mechanizmy odzyskiwania hostingu nie zastępują kopii przechowywanej w lokalizacji kontrolowanej przez szkołę. Cotygodniowy eksport i comiesięczny `pg_dump` są opisane jako procedura, ale nie skonfigurowano automatycznego harmonogramu. Szkoła musi zatwierdzić miejsce, dostęp i okres przechowywania kopii. Zewnętrzny odczyt bazy przez hosted connector jest obecnie zablokowany pustą listą IP; nie otwierać publicznego `0.0.0.0/0`. |
+| **Bloker operacyjny** | Recovery e-mail | Staging zgłasza `recovery.mail configured: no`. Usługa staging działa na planie Free, który blokuje ruch wychodzący SMTP na portach 25/465/587. Obecny transport Nodemailer/SMTP nie zadziała na tych portach z tej usługi. Trzeba wybrać i zatwierdzić dostawcę z API HTTPS oraz dodać obsługę API w kodzie albo zatwierdzić płatny plan usługi; następnie skonfigurować sekrety i przetestować dostarczenie/reset. |
+| **Wysoki** | Trwałość plików usługi `glos-uczniow-slo7-demo` | Usługa działa na planie Free, który nie obsługuje Persistent Disk. Domyślna lokalizacja SQLite w kodzie to `data/glos.sqlite`; jeżeli aktywna usługa używa tej lokalnej bazy, jej zawartość na efemerycznym systemie plików nie jest trwała po restarcie/redeployu. Nie zapisuj tam nowych danych szkolnych. Przed jakimkolwiek restartem lub redeployem zachowaj osobny backup starej bazy albo przejdź na zatwierdzony PostgreSQL. |\n| **Bloker organizacyjny** | Akceptacja szkoły | Szkoła powinna zatwierdzić cel i zakres danych, informację dla uczniów/rodziców, retencję, uprawnienia administratora, procedury incydentów i kopii zapasowych. Ten raport nie zastępuje takiej akceptacji ani konsultacji prawnej. |
 
 ## 5. Testy i walidacja
 
@@ -99,7 +100,7 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 2. Model ankiet anonimowych i formularzy zostaje zatwierdzony przez szkołę; interfejs nie składa silniejszej obietnicy niż rzeczywiste właściwości systemu.
 3. Szkoła zatwierdza retencję, usuwanie/anonimizację, informację o przetwarzaniu i właściciela konta administratora.
 4. Decyzja o MFA / zabezpieczeniu administratora zostaje wdrożona i przetestowana.
-5. CSP zostaje wdrożone po refaktoryzacji inline JavaScript albo ryzyko zostaje formalnie zaakceptowane z planem naprawy i terminem.
+5. CSP Report-Only jest aktywne na gałęzi migracyjnej; tryb egzekwowania pozostaje otwarty do czasu refaktoryzacji inline JavaScript i obsługi zdarzeń.
 6. Rzeczywisty backup i test lokalnego odtworzenia są wykonane; nadal wymagane są staging health check oraz test administratora w przeglądarce.
 7. Konfiguracja recovery e-mail przechodzi test dostarczenia i resetu.
 
