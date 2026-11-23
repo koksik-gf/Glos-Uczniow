@@ -325,7 +325,7 @@ async function surveyForClient(survey, userId, admin) {
   const aggregate = await listSurveyAnswers(survey.id, questions);
   const voted = !!await db.prepare('SELECT 1 FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(survey.id, userId);
   return {
-    id: survey.id, title: survey.title, desc: survey.description, type: survey.anonymous ? 'ANONIMOWA' : 'ZWYKŁA',
+    id: survey.id, title: survey.title, desc: survey.description, type: survey.anonymous ? 'OGRANICZONE POWIĄZANIE' : 'ZWYKŁA',
     anonymous: !!survey.anonymous, points: survey.anonymous ? 0 : survey.points, questions: questions.length, questionSet: questions,
     status: survey.status === 'active' ? 'Aktywna' : 'Zamknięta', done: voted, votes: aggregate.totals,
     classVotes: (!admin || survey.anonymous) ? {} : aggregate.classVotes,
