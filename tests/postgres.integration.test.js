@@ -699,6 +699,130 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       body: { token: oldAddressResetToken, pin: '741852' },
     });
     assert.equal(oldAddressTokenAttempt.response.status, 400, 'Zmiana adresu odzyskiwania musi unieważniać link wysłany na poprzedni adres.');
+
+    // Reversible archive: preserve submitted data, hide archived objects from students,
+    // reject student actions while archived, and allow the administrator to restore them.
+    const archiveSurveyId = (await db.prepare(
+      'INSERT INTO surveys(title,questions_json,created_by) VALUES(?,?,?)'
+    ).run('Ankieta archiwizacji', JSON.stringify([{ id: 'q1', type: 'single', label: 'Wybór', options: ['Tak', 'Nie'], required: true }]), adminId)).lastInsertRowid;
+    await db.prepare('INSERT INTO survey_vote_marks(survey_id,user_id) VALUES(?,?)').run(archiveSurveyId, studentA);
+    await db.prepare('INSERT INTO survey_votes(survey_id,user_id,answers_json) VALUES(?,?,?)')
+      .run(archiveSurveyId, null, JSON.stringify([{ questionId: 'q1', answer: 'Tak' }]));
+
+    const archiveEventId = (await db.prepare(
+      'INSERT INTO events(title,date,time,place,created_by) VALUES(?,?,?,?,?)'
+    ).run('Wydarzenie archiwizacji', '2026-12-01', '12:00', 'Aula', adminId)).lastInsertRowid;
+    await db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(archiveEventId, studentA);
+
+    const archiveFeedbackId = (await db.prepare(
+      'INSERT INTO feedback_forms(title,questions_json,created_by) VALUES(?,?,?)'
+    ).run('Formularz archiwizacji', JSON.stringify([{ id: 'q1', type: 'text', label: 'Opinia', required: true }]), adminId)).lastInsertRowid;
+    await db.prepare('INSERT INTO feedback_submission_marks(form_id,user_id,created_at) VALUES(?,?,?)')
+      .run(archiveFeedbackId, studentA, 0);
+    await db.prepare('INSERT INTO feedback_responses(form_id,user_id,rating,answers_json) VALUES(?,?,?,?)')
+      .run(archiveFeedbackId, null, null, JSON.stringify([{ questionId: 'q1', answer: 'Testowa odpowiedź' }]));
+
+    const archiveIdeaId = (await db.prepare(
+      'INSERT INTO ideas(title,description,category,user_id) VALUES(?,?,?,?)'
+    ).run('Pomysł archiwizacji', 'Treść testowego pomysłu', 'Test', studentB)).lastInsertRowid;
+    await db.prepare('INSERT INTO idea_supports(idea_id,user_id) VALUES(?,?)').run(archiveIdeaId, studentA);
+
+    const archiveImpactId = (await db.prepare(
+      'INSERT INTO impacts(title,status,description,created_by) VALUES(?,?,?,?)'
+    ).run('Rezultat archiwizacji', 'ZREALIZOWANY', 'Opis testowego rezultatu', adminId)).lastInsertRowid;
+
+    const archiveItems = [
+      { type: 'survey', table: 'surveys', id: archiveSurveyId },
+      { type: 'event', table: 'events', id: archiveEventId },
+      { type: 'feedback', table: 'feedback_forms', id: archiveFeedbackId },
+      { type: 'idea', table: 'ideas', id: archiveIdeaId },
+      { type: 'impact', table: 'impacts', id: archiveImpactId },
+    ];
+
+    const forbiddenArchive = await request('/api/admin/archive/survey/' + archiveSurveyId, {
+      method: 'PATCH',
+      cookie: studentCookieA,
+      body: { archived: true },
+    });
+    assert.equal(forbiddenArchive.response.status, 403, 'Uczeń nie może archiwizować danych.');
+
+    for (const item of archiveItems) {
+      const archived = await request('/api/admin/archive/' + item.type + '/' + item.id, {
+        method: 'PATCH',
+        cookie: adminCookie,
+        body: { archived: true },
+      });
+      assert.equal(archived.response.status, 200, 'Administrator powinien móc archiwizować: ' + item.type);
+      const stored = await db.prepare('SELECT archived FROM ' + item.table + ' WHERE id=?').get(item.id);
+      assert.equal(Number(stored.archived), 1, 'Flaga archiwizacji powinna zostać zapisana dla: ' + item.type);
+    }
+
+    const archivedStudentState = await request('/api/state', { cookie: studentCookieA });
+    assert.equal(archivedStudentState.response.status, 200);
+    assert.equal(archivedStudentState.data.surveys.some(item => Number(item.id) === Number(archiveSurveyId)), false,
+      'Uczeń nie powinien widzieć zarchiwizowanej ankiety.');
+    assert.equal(archivedStudentState.data.events.some(item => Number(item.id) === Number(archiveEventId)), false,
+      'Uczeń nie powinien widzieć zarchiwizowanego wydarzenia.');
+    assert.equal(archivedStudentState.data.feedbackForms.some(item => Number(item.id) === Number(archiveFeedbackId)), false,
+      'Uczeń nie powinien widzieć zarchiwizowanego formularza.');
+    assert.equal(archivedStudentState.data.ideas.some(item => Number(item.id) === Number(archiveIdeaId)), false,
+      'Uczeń nie powinien widzieć zarchiwizowanego pomysłu.');
+    assert.equal(archivedStudentState.data.impact.some(item => Number(item.id) === Number(archiveImpactId)), false,
+      'Uczeń nie powinien widzieć zarchiwizowanego rezultatu.');
+
+    const archivedVoteAttempt = await request('/api/student/vote', {
+      method: 'POST', cookie: studentCookieA, body: { surveyId: archiveSurveyId, answers: [{ questionId: 'q1', answer: 'Nie' }] },
+    });
+    assert.equal(archivedVoteAttempt.response.status, 409, 'Nie można głosować w zarchiwizowanej ankiecie.');
+    const archivedEventSignup = await request('/api/student/register', {
+      method: 'POST', cookie: studentCookieA, body: { eventId: archiveEventId },
+    });
+    assert.equal(archivedEventSignup.response.status, 409, 'Nie można zapisać się na zarchiwizowane wydarzenie.');
+    const archivedFeedbackSubmit = await request('/api/student/feedback/' + archiveFeedbackId + '/submit', {
+      method: 'POST', cookie: studentCookieA, body: { answers: [{ questionId: 'q1', answer: 'Nowa odpowiedź' }] },
+    });
+    assert.equal(archivedFeedbackSubmit.response.status, 409, 'Nie można wypełnić zarchiwizowanego formularza.');
+    const archivedIdeaSupport = await request('/api/student/ideas/' + archiveIdeaId + '/support', {
+      method: 'POST', cookie: studentCookieA, body: {},
+    });
+    assert.equal(archivedIdeaSupport.response.status, 404, 'Nie można poprzeć zarchiwizowanego pomysłu.');
+
+    const adminArchivedState = await request('/api/state', { cookie: adminCookie });
+    assert.equal(adminArchivedState.response.status, 200);
+    for (const collection of ['surveys', 'events', 'feedbackForms', 'ideas', 'impact']) {
+      const record = adminArchivedState.data[collection].find(item =>
+        Number(item.id) === Number(collection === 'surveys' ? archiveSurveyId :
+          collection === 'events' ? archiveEventId :
+          collection === 'feedbackForms' ? archiveFeedbackId :
+          collection === 'ideas' ? archiveIdeaId : archiveImpactId));
+      assert.ok(record && record.archived, 'Administrator powinien widzieć oznaczony rekord w archiwum: ' + collection);
+    }
+
+    // Confirm archived data was not deleted as a side effect.
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM survey_vote_marks WHERE survey_id=?').get(archiveSurveyId)).n), 1);
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM survey_votes WHERE survey_id=?').get(archiveSurveyId)).n), 1);
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(archiveEventId)).n), 1);
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_submission_marks WHERE form_id=?').get(archiveFeedbackId)).n), 1);
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(archiveFeedbackId)).n), 1);
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM idea_supports WHERE idea_id=?').get(archiveIdeaId)).n), 1);
+
+    for (const item of archiveItems) {
+      const restored = await request('/api/admin/archive/' + item.type + '/' + item.id, {
+        method: 'PATCH',
+        cookie: adminCookie,
+        body: { archived: false },
+      });
+      assert.equal(restored.response.status, 200, 'Administrator powinien móc przywrócić: ' + item.type);
+      const stored = await db.prepare('SELECT archived FROM ' + item.table + ' WHERE id=?').get(item.id);
+      assert.equal(Number(stored.archived), 0, 'Rekord powinien zostać przywrócony: ' + item.type);
+    }
+
+    const restoredStudentState = await request('/api/state', { cookie: studentCookieA });
+    assert.ok(restoredStudentState.data.surveys.some(item => Number(item.id) === Number(archiveSurveyId)),
+      'Przywrócona ankieta powinna wrócić do widoku ucznia.');
+    assert.ok(restoredStudentState.data.events.some(item => Number(item.id) === Number(archiveEventId)),
+      'Przywrócone wydarzenie powinno wrócić do widoku ucznia.');
+
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
