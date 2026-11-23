@@ -344,8 +344,28 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const voteBody = { surveyId: survey.data.id, answers: [{ questionId: 'q1', answer: 'A' }] };
     const vote = await request('/api/student/vote', { method: 'POST', cookie: studentCookieA, body: voteBody });
     assert.equal(vote.response.status, 200, `Pierwszy głos powinien zostać zapisany: ${JSON.stringify(vote.data)}`);
+    assert.equal(vote.data.pointsAwarded, 0, 'Anonimowa ankieta nie może przyznawać punktów indywidualnie.');
+    const anonymousVoteRow = await db.prepare('SELECT user_id,created_at FROM survey_votes WHERE survey_id=?').get(survey.data.id);
+    assert.equal(anonymousVoteRow.user_id, null, 'Anonimowa odpowiedź nie może przechowywać identyfikatora ucznia.');
+    const anonymousVoteMark = await db.prepare('SELECT created_at FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(survey.data.id, studentA);
+    assert.equal(Number(anonymousVoteMark.created_at), 0, 'Znacznik jednokrotnego głosowania w trybie anonimowym nie może zawierać dokładnego czasu.');
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM points_log WHERE user_id=? AND action='Udział w ankiecie'").get(studentA)).n), 0, 'Anonimowa ankieta nie może tworzyć indywidualnego wpisu punktowego.');
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='voted' AND entity_type='survey' AND entity_id=? AND user_id=?").get(survey.data.id, studentA)).n), 0, 'Anonimowa ankieta nie może tworzyć indywidualnego wpisu dziennika.');
     const duplicateVote = await request('/api/student/vote', { method: 'POST', cookie: studentCookieA, body: voteBody });
     assert.equal(duplicateVote.response.status, 409, 'Drugie głosowanie tego samego ucznia musi zostać zablokowane.');
+
+    const ordinarySurvey = await request('/api/admin/surveys', {
+      method: 'POST', cookie: adminCookie,
+      body: { title: 'Test ankiety zwykłej', description: 'Ankieta z identyfikacją udziału', type: 'ZWYKŁA', points: 1, questions: [{ id: 'q1', type: 'single', label: 'Wybierz odpowiedź', required: true, options: ['A', 'B'] }] },
+    });
+    assert.equal(ordinarySurvey.response.status, 201);
+    const ordinaryVote = await request('/api/student/vote', { method: 'POST', cookie: studentCookieB, body: { surveyId: ordinarySurvey.data.id, answers: [{ questionId: 'q1', answer: 'B' }] } });
+    assert.equal(ordinaryVote.response.status, 200);
+    assert.equal(ordinaryVote.data.pointsAwarded, 1, 'Ankieta zwykła powinna zachować naliczanie punktów.');
+    const ordinaryVoteRow = await db.prepare('SELECT user_id FROM survey_votes WHERE survey_id=?').get(ordinarySurvey.data.id);
+    assert.equal(String(ordinaryVoteRow.user_id), String(studentB), 'Ankieta zwykła może zachować identyfikację głosującego.');
+    const ordinaryVoteMark = await db.prepare('SELECT created_at FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(ordinarySurvey.data.id, studentB);
+    assert.ok(Number(ordinaryVoteMark.created_at) > 0, 'Ankieta zwykła zachowuje znacznik czasu udziału.');
 
     const event = await request('/api/admin/events', {
       method: 'POST',
@@ -438,7 +458,27 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       body: { answers: [{ questionId: 'q-feedback', answer: 'Więcej spotkań klubów po lekcjach.' }] },
     });
     assert.equal(feedbackSubmission.response.status, 200, 'Uczeń powinien móc wysłać odpowiedź w aktywnym formularzu.');
-    assert.equal(feedbackSubmission.data.pointsAwarded, 2, 'Za odpowiedź należy przyznać skonfigurowaną liczbę punktów.');
+    assert.equal(feedbackSubmission.data.pointsAwarded, 0, 'Anonimowy formularz nie może przyznawać punktów indywidualnie.');
+    const anonymousFeedbackMark = await db.prepare('SELECT created_at FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(feedbackForm.data.id, studentA);
+    assert.equal(Number(anonymousFeedbackMark.created_at), 0, 'Znacznik anonimowego formularza nie może zawierać dokładnego czasu.');
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM points_log WHERE user_id=? AND action='Przekazanie odpowiedzi zwrotnej'").get(studentA)).n), 0, 'Anonimowy formularz nie może tworzyć indywidualnego wpisu punktowego.');
+    assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='submitted' AND entity_type='feedback' AND entity_id=? AND user_id=?").get(feedbackForm.data.id, studentA)).n), 0, 'Anonimowy formularz nie może tworzyć indywidualnego wpisu dziennika.');
+
+    const ordinaryFeedbackForm = await request('/api/admin/feedback', {
+      method: 'POST', cookie: adminCookie,
+      body: { title: 'Test formularza zwykłego', description: 'Formularz z identyfikacją', category: 'Test', points: 2, anonymous: false, questions: [{ id: 'q-ordinary', type: 'text', label: 'Co poprawić?', required: true }] },
+    });
+    assert.equal(ordinaryFeedbackForm.response.status, 201);
+    const ordinaryFeedbackSubmission = await request(`/api/student/feedback/${ordinaryFeedbackForm.data.id}/submit`, {
+      method: 'POST', cookie: studentCookieB,
+      body: { answers: [{ questionId: 'q-ordinary', answer: 'Więcej miejsc do nauki.' }] },
+    });
+    assert.equal(ordinaryFeedbackSubmission.response.status, 200);
+    assert.equal(ordinaryFeedbackSubmission.data.pointsAwarded, 2, 'Nieanonimowy formularz powinien zachować naliczanie punktów.');
+    const ordinaryFeedbackResponse = await db.prepare('SELECT user_id FROM feedback_responses WHERE form_id=?').get(ordinaryFeedbackForm.data.id);
+    assert.equal(String(ordinaryFeedbackResponse.user_id), String(studentB), 'Nieanonimowy formularz zachowuje identyfikację respondenta.');
+    const ordinaryFeedbackMark = await db.prepare('SELECT created_at FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(ordinaryFeedbackForm.data.id, studentB);
+    assert.ok(Number(ordinaryFeedbackMark.created_at) > 0, 'Nieanonimowy formularz zachowuje znacznik czasu.');
 
     const duplicateFeedbackSubmission = await request(`/api/student/feedback/${feedbackForm.data.id}/submit`, {
       method: 'POST',
@@ -464,6 +504,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const studentFeedbackForm = studentWorkspace.data.feedbackForms.find((form) => Number(form.id) === Number(feedbackForm.data.id));
     assert.ok(studentFeedbackForm, 'Aktywny formularz powinien być widoczny dla ucznia.');
     assert.equal(studentFeedbackForm.done, true, 'Po wysłaniu formularz powinien być oznaczony jako wypełniony.');
+    assert.equal(studentFeedbackForm.points, 0, 'Interfejs powinien ujawniać brak punktów indywidualnych w trybie anonimowym.');
     assert.ok(studentWorkspace.data.submittedFeedbackIds.map(String).includes(String(feedbackForm.data.id)));
     assert.deepEqual(studentFeedbackForm.results.answers, {}, 'Uczeń nie może pobrać treści anonimowych odpowiedzi.');
     assert.equal(studentWorkspace.data.students.length, 0);
@@ -474,6 +515,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const studentAnonymousSurvey = studentWorkspace.data.surveys.find((item) => Number(item.id) === Number(survey.data.id));
     assert.deepEqual(studentAnonymousSurvey.voters, []);
     assert.deepEqual(studentAnonymousSurvey.classVotes, {});
+    assert.equal(studentAnonymousSurvey.points, 0, 'Interfejs powinien ujawniać brak punktów indywidualnych w ankiecie anonimowej.');
 
     const state = await request('/api/state', { cookie: adminCookie });
     assert.equal(state.response.status, 200, `Panel administratora powinien pobrać dane: ${JSON.stringify(state.data)}`);
