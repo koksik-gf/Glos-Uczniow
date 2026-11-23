@@ -38,6 +38,7 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
+if (!server.includes('reportOnly: true')) throw new Error('CSP powinna być włączona przynajmniej w trybie Report-Only.');
 const adminSetup = fs.readFileSync(path.join(__dirname, 'setup-admin.js'), 'utf8');
 const adminRotation = fs.readFileSync(path.join(__dirname, 'set-admin-credentials.js'), 'utf8');
 if (!adminSetup.includes('\\d{6,12}') || !adminRotation.includes('\\d{6,12}')) {
