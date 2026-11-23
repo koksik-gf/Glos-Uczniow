@@ -330,7 +330,7 @@ async function surveyForClient(survey, userId, admin) {
     status: survey.status === 'active' ? 'Aktywna' : 'Zamknięta', done: voted, votes: aggregate.totals,
     classVotes: (!admin || survey.anonymous) ? {} : aggregate.classVotes,
     voters: (!admin || survey.anonymous) ? [] : aggregate.voters,
-    voteCount: aggregate.total,
+    voteCount: aggregate.total, archived: Number(survey.archived) === 1,
   };
 }
 async function buildFeedbackResults(form) {
@@ -355,7 +355,7 @@ async function feedbackForClient(form, userId, admin) {
   const questions = jparse(form.questions_json, []);
   const done = !!await db.prepare('SELECT 1 FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(form.id, userId);
   return { id: form.id, title: form.title, description: form.description, event: form.related_event || 'Ogólna', relatedEvent: form.related_event,
-    category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.anonymous ? 0 : form.points,
+    category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.anonymous ? 0 : form.points, archived: Number(form.archived) === 1,
     anonymous: !!form.anonymous, questions, done, results: admin ? await buildFeedbackResults(form) : { responses: Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id)).n), avg: 0, classBreakdown: {}, answers: {} } };
 }
 async function eventForClient(event, userId, admin) {
@@ -366,18 +366,18 @@ async function eventForClient(event, userId, admin) {
   const feedbackAgg = await db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg FROM event_feedback WHERE event_id=?').get(event.id);
   const feedback = event.feedback_enabled ? { avg: feedbackAgg.count ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0, count: Number(feedbackAgg.count) } : null;
   return { id: event.id, title: event.title, date: event.date, time: event.time, place: event.place, desc: event.description,
-    capacity: event.capacity, joined, status: event.status === 'open' ? 'Otwarte' : 'Zamknięte', feedback,
+    capacity: event.capacity, joined, status: event.status === 'open' ? 'Otwarte' : 'Zamknięte', archived: Number(event.archived) === 1, feedback,
     registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : Array.from({length: registrationCount}, () => ({ name: '', class: '' })) };
 }
 async function buildWorkspace(user) {
   const admin = user.role === 'admin';
-  const surveysRows = await db.prepare(`SELECT * FROM surveys ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
+  const surveysRows = await db.prepare(`SELECT * FROM surveys ${admin ? '' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
   const eventRows = admin
     ? await db.prepare('SELECT * FROM events ORDER BY created_at DESC').all()
-    : await db.prepare("SELECT * FROM events WHERE status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?) ORDER BY created_at DESC").all(user.id);
-  const feedbackRows = await db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active'"} ORDER BY created_at DESC`).all();
-  const ideasRows = await db.prepare('SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id GROUP BY i.id ORDER BY i.created_at DESC').all();
-  const impactsRows = await db.prepare('SELECT * FROM impacts ORDER BY created_at DESC').all();
+    : await db.prepare("SELECT * FROM events WHERE archived=0 AND (status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?)) ORDER BY created_at DESC").all(user.id);
+  const feedbackRows = await db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
+  const ideasRows = await db.prepare(`SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id ${admin ? '' : 'WHERE i.archived=0'} GROUP BY i.id ORDER BY i.created_at DESC`).all();
+  const impactsRows = await db.prepare(`SELECT * FROM impacts ${admin ? '' : 'WHERE archived=0'} ORDER BY created_at DESC`).all();
   const votedIds = (await db.prepare('SELECT survey_id FROM survey_vote_marks WHERE user_id=?').all(user.id)).map(x => x.survey_id);
   const supportedIds = (await db.prepare('SELECT idea_id FROM idea_supports WHERE user_id=?').all(user.id)).map(x => x.idea_id);
   const submittedIds = (await db.prepare('SELECT form_id FROM feedback_submission_marks WHERE user_id=?').all(user.id)).map(x => x.form_id);
@@ -397,14 +397,16 @@ async function buildWorkspace(user) {
     status: i.status,
     msg: i.council_reply,
     own: String(i.user_id) === String(user.id),
+    archived: Number(i.archived) === 1,
   }));
-  const impact = impactsRows.map(i => ({ id: i.id, title: i.title, status: i.status, text: i.description, createdAt: i.created_at }));
+  const impact = impactsRows.map(i => ({ id: i.id, title: i.title, status: i.status, text: i.description, createdAt: i.created_at, archived: Number(i.archived) === 1 }));
   const registrations = admin ? await db.prepare(`SELECT r.id,r.event_id AS eventId,r.user_id AS userId,e.title AS eventTitle,u.display_name AS name,u.class_name AS class,r.created_at AS createdAt FROM event_registrations r JOIN events e ON e.id=r.event_id JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC`).all() : [];
   const students = admin ? await db.prepare(`SELECT u.id,u.display_name AS name,u.class_name AS class,u.email AS email,u.login_code AS loginCode,u.active,
       COALESCE((SELECT SUM(points) FROM points_log p WHERE p.user_id=u.id),0) AS points,
       (SELECT COUNT(*) FROM survey_vote_marks m JOIN surveys s ON s.id=m.survey_id WHERE m.user_id=u.id) AS surveys,
       (SELECT COUNT(*) FROM event_registrations er WHERE er.user_id=u.id) AS registrations,
       (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks
+      ,u.registration_completed_at AS registrationCompletedAt
       FROM users u WHERE u.role='student' ORDER BY u.class_name,u.display_name`).all() : [];
   const pointLog = admin ? await db.prepare('SELECT p.*,u.display_name AS name,u.class_name AS class FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200').all() : await db.prepare('SELECT * FROM points_log WHERE user_id=? ORDER BY created_at DESC').all(user.id);
   const audit = admin ? await db.prepare('SELECT a.id,a.user_id,a.action,a.entity_type,a.entity_id,a.created_at,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
@@ -734,6 +736,31 @@ app.patch('/api/admin/feedback/:id/status', auth, role('admin'), sameOrigin, wri
   const id=Number(req.params.id),status=req.body?.status==='active'?'active':req.body?.status==='closed'?'closed':null;if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
   const info=await db.prepare('UPDATE feedback_forms SET status=? WHERE id=?').run(status,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id,{status});res.json({ok:true});
 });
+
+// Archive instead of hard-delete: registrations, votes, feedback and audit history remain intact.
+const adminArchiveTables = Object.freeze({
+  survey: { table: 'surveys', auditType: 'survey' },
+  event: { table: 'events', auditType: 'event' },
+  feedback: { table: 'feedback_forms', auditType: 'feedback' },
+  idea: { table: 'ideas', auditType: 'idea' },
+  impact: { table: 'impacts', auditType: 'impact' },
+});
+app.patch('/api/admin/archive/:type/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+  const target = adminArchiveTables[String(req.params.type || '')];
+  const id = Number(req.params.id);
+  const archived = req.body?.archived === true ? 1 : req.body?.archived === false ? 0 : null;
+  if (!target || !Number.isSafeInteger(id) || id < 1 || archived === null) {
+    return res.status(400).json({ message: 'Nieprawidłowe żądanie archiwizacji.' });
+  }
+  const result = await db.transaction(async () => {
+    const info = await db.prepare('UPDATE ' + target.table + ' SET archived=? WHERE id=?').run(archived,id);
+    if (!info.changes) return false;
+    await logAudit(req.user.id, archived ? 'archived' : 'restored', target.auditType, id);
+    return true;
+  }).immediate();
+  if (!result) return res.status(404).json({ message: 'Nie znaleziono elementu.' });
+  res.json({ ok: true, archived: !!archived, message: archived ? 'Element przeniesiono do archiwum.' : 'Element przywrócono.' });
+});
 app.post('/api/admin/ideas', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';
   if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
@@ -752,7 +779,7 @@ app.post('/api/admin/impact', auth, role('admin'), sameOrigin, writeLimiter, asy
 
 app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
   const surveyId=Number(req.body?.surveyId), survey=await db.prepare('SELECT * FROM surveys WHERE id=?').get(surveyId);
-  if(!survey||survey.status!=='active')return res.status(409).json({message:'Ankieta nie jest już aktywna.'});
+  if(!survey||survey.status!=='active'||Number(survey.archived)===1)return res.status(409).json({message:'Ankieta nie jest już aktywna.'});
   const answers=Array.isArray(req.body?.answers)?req.body.answers:[], questions=jparse(survey.questions_json,[]);
   if(!answers.length || !answers.some(a=>bodyText(a.answer,2000)))return res.status(400).json({message:'Uzupełnij przynajmniej jedną odpowiedź.'});
   if(answers.some(a=>!questions.some(q=>String(q.id)===String(a.questionId))))return res.status(400).json({message:'Nieprawidłowa odpowiedź w formularzu.'});
@@ -780,12 +807,12 @@ app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, a
   res.json({ok:true,message:anonymous ? 'Głos zapisany. Ta anonimowa ankieta nie przyznaje punktów indywidualnych.' : `Głos oddany. +${pointsAwarded} pkt`,pointsAwarded});
 });
 app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
-  const eventId=Number(req.body?.eventId), event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);if(!event||event.status!=='open')return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
+  const eventId=Number(req.body?.eventId), event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);if(!event||event.status!=='open'||Number(event.archived)===1)return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
   try { await db.transaction(async () => {
     await db.lockEventCapacity(eventId);
     // Read the authoritative state only after acquiring the lock: an admin may have closed signups meanwhile.
     const lockedEvent = await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
-    if (!lockedEvent || lockedEvent.status !== 'open') throw new Error('EVENT_CLOSED');
+    if (!lockedEvent || lockedEvent.status !== 'open' || Number(lockedEvent.archived) === 1) throw new Error('EVENT_CLOSED');
     const count = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(eventId)).n);
     if (count >= Number(lockedEvent.capacity)) throw new Error('Brak wolnych miejsc na to wydarzenie.');
     await db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(eventId,req.user.id);
@@ -803,7 +830,7 @@ app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimite
 app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
   const eventId=Number(req.body?.eventId),rating=bodyInt(req.body?.rating,1,5,0),note=bodyText(req.body?.note,2000);
   const event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
-  if(!event||!event.feedback_enabled)return res.status(409).json({message:'Formularz opinii tego wydarzenia nie jest otwarty.'});
+  if(!event||!event.feedback_enabled||Number(event.archived)===1)return res.status(409).json({message:'Formularz opinii tego wydarzenia nie jest otwarty.'});
   if(!rating)return res.status(400).json({message:'Wybierz ocenę od 1 do 5.'});
   try {
     await db.transaction(async () => {
@@ -825,12 +852,12 @@ app.post('/api/student/ideas', auth, role('student'), sameOrigin, writeLimiter, 
   const info=await db.prepare('INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,\'Analizujemy\',\'Pomysł został przesłany do samorządu.\',?)').run(title,description,category,req.user.id);await addPoints(req.user.id,'Zgłoszenie pomysłu',2);await logAudit(req.user.id,'created','idea',info.lastInsertRowid);res.status(201).json({ok:true,message:'Pomysł zgłoszony. +2 pkt',pointsAwarded:2});
 });
 app.post('/api/student/ideas/:id/support', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
-  const id=Number(req.params.id),idea=await db.prepare('SELECT user_id FROM ideas WHERE id=?').get(id);if(!idea)return res.status(404).json({message:'Nie znaleziono pomysłu.'});if(idea.user_id===req.user.id)return res.status(409).json({message:'Nie możesz poprzeć własnego pomysłu.'});
+  const id=Number(req.params.id),idea=await db.prepare('SELECT user_id,archived FROM ideas WHERE id=?').get(id);if(!idea||Number(idea.archived)===1)return res.status(404).json({message:'Nie znaleziono pomysłu.'});if(idea.user_id===req.user.id)return res.status(409).json({message:'Nie możesz poprzeć własnego pomysłu.'});
   try{await db.prepare('INSERT INTO idea_supports(idea_id,user_id) VALUES(?,?)').run(id,req.user.id);}catch(err){if(isConstraintError(err))return res.status(409).json({message:'Ten pomysł został już przez Ciebie poparty.'});throw err;}
   await logAudit(req.user.id,'supported','idea',id);res.json({ok:true,message:'Dziękujemy za poparcie pomysłu.'});
 });
 app.post('/api/student/feedback/:id/submit', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
-  const formId=Number(req.params.id),form=await db.prepare('SELECT * FROM feedback_forms WHERE id=?').get(formId);if(!form||form.status!=='active')return res.status(409).json({message:'Ten formularz opinii nie jest już otwarty.'});
+  const formId=Number(req.params.id),form=await db.prepare('SELECT * FROM feedback_forms WHERE id=?').get(formId);if(!form||form.status!=='active'||Number(form.archived)===1)return res.status(409).json({message:'Ten formularz opinii nie jest już otwarty.'});
   const answers=Array.isArray(req.body?.answers)?req.body.answers:[],questions=jparse(form.questions_json,[]);
   if(!answers.length||!answers.some(a=>bodyText(a.answer,2000)))return res.status(400).json({message:'Uzupełnij przynajmniej jedną odpowiedź.'});
   if(answers.some(a=>!questions.some(q=>String(q.id)===String(a.questionId))))return res.status(400).json({message:'Nieprawidłowa odpowiedź w formularzu.'});
