@@ -104,12 +104,21 @@ const db = {
         console.error('[database] Błąd bezczynnego połączenia PostgreSQL:', err.message);
       });
       await pool.query(POSTGRES_SCHEMA);
+      // Reversible admin archive: additive, idempotent migration for existing PostgreSQL databases.
+      for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
+        await pool.query('ALTER TABLE ' + table + ' ADD COLUMN IF NOT EXISTS archived INTEGER NOT NULL DEFAULT 0');
+      }
       await pool.query('SELECT 1');
       return;
     }
 
     const localDb = await getSqlite();
     localDb.exec(SQLITE_SCHEMA);
+    // SQLite migration is idempotent and preserves all existing survey/event/response records.
+    for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
+      const columns = localDb.prepare('PRAGMA table_info(' + table + ')').all().map((column) => column.name);
+      if (!columns.includes('archived')) localDb.exec('ALTER TABLE ' + table + ' ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+    }
     const recoveryQueueColumns = localDb.prepare('PRAGMA table_info(recovery_mail_queue)').all().map((column) => column.name);
     if (!recoveryQueueColumns.includes('base_url')) localDb.exec("ALTER TABLE recovery_mail_queue ADD COLUMN base_url TEXT NOT NULL DEFAULT 'https://invalid.invalid'");
     const userColumns = localDb.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
