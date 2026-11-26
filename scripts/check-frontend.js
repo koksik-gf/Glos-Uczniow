@@ -44,6 +44,8 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
+const recoveryMailer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'brevo-mailer.js'), 'utf8');
+const adminMfa = fs.readFileSync(path.join(__dirname, '..', 'lib', 'admin-mfa.js'), 'utf8');
 if (!server.includes('reportOnly: true')) throw new Error('CSP powinna być włączona przynajmniej w trybie Report-Only.');
 if (!server.includes("anonymous ? 0 : Math.floor(Date.now() / 1000)")) throw new Error('Privacy check failed: anonymous participation markers must not store precise timestamps.');
 if (!server.includes('if (!anonymous) {\n        await addPoints')) throw new Error('Privacy check failed: anonymous submissions must not create account-linked points.');
@@ -113,8 +115,11 @@ if (!server.includes("const persistent = user.role === 'student' && rememberMe =
   throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
 }
 if (!server.includes("recoveryEmailProvider === 'brevo'") ||
-    !server.includes("https://api.brevo.com/v3/smtp/email")) {
+    !recoveryMailer.includes("https://api.brevo.com/v3/smtp/email")) {
   throw new Error('Recovery email check failed: Brevo HTTPS API transport must be available.');
+}
+for (const expected of ['function generateSecret()', 'function generateTotp(', 'function verifyTotp(', 'function encryptSecret(', 'function hashRecoveryCode(']) {
+  if (!adminMfa.includes(expected)) throw new Error('Admin MFA check failed: missing ' + expected);
 }
 if (!server.includes("app.post('/api/admin/mfa/recovery-codes/regenerate', auth, role('admin'), sameOrigin, writeLimiter")) {
   throw new Error('Backend MFA check failed: recovery-code regeneration must be administrator-only and rate-limited.');
