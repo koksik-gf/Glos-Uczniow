@@ -438,6 +438,8 @@ function renderPinResetView(token){document.getElementById('root').innerHTML=`<d
 
 let pendingAdminMfa = null;
 let pendingAdminMfaSetup = false;
+let currentAdminRecoveryCodes = [];
+function copyDisplayedAdminRecoveryCodes(){copyText(currentAdminRecoveryCodes.join('\n'));}
 
 function renderAdminMfaSetup(data) {
   pendingAdminMfa = data.challengeToken;
@@ -474,6 +476,7 @@ function renderAdminMfaChallenge() {
 }
 
 function renderAdminRecoveryCodes(codes, title = 'Zapisz kody awaryjne') {
+  currentAdminRecoveryCodes = [...codes];
   const list = codes.map(code => `<div style="padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fafaf8;font-family:ui-monospace,monospace;font-weight:800;letter-spacing:.04em">${esc(code)}</div>`).join('');
   document.getElementById('root').innerHTML = `<div class="login"><div class="loginbox">
     <div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • kopia awaryjna dostępu</div></div></div>
@@ -481,7 +484,7 @@ function renderAdminRecoveryCodes(codes, title = 'Zapisz kody awaryjne') {
     <div class="success">MFA jest aktywne. Zapisz te 10 kodów w zatwierdzonym, bezpiecznym miejscu. Każdy kod działa tylko raz.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0">${list}</div>
     <p class="muted">Po zamknięciu tego ekranu kody nie będą ponownie wyświetlane. Nie zapisuj ich w repozytorium ani nie wysyłaj przez czat.</p>
-    <button class="btn ghost" style="width:100%" onclick="copyText(${JSON.stringify(codes.join('\n'))})">Kopiuj wszystkie kody</button>
+    <button class="btn ghost" style="width:100%" onclick="copyDisplayedAdminRecoveryCodes()">Kopiuj wszystkie kody</button>
     <button class="btn red" style="width:100%;margin-top:10px" onclick="finishAdminLogin()">Zapisałem kody — przejdź do panelu</button>
   </div></div>`;
 }
@@ -557,10 +560,11 @@ async function regenerateAdminRecoveryCodes(e) {
       method: 'POST',
       body: { code },
     });
+    currentAdminRecoveryCodes = [...result.recoveryCodes];
     closeModal();
     openModal('Nowe kody awaryjne', `<div class="success">Poprzednie kody zostały unieważnione. Zapisz poniższy zestaw.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0">${result.recoveryCodes.map(code => `<div style="padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fafaf8;font-family:ui-monospace,monospace;font-weight:800">${esc(code)}</div>`).join('')}</div>
-      <button class="btn ghost" style="width:100%" onclick="copyText(${JSON.stringify(result.recoveryCodes.join('\n'))})">Kopiuj nowe kody</button>
+      <button class="btn ghost" style="width:100%" onclick="copyDisplayedAdminRecoveryCodes()">Kopiuj nowe kody</button>
       <p class="muted">To jedyny moment, gdy nowe kody są widoczne. Każdy można wykorzystać tylko raz.</p>`);
   } catch (err) {
     box.innerHTML = `<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`;
