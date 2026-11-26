@@ -17,6 +17,7 @@ const bcrypt = require('bcryptjs');
 const { test } = require('node:test');
 const db = require('../db');
 const { app, processRecoveryMailQueue } = require('../server');
+const { generateTotp } = require('../lib/admin-mfa');
 
 test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapisy', async () => {
   assert.equal(db.isPostgres, true, 'Test musi działać na PostgreSQL, a nie na lokalnym SQLite.');
@@ -74,17 +75,31 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       return { response, data };
     }
 
+    let adminRecoveryCodes = [];
     async function login(role, identifier) {
       const body = role === 'admin'
         ? { role, email: identifier, pin: '123456' }
         : { role, code: identifier, pin: '123456' };
-      const { response, data } = await request('/api/login', {
-        method: 'POST',
-        body,
-      });
-      assert.equal(response.status, 200, `Logowanie ${role} powinno się udać: ${JSON.stringify(data)}`);
-      const setCookie = response.headers.get('set-cookie');
-      assert.ok(setCookie, 'Serwer powinien wystawić cookie sesyjne.');
+      const initial = await request('/api/login', { method: 'POST', body });
+      assert.equal(initial.response.status, 200, `Logowanie ${role} powinno się udać: ${JSON.stringify(initial.data)}`);
+
+      let result = initial;
+      if (role === 'admin') {
+        const code = initial.data.mfaSetupRequired
+          ? generateTotp(initial.data.totpSecret)
+          : adminRecoveryCodes.shift();
+        assert.ok(code, 'Logowanie administratora musi wymagać konfiguracji lub weryfikacji MFA.');
+        const verified = await request('/api/login/mfa', {
+          method: 'POST',
+          body: { challengeToken: initial.data.challengeToken, code },
+        });
+        assert.equal(verified.response.status, 200, `MFA administratora powinno przejść: ${JSON.stringify(verified.data)}`);
+        if (Array.isArray(verified.data.recoveryCodes)) adminRecoveryCodes = verified.data.recoveryCodes;
+        result = verified;
+      }
+
+      const setCookie = result.response.headers.get('set-cookie');
+      assert.ok(setCookie, 'Serwer powinien wystawić cookie sesyjne dopiero po weryfikacji.');
       return setCookie.split(';', 1)[0];
     }
 
@@ -110,7 +125,52 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       return { jobId: Number(info.id), rawToken };
     }
 
-    const adminCookie = await login('admin', 'ADMIN@EXAMPLE.TEST');
+    let adminCookie = await login('admin', 'ADMIN@EXAMPLE.TEST');
+    assert.equal(adminRecoveryCodes.length, 10, 'Pierwsza konfiguracja MFA powinna zwrócić 10 jednorazowych kodów awaryjnych.');
+
+    const mfaStatus = await request('/api/admin/mfa/status', { cookie: adminCookie });
+    assert.equal(mfaStatus.response.status, 200);
+    assert.equal(mfaStatus.data.enabled, true);
+    assert.equal(mfaStatus.data.recoveryCodesRemaining, 10);
+
+    // The admin cannot reuse the same recovery code twice. Admin sessions remain short-lived
+    // even if a client submits the student-only rememberMe flag.
+    const adminLogout = await request('/api/logout', { method: 'POST', cookie: adminCookie, body: {} });
+    assert.equal(adminLogout.response.status, 200);
+    const mfaChallenge = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456', rememberMe: true },
+    });
+    assert.equal(mfaChallenge.response.status, 200);
+    assert.equal(mfaChallenge.data.mfaRequired, true);
+    const backupCode = adminRecoveryCodes[0];
+    const backupLogin = await request('/api/login/mfa', {
+      method: 'POST',
+      body: { challengeToken: mfaChallenge.data.challengeToken, code: backupCode },
+    });
+    assert.equal(backupLogin.response.status, 200);
+    assert.equal(backupLogin.data.recoveryCodeUsed, true);
+    assert.equal(backupLogin.response.headers.get('set-cookie').includes('Max-Age='), false,
+      'Sesja administratora nie może być utrwalona przez rememberMe.');
+
+    await request('/api/logout', { method: 'POST', cookie: backupLogin.response.headers.get('set-cookie').split(';',1)[0], body: {} });
+    const replayChallenge = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456' },
+    });
+    assert.equal(replayChallenge.data.mfaRequired, true);
+    const replayedBackup = await request('/api/login/mfa', {
+      method: 'POST',
+      body: { challengeToken: replayChallenge.data.challengeToken, code: backupCode },
+    });
+    assert.equal(replayedBackup.response.status, 401, 'Zużyty kod awaryjny nie może ponownie uwierzytelnić administratora.');
+    const secondBackup = await request('/api/login/mfa', {
+      method: 'POST',
+      body: { challengeToken: replayChallenge.data.challengeToken, code: adminRecoveryCodes[1] },
+    });
+    assert.equal(secondBackup.response.status, 200, 'Drugi kod awaryjny powinien pozostać dostępny.');
+    assert.equal(secondBackup.data.recoveryCodeUsed, true);
+    adminCookie = secondBackup.response.headers.get('set-cookie').split(';',1)[0];
     const legacyAdminLogin = await request('/api/login', {
       method: 'POST',
       body: { role: 'admin', code: 'ADM-TEST-001', pin: '123456' },
