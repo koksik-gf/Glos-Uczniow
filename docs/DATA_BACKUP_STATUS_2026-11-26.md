@@ -55,7 +55,7 @@ Przed dopuszczeniem danych szkolnych wymagane jest:
 2. Pobranie eksportu poza Render do lokalizacji zatwierdzonej przez szkołę i sprawdzenie sumy kontrolnej.
 3. Wykonanie testu odtworzenia kopii na oddzielnej, pustej bazie testowej PostgreSQL 16; oczekiwany wynik `ODTWORZENIE ZALICZONE`, 19/19 tabel.
 4. Potwierdzenie dostępnego okna PITR w zakładce Recovery.
-5. Zatwierdzenie przez szkołę lokalizacji kopii, osób uprawnionych do dostępu i okresu przechowywania — **POTWIERDZONE przez użytkownika 26.11.2026**. Szczegółowe wartości i zakres uprawnień należy stosować zgodnie z ustaleniami szkoły; nie wpisano ich do repozytorium, ponieważ nie zostały tu podane.
+5. Zatwierdzenie przez szkołę lokalizacji kopii zapasowych, osób uprawnionych do dostępu do kopii i okresu retencji kopii zapasowych — **POTWIERDZONE przez użytkownika 26.11.2026**. Szczegółowe wartości i zakres uprawnień należy stosować zgodnie z ustaleniami szkoły; nie wpisano ich do repozytorium, ponieważ nie zostały tu podane.
 6. Wykonywanie kopii przed migracją, zmianą schematu i wdrożeniem niosącym ryzyko dla danych.
 
 Kopie mogą zawierać dane identyfikujące uczniów. Nie wolno przesyłać ich przez czat, umieszczać w repozytorium Git ani przechowywać w prywatnym, niezatwierdzonym miejscu.
@@ -70,6 +70,6 @@ Kopie mogą zawierać dane identyfikujące uczniów. Nie wolno przesyłać ich p
 | Historyczny test odtworzenia kopii PostgreSQL | ZALICZONY — 19/19 tabel, 22.11 |
 | Skrypty i runbook backup/restore | GOTOWE |
 | Świeży eksport przed produkcyjnym cutover | WYMAGANY PRZED CUTOVER |
-| Zatwierdzenie magazynu kopii przez szkołę | ZATWIERDZONE — potwierdzenie użytkownika 26.11.2026 |
+| Zatwierdzenie miejsca, dostępu i retencji kopii zapasowych przez szkołę | ZATWIERDZONE — potwierdzenie użytkownika 26.11.2026 |
 
 **Wniosek:** etap decyzji o legacy SQLite, testu odtwarzania i zatwierdzenia przez szkołę zasad przechowywania kopii, dostępu oraz retencji jest zamknięty. Przed produkcyjnym cutover nadal trzeba wykonać świeży eksport aktualnej bazy, zachować go zgodnie z zatwierdzonymi przez szkołę zasadami i sprawdzić jego odtworzenie. Sama zgoda na zasady backupu nie zastępuje pozostałych wymagań bezpieczeństwa i akceptacji uruchomienia aplikacji.
