@@ -42,7 +42,7 @@ const smtpUser = String(process.env.SMTP_USER || '').trim();
 const smtpPass = String(process.env.SMTP_PASS || '').trim();
 const mailFrom = String(process.env.MAIL_FROM || '').trim();
 const mailFromEmail = normEmail(process.env.MAIL_FROM_EMAIL || ((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
-const mailFromName = String(process.env.MAIL_FROM_NAME || ((mailFrom.match(/^\\s*([^<]+)\\s*</) || [null, 'Głos Uczniów SLO7'])[1])).trim();
+const mailFromName = String(process.env.MAIL_FROM_NAME || 'Głos Uczniów SLO7').trim();
 const smtpConfigured = Boolean(smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && !smtpUser.startsWith('replace-with-') && smtpPass && emailPattern.test((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
 const mailer = smtpConfigured ? nodemailer.createTransport({
   host: smtpHost, port: Number(process.env.SMTP_PORT || 587),
