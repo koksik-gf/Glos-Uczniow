@@ -121,8 +121,10 @@ Automatyzację eksportu do zewnętrznego magazynu (np. S3) można rozważyć pó
 5. Zweryfikuj schemat, liczbę tabel, konta i podstawowe działanie aplikacji.
 6. Zmianę `DATABASE_URL` na nową instancję wykonuje wyłącznie upoważniony opiekun po akceptacji i teście. Zachowaj oryginalną bazę do zakończenia walidacji i zatwierdzenia planu wycofania.
 
-## 8. Stara baza SQLite — osobne zadanie
+## 8. Stara baza SQLite — decyzja z 26.11.2026
 
-Ten runbook nie tworzy kopii starego SQLite. Stara usługa produkcyjna i jej plik bazy muszą pozostać nietknięte. Przed restartem, redeployem lub zmianą konfiguracji starej usługi trzeba uzyskać bezpieczny dostęp do pliku SQLite i wykonać osobny, spójny backup. Nie zakładaj, że plik na efemerycznym systemie plików usługi Free jest trwałą kopią.
+Właściciel projektu potwierdził 26.11.2026, że na starej usłudze `glos-uczniow-slo7-demo` nigdy nie było prawdziwych danych uczniów — wyłącznie wpisy testowe/demo. W związku z tym osobny backup ani migracja tego SQLite nie są wymagane w celu zachowania danych szkolnych. Nie należy jednak używać usługi Free bez Persistent Disk do przechowywania prawdziwych danych uczniów.
 
-Nie scalaj PR do `main` ani nie uruchamiaj wersji dla uczniów, dopóki test odtworzenia, kontrola starego SQLite, przeglądarkowe smoke testy oraz akceptacja szkoły nie zostaną udokumentowane.
+Starą usługę można pozostawić bez zmian do zakończenia przełączenia na docelowe środowisko. Jej wyłączenie lub usunięcie wymaga osobnej decyzji. Jeżeli pojawi się nowa informacja, że w bazie znalazły się prawdziwe dane osobowe, należy ponownie otworzyć ocenę przed restartem lub redeployem.
+
+Nie scalaj PR do `main` ani nie uruchamiaj wersji dla uczniów, dopóki test odtworzenia PostgreSQL, świeży eksport przed produkcyjnym cutover, przeglądarkowe smoke testy oraz akceptacja szkoły nie zostaną udokumentowane.
