@@ -7,6 +7,11 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
+const { createBrevoMailer } = require('./lib/brevo-mailer');
+const {
+  buildOtpAuthUrl, decryptSecret, encryptSecret, generateRecoveryCodes,
+  generateSecret, hashRecoveryCode, verifyTotp,
+} = require('./lib/admin-mfa');
 const db = require('./db');
 
 const app = express();
@@ -36,14 +41,32 @@ const smtpHost = String(process.env.SMTP_HOST || '').trim();
 const smtpUser = String(process.env.SMTP_USER || '').trim();
 const smtpPass = String(process.env.SMTP_PASS || '').trim();
 const mailFrom = String(process.env.MAIL_FROM || '').trim();
-const smtpConfigured = Boolean(smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && !smtpUser.startsWith('replace-with-') && smtpPass && !smtpPass.startsWith('replace-with-') && emailPattern.test((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
+const mailFromEmail = normEmail(process.env.MAIL_FROM_EMAIL || ((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
+const mailFromName = String(process.env.MAIL_FROM_NAME || ((mailFrom.match(/^\\s*([^<]+)\\s*</) || [null, 'Głos Uczniów SLO7'])[1])).trim();
+const smtpConfigured = Boolean(smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && !smtpUser.startsWith('replace-with-') && smtpPass && emailPattern.test((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
 const mailer = smtpConfigured ? nodemailer.createTransport({
   host: smtpHost, port: Number(process.env.SMTP_PORT || 587),
   secure: String(process.env.SMTP_SECURE || '').toLowerCase() === 'true',
   auth: { user: smtpUser, pass: smtpPass },
   connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
 }) : null;
-const recoveryConfigured = () => Boolean(mailer && mailFrom && (!isProd || configuredOrigin));
+const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
+const brevoMailer = brevoApiKey && emailPattern.test(mailFromEmail)
+  ? createBrevoMailer({ apiKey: brevoApiKey, senderEmail: mailFromEmail, senderName: mailFromName })
+  : null;
+const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || (brevoApiKey ? 'brevo' : 'smtp')).trim().toLowerCase();
+const recoveryConfigured = () => Boolean(
+  (recoveryEmailProvider === 'brevo' ? brevoMailer : recoveryEmailProvider === 'smtp' ? mailer && mailFrom : false) &&
+  (!isProd || configuredOrigin)
+);
+async function sendRecoveryEmail(message) {
+  if (recoveryEmailProvider === 'brevo') {
+    if (!brevoMailer) throw new Error('BREVO_NOT_CONFIGURED');
+    return brevoMailer(message);
+  }
+  if (recoveryEmailProvider === 'smtp' && mailer) return mailer.sendMail(message);
+  throw new Error('RECOVERY_EMAIL_PROVIDER_NOT_CONFIGURED');
+}
 if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32 || APP_SECRET === 'development-only-change-me' || APP_SECRET.startsWith('replace-with-'))) {
   console.error('Brak bezpiecznego APP_SECRET. Ustaw w hostingu losowy sekret o długości co najmniej 32 znaków.');
   process.exit(1);
@@ -148,6 +171,7 @@ const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 100, standa
 const recoveryRequestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 250, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele próśb o wysłanie linku z tej sieci. Spróbuj ponownie później.' } });
 const recoveryCompleteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 350, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób zatwierdzenia resetu z tej sieci. Spróbuj ponownie później.' } });
 const registrationLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób rejestracji z tej sieci. Spróbuj ponownie za 15 minut.' } });
+const mfaLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób weryfikacji administratora. Spróbuj ponownie później.' } });
 const isConstraintError = (err) => Boolean(err && (String(err.code || '').startsWith('23') || String(err.code || '').includes('SQLITE_CONSTRAINT')));
 const jparse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const bodyText = (v, max = 2000) => typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -186,10 +210,10 @@ function sendRecoveryMailLater(user, purpose, token, req) {
         text = `Twój kod logowania do Głosu Uczniów SLO7 to: ${user.login_code}\n\nJeśli nie prosiłeś/prosiłaś o przypomnienie kodu, możesz zignorować tę wiadomość.`;
         html = `<p>Twój kod logowania do Głosu Uczniów SLO7:</p><p style="font-size:22px;font-weight:bold">${user.login_code}</p><p>Jeśli nie prosiłeś/prosiłaś o przypomnienie kodu, możesz zignorować tę wiadomość.</p>`;
       }
-      await mailer.sendMail({ from: mailFrom, to: user.email, subject, text, html });
+      await sendRecoveryEmail({ from: mailFrom, to: user.email, subject, text, html });
       console.info(`[recovery.mail] sent: ${purpose}`);
     } catch (err) {
-      console.error('Nie udało się wysłać wiadomości odzyskiwania:', err && err.message ? err.message : 'błąd SMTP');
+      console.error('Nie udało się wysłać wiadomości odzyskiwania:', err && err.message ? err.message : 'błąd dostawcy e-mail');
       try {
         if (purpose === 'pin_reset') await db.prepare('DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL').run(sha256(token));
       } catch (cleanupError) { console.error('Nie udało się unieważnić tokenu odzyskiwania.'); }
@@ -232,7 +256,7 @@ async function claimRecoveryMailJob(now = Math.floor(Date.now() / 1000)) {
   }).immediate();
 }
 let recoveryMailWorkerBusy = false;
-async function processRecoveryMailQueue(sendMail = (message) => mailer.sendMail(message)) {
+async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmail(message)) {
   if (!recoveryConfigured() || recoveryMailWorkerBusy) return;
   recoveryMailWorkerBusy = true;
   try {
