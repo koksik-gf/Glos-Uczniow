@@ -36,7 +36,7 @@ Jeśli narzędzia nie są w PATH, wywołuj je pełną ścieżką albo dodaj kata
 
 W katalogu repozytorium uruchom `npm ci`. Pliki kopii domyślnie trafiają do `%USERPROFILE%\GlosUczniowBackups`, poza repozytorium. Nie dodawaj ich do GitHub.
 
-Kopia może zawierać konta i dane użytkowników. Traktuj ją jak poufny zbiór danych szkolnych: nie wysyłaj jej na czat, do prywatnego dysku współdzielonego ani osobom nieuprawnionym. Miejsce długoterminowego przechowywania i osoby uprawnione do dostępu musi zaakceptować szkoła. Na Windows prawa dostępu zależą od ACL folderu i konta systemowego — samo `umask` procesu nie zastępuje kontroli uprawnień Windows.
+Kopia może zawierać konta i dane użytkowników. Traktuj ją jak poufny zbiór danych szkolnych: nie wysyłaj jej na czat, do prywatnego dysku współdzielonego ani osobom nieuprawnionym. **Szkoła potwierdziła akceptację zasad dotyczących miejsca przechowywania kopii, uprawnionych osób i retencji (26.11.2026, na podstawie potwierdzenia właściciela projektu).** Wykorzystuj wyłącznie miejsce, zakres uprawnień i okres przechowywania zgodne z ustaleniami szkoły; szczegółowych wartości nie zapisujemy tutaj, ponieważ nie zostały przekazane do repozytorium. Na Windows prawa dostępu zależą od ACL folderu i konta systemowego — samo `umask` procesu nie zastępuje kontroli uprawnień Windows.
 
 ## 4. Wykonanie własnej kopii `pg_dump`
 
