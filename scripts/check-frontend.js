@@ -90,4 +90,34 @@ for (const required of ['.env', '.env.*', '!.env.example', 'data/', 'backups/', 
   }
 }
 
+for (const expected of [
+  'function renderAdminMfaSetup(data)',
+  'function renderAdminMfaChallenge()',
+  'function renderAdminRecoveryCodes(',
+  'function manageAdminMfa()',
+  'async function completeAdminMfa(e)',
+  'Bezpieczeństwo administratora',
+  'Zarządzaj MFA',
+  'Wygeneruj nowe kody awaryjne',
+  'copyDisplayedAdminRecoveryCodes()',
+]) {
+  if (!html.includes(expected)) throw new Error('Frontend MFA check failed: missing ' + expected);
+}
+if (!server.includes("app.post('/api/login/mfa', mfaLoginLimiter, sameOrigin")) {
+  throw new Error('Backend MFA check failed: administrator second-factor endpoint is missing.');
+}
+if (!server.includes('ADMIN_MFA_SETUP_REQUIRED') || !server.includes('admin_mfa_challenges')) {
+  throw new Error('Backend MFA check failed: legacy admin sessions must be forced through MFA enrollment.');
+}
+if (!server.includes("const persistent = user.role === 'student' && rememberMe === true")) {
+  throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
+}
+if (!server.includes("recoveryEmailProvider === 'brevo'") ||
+    !server.includes("https://api.brevo.com/v3/smtp/email")) {
+  throw new Error('Recovery email check failed: Brevo HTTPS API transport must be available.');
+}
+if (!server.includes("app.post('/api/admin/mfa/recovery-codes/regenerate', auth, role('admin'), sameOrigin, writeLimiter")) {
+  throw new Error('Backend MFA check failed: recovery-code regeneration must be administrator-only and rate-limited.');
+}
+
 console.log(`OK: sprawdzono składnię ${scripts.length} skryptu/skryptów i podstawowe wymagania strony responsywnej.`);
