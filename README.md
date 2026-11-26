@@ -58,23 +58,24 @@ Skrypt zapyta o kod rejestracyjny. Wpisz kod przekazany przez administratora (mo
 
 Kod rejestracji należy przekazać konkretnemu uczniowi bezpiecznym, prywatnym kanałem. Jeśli kod zostanie utracony przed pierwszą rejestracją, pomóc może administrator (konto nie ma jeszcze przypisanego e-maila do odzyskiwania). Skrypt nie dodaje konta na produkcji, dopóki administrator świadomie go nie uruchomi.
 
-## 2. Konfiguracja poczty do odzyskiwania dostępu
+## 2. Odzyskiwanie PIN-u i dodatkowe zabezpieczenie administratora
 
-Odzyskiwanie przez e-mail wymaga działającej skrzynki SMTP, do której szkoła ma prawo wysyłać wiadomości. W konfiguracji hostingu ustaw:
+W środowisku Render Free poczta odzyskiwania korzysta z Brevo HTTPS API, a nie ze standardowych portów SMTP. W Render → Environment usługi ustaw:
 
-- `SMTP_HOST` — adres serwera SMTP dostawcy poczty;
-- `SMTP_PORT` — najczęściej `587` (STARTTLS) lub `465` (TLS);
-- `SMTP_SECURE` — `false` dla portu 587, `true` dla portu 465;
-- `SMTP_USER` i `SMTP_PASS` — dane skrzynki lub dedykowanego konta wysyłkowego;
-- `MAIL_FROM` — adres nadawcy, np. `Głos Uczniów SLO7 <no-reply@domena-szkoly.pl>`;
-- `APP_BASE_URL` — wymagany w produkcji kanoniczny adres strony HTTPS (sam origin, bez ścieżki), np. `https://glos.domena-szkoly.pl`. Serwer odrzuca uruchomienie produkcyjne bez prawidłowej wartości; linki odzyskiwania i kontrola `Origin` korzystają wyłącznie z tego stałego adresu, a nie z nagłówka `Host` żądania. W development może pozostać pusty.
+- `RECOVERY_EMAIL_PROVIDER=brevo`;
+- `BREVO_API_KEY` — klucz API jako sekret;
+- `MAIL_FROM_EMAIL` — zweryfikowany adres nadawcy w Brevo;
+- `MAIL_FROM_NAME=Głos Uczniów SLO7`;
+- `APP_BASE_URL` — kanoniczny adres strony HTTPS, bez ścieżki.
 
-Dopóki SMTP nie jest skonfigurowane, ekran logowania nadal działa, ale formularze odzyskiwania poinformują, że funkcja nie jest gotowa. Nie umieszczaj haseł SMTP w repozytorium — przechowuj je wyłącznie w zmiennych środowiskowych hostingu.
+Konto i nadawcę Brevo powinna kontrolować szkoła lub osoba przez nią upoważniona. Nie zapisuj klucza API w repozytorium ani nie udostępniaj go w czacie. Dotychczasowa kolejka resetu PIN-u pozostaje w PostgreSQL; link jest jednorazowy, wygasa po 30 minutach, a token jest przechowywany w kolejce w postaci zaszyfrowanej. Wiadomości dla testów należy wysyłać wyłącznie na kontrolowane konta testowe.
 
-Opcja „Pamiętaj mnie” jest przeznaczona wyłącznie dla prywatnego urządzenia. Na komputerach szkolnych lub współdzielonych pozostaw ją odznaczoną.
+Administrator przy pierwszym logowaniu po wdrożeniu MFA dodaje sekret TOTP do aplikacji uwierzytelniającej (np. Google Authenticator, Microsoft Authenticator lub 1Password), a następnie potwierdza konfigurację aktualnym kodem. Kolejne logowania wymagają e-maila, PIN-u i kodu TOTP albo jednorazowego kodu awaryjnego. Administrator nie może użyć „Pamiętaj mnie”; jego sesja wygasa maksymalnie po 12 godzinach. Po konfiguracji MFA aplikacja jednorazowo pokazuje 10 kodów awaryjnych — zapisz je zgodnie z zasadami zatwierdzonymi przez szkołę.
 
-Reset PIN-u nie wysyła sekretu wprost: e-mail zawiera jednorazowy link ważny 30 minut. Po wykorzystaniu linku poprzednie sesje użytkownika są unieważniane.\n\nZgłoszenia resetu PIN-u są zapisywane w trwałej tabeli `recovery_mail_queue` w PostgreSQL. Worker pobiera zadania z blokadą `FOR UPDATE SKIP LOCKED`, wysyła je partiami (domyślnie do 5 wiadomości na cykl co 2 sekundy) i ponawia przejściowe błędy z narastającym opóźnieniem; po 6 nieudanych próbach zadanie kończy się statusem `failed`. Token w kolejce jest szyfrowany AES-256-GCM kluczem wyprowadzonym z `APP_SECRET`, a po wysłaniu szyfrogram jest usuwany. Link pozostaje jednorazowy i wygasa po 30 minutach.\n\nLimity dla PIN recovery są rozdzielone: do 250 zgłoszeń na godzinę z jednego IP oraz do 350 prób zatwierdzenia resetu na godzinę z jednego IP. Dodatkowo pojedyncze konto może otrzymać maksymalnie 5 wiadomości w ciągu godziny, z co najmniej 60-sekundowym odstępem. Limity IP uwzględniają wspólne szkolne Wi-Fi, ale nadal ograniczają nadużycia; limit konta jest sprawdzany transakcyjnie w bazie. Dostawca SMTP musi mieć odpowiedni limit wysyłki dla liczby uczniów. SMTP działa w modelu ponawiania dostarczenia, więc awaria procesu w krytycznym momencie może wyjątkowo spowodować ponowne wysłanie tego samego, nadal jednorazowego linku.\n\n Przypomnienie kodu ucznia działa tylko dla zgodnych danych i zapisuje odpowiedź ogólną, aby nie ujawniać, czy konto istnieje. W panelu administratora można uzupełnić e-mail dla starszych kont. Po migracji ze starszej wersji konta uczniów bez `registration_completed_at` muszą przejść jednorazową aktywację, aby ustawić własny PIN i e-mail.
+Szczegółowa konfiguracja, kroki testu e-maila, resetu PIN-u, enrolmentu TOTP i użycia kodów awaryjnych: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
 
+**Ważne:** obecność kodu i konfiguracja zmiennych nie dowodzą jeszcze, że e-mail został dostarczony. Funkcję uznajemy za działającą dopiero po wysłaniu prawdziwej wiadomości testowej i pomyślnym sprawdzeniu jednorazowego resetu PIN-u na kontrolowanym koncie.
+  
 ## 3. Publiczny serwer
 
 Do działania dla całej szkoły potrzebny jest hosting uruchamiający backend Node.js oraz zarządzana baza PostgreSQL. SQLite służy już tylko do lokalnego developmentu. Nie publikuj tej wersji jako samej statycznej strony — formularze i konta potrzebują działającego backendu.
