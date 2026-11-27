@@ -1,6 +1,6 @@
 # Wstępny audyt prywatności i bezpieczeństwa — Głos Uczniów SLO7
 
-**Data aktualizacji:** 23 listopada 2026 r. (audyt pierwotny: 14 listopada 2026 r.)
+**Data aktualizacji:** 27 listopada 2026 r. (audyt pierwotny: 14 listopada 2026 r.)
 **Zakres:** przegląd statyczny gałęzi `feat/postgres-backend-migration`, backendu Express, adaptera PostgreSQL/SQLite, frontendu oraz testów integracyjnych. Ten raport nie jest audytem prawnym, testem penetracyjnym ani potwierdzeniem bezpieczeństwa wdrożonej produkcji.
 
 ## 1. Status i ograniczenia audytu
@@ -9,8 +9,10 @@
 - Nie odczytywano danych osobowych uczniów z produkcyjnej ani stagingowej bazy.
 - 26.11.2026 właściciel potwierdził, że stara usługa SQLite zawierała wyłącznie dane testowe/demo, nigdy prawdziwe dane uczniów. Wymóg zabezpieczenia lub migracji tej bazy jako źródła danych szkolnych został zamknięty; decyzję zapisano w `docs/DATA_BACKUP_STATUS_2026-11-26.md` i `docs/POSTGRES_BACKUP_RUNBOOK.md`.
 - 22.11.2026 wykonano lokalny test odtworzenia rzeczywistego archiwum `pg_dump` do dedykowanej, pustej bazy PostgreSQL 16: suma SHA-256 poprawna, `pg_restore` zakończony kodem 0, odtworzono 19/19 tabel oraz wykryto 1 konto administratora i 2 konta uczniów. Test nie używał `DROP` ani `--clean` i nie wypisywał danych osobowych ani danych logowania. Potwierdza to odtwarzalność tego archiwum, ale nie kompletność docelowego zestawu danych produkcyjnych.
-- 23.11.2026 wdrożono na staging commit `9a3612e5d3c07c3d3f8e862b8385f6b9952fe048` (deploy `dep-dc2504t9fdbs73cefdq0`, status `live`). Kod obejmuje ograniczenie korelacji odpowiedzi, komunikaty „ograniczone powiązanie” i projekt retencji. Usługa wystartowała na porcie 10000; Render oznaczył deploy jako gotowy, a skonfigurowany HTTP health check `/api/health` przeszedł. W sprawdzonym oknie po wdrożeniu nie znaleziono logów poziomu error. Interaktywne testy logowania i modułów w przeglądarce pozostają do sprawdzenia.
-- Po wdrożeniu 23.11 staging nadal zgłasza `recovery.mail configured: no`; konfiguracji dostawcy i dostarczenia wiadomości nie potwierdzono.
+- 26.11.2026 wdrożono na staging pakiet MFA administratora i transport Brevo HTTPS API. Wdrożenie `dep-dc47jih7lnhs73fkkn90` zakończyło się statusem `live`; uruchomiony obraz zawiera kod z commitu `6633733bc603b1e8b7a813c5eccd9529985baaf9`, a wdrożony commit dokumentacyjny to `041c2ca4aaea977d4a1ee1ce55ddebdc45cc9771`. Logi potwierdzają wykonanie `db.init()` i start serwera na porcie 10000. Render ma skonfigurowaną ścieżkę health check `/api/health`, ale bezpośrednia odpowiedź HTTP nie została potwierdzona w tej kontroli.
+- Po starcie z 18:26:51 UTC pojawił się 18:41:57 UTC log `npm error ... SIGTERM`. Odstęp ok. 15 minut jest zgodny z automatycznym usypianiem instancji Free po 15 minutach bez ruchu; w sprawdzonych zdarzeniach nie znaleziono `server_failed` ani `server_restarted`. To nie jest dowód błędu aplikacji, ale również nie zastępuje testu żądań HTTP i ponownego wybudzenia.
+- Staging nadal zgłasza `recovery.mail configured: no`. Nie skonfigurowano klucza Brevo ani zweryfikowanego nadawcy, a dostarczenie wiadomości i reset PIN-u nie zostały potwierdzone.
+- Staging ma plan obliczeniowy `free`, jedną instancję w regionie Frankfurt i wyłączone auto-deploy. Render wskazuje, że Free służy do testów, a nie do produkcyjnego ruchu; usługa usypia się po 15 minutach bez przychodzącego ruchu i potrzebuje czasu na wybudzenie. Plan workspace nie zastępuje planu obliczeniowego usługi.
 - Usługa demo/legacy `glos-uczniow-slo7-demo` nadal wskazuje na `main` i ma włączone automatyczne wdrożenia. Nie zmieniono tej usługi ani gałęzi `main`.
 
 ## 2. Zabezpieczenia potwierdzone w kodzie
@@ -64,12 +66,12 @@ Frontend nie obiecuje pełnej anonimowości. Tryb w interfejsie jest opisany jak
    
 - Ujednolicono nowy PIN administratora na 6–12 cyfr: w logowaniu, przy tworzeniu konta, przy ręcznej zmianie i w bootstrapie środowiska.
 - Formularz logowania sprawdza ten format również po stronie przeglądarki; backend pozostaje źródłem prawdy.
-- Przed wdrożeniem należy sprawdzić, czy istniejące konto administratora ma PIN co najmniej 6-cyfrowy, i w razie potrzeby wykonać kontrolowaną rotację po uzgodnieniu z właścicielem konta.
-- Nadal nie ma MFA; 6-cyfrowy PIN nie zastępuje drugiego składnika.
+- Drugi składnik TOTP dodano 26.11.2026: po poprawnym e-mailu i PIN-ie administrator musi przejść enrolment albo podać aktualny kod TOTP / jednorazowy kod awaryjny. Szczegóły i nierozstrzygnięte testy ręczne opisano w sekcji 4.
+- Sam PIN, nawet 6–12-cyfrowy, nie zastępuje MFA.
 
 ### 3.7. Ograniczenie kontekstu budowania obrazu Docker
 
-W repozytorium dodano \`.dockerignore\`, wykluczający pliki środowiskowe i sekrety, lokalne bazy SQLite, katalogi danych i kopii, archiwa backupów, \`.git\`, \`node_modules\` oraz materiał kluczy prywatnych. \`scripts/check-frontend.js\` sprawdza obecność kluczowych reguł, a workflow CI buduje obraz Docker. Zmiana jest wyłącznie na gałęzi migracyjnej; nie oznacza wdrożenia ani zmiany obrazu działającego na produkcji.
+W repozytorium dodano \`.dockerignore\`, wykluczający pliki środowiskowe i sekrety, lokalne bazy SQLite, katalogi danych i kopii, archiwa backupów, \`.git\`, \`node_modules\` oraz materiał kluczy prywatnych. \`scripts/check-frontend.js\` sprawdza obecność kluczowych reguł, a workflow CI buduje obraz Docker. Reguły są obecne na gałęzi migracyjnej i zostały uwzględnione w obrazie zbudowanym oraz wdrożonym na staging 26.11.2026. Nie oznacza to wdrożenia na produkcyjny `main`.
 
 ### 3.8. Uprawnienie do wysłania opinii po wydarzeniu
 
@@ -105,13 +107,23 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 | **Zamknięte 26.11.2026** | Legacy SQLite — brak danych uczniów | Właściciel projektu potwierdził, że stara usługa `glos-uczniow-slo7-demo` nigdy nie zawierała prawdziwych danych uczniów, wyłącznie dane testowe/demo. Backup i migracja tej bazy nie są wymagane dla ochrony danych szkolnych. Usługa Free bez Persistent Disk nie może być używana do przechowywania prawdziwych danych; pozostaje bez zmian do osobnej decyzji o wyłączeniu. |
 | **Bloker organizacyjny** | Akceptacja szkoły — polityka danych aplikacyjnych | Nadal wymagane jest zatwierdzenie przez szkołę/IOD celów i zakresu danych uczniów, informacji dla uczniów/rodziców, retencji danych aplikacyjnych, uprawnień administratora i procedur incydentów. Odrębnie szkoła potwierdziła 26.11.2026 akceptację miejsca przechowywania kopii zapasowych, dostępu do nich i okresu retencji samych kopii. Ten raport nie zastępuje formalnej akceptacji pozostałych kwestii ani konsultacji prawnej. |
 
+### 4.1. Niezawodność środowiska staging
+
+Staging jest usługą testową na planie Render Free, a nie środowiskiem produkcyjnym. W aktualnej konfiguracji ma jedną instancję i nie ma gwarancji ciągłej dostępności. Render dokumentuje usypianie darmowych usług web po 15 minutach bez przychodzącego ruchu oraz czas wybudzenia po następnym żądaniu. Darmowe usługi nie są przeznaczone do aplikacji produkcyjnych. Przed uruchomieniem uczniowskim trzeba wybrać i zatwierdzić kosztowo właściwy plan usługi web (oddzielnie od planu workspace i PostgreSQL).
+
+### 4.2. Granice weryfikacji po deployu 26.11
+
+- Potwierdzono: build, deploy `live`, `db.init()`, start serwera i port 10000.
+- Potwierdzono: PostgreSQL Render ma status `available`; zewnętrzna allowlista IP bazy pozostaje pusta. Nie należy jej otwierać publicznie w celu testów.
+- Nie potwierdzono: bezpośredniej odpowiedzi `/api/health`, interaktywnego logowania administratora, enrolmentu MFA, rzeczywistej dostawy Brevo ani pełnego smoke testu przeglądarkowego.
+- Próba otwarcia publicznego URL stagingu z użytych narzędzi zakończyła się błędem dostępności połączenia, a nie odpowiedzią aplikacji. Brak takiej odpowiedzi nie jest dowodem błędu serwera.
 ## 5. Testy i walidacja
 
 - Dla wcześniejszego HEAD `83d52c01ce3d19b9dafe0ecdff70e1041f4202b3` workflow PR PostgreSQL, bootstrap administratora i workflow push zakończyły się **success** (uruchomienia historyczne: 45059974539, 45059974583 i 45059969300).
 - Dla wcześniejszego kodowego HEAD `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` workflow PostgreSQL i bootstrap administratora zakończyły się **success** (run 45189148149 i 45189148037).
-- Dla HEAD `6633733bc603b1e8b7a813c5eccd9529985baaf9` oba workflowy zakończyły się **success**: PostgreSQL integration (run 45875575237) i admin bootstrap (run 45875575223). Testy obejmują składnię, integrację PostgreSQL 16, enrolment TOTP i kody awaryjne; `npm audit --audit-level=high` wykazał 0 podatności, a produkcyjny obraz Docker został zbudowany.
-- Pakiet MFA/Brevo wdrożono na staging 26.11.2026: commit `041c2ca4aaea977d4a1ee1ce55ddebdc45cc9771`, deploy `dep-dc47jih7lnhs73fkkn90`, zdarzenie `deploy_ended` z wynikiem `succeeded`, status deployu `live`. Logi potwierdzają start procesu na porcie 10000; po nowym uruchomieniu nie znaleziono logów poziomu error. Health-check path `/api/health` pozostaje skonfigurowany w Render; bezpośredni odczyt odpowiedzi endpointu z tego narzędzia nie był dostępny.
-- Deploy stagingu dla tego HEAD zakończył się `live` (deploy `dep-dc2504t9fdbs73cefdq0`); Render health check `/api/health` przeszedł, a w sprawdzonym oknie nie znaleziono logów poziomu error.
+- Dla kodowego commita `6633733bc603b1e8b7a813c5eccd9529985baaf9` oba workflowy zakończyły się **success**: PostgreSQL integration (run `45875575237`) i admin bootstrap (run `45875575223`). Job PostgreSQL przeszedł raport podatności (0 podatności w raporcie tego uruchomienia), testy składni/integracji z PostgreSQL i build obrazu Docker; job bootstrap przeszedł test utworzenia i ochrony istniejącego administratora. To są wyniki dla kodowego commita, nie test ręczny całej aplikacji.
+- Pakiet MFA/Brevo wdrożono na staging 26.11.2026: deploy `dep-dc47jih7lnhs73fkkn90`, status `live`, wdrożony commit `041c2ca4aaea977d4a1ee1ce55ddebdc45cc9771` (kod MFA/Brevo pochodzi z `6633733bc603b1e8b7a813c5eccd9529985baaf9`). Start serwera i `db.init()` są potwierdzone logami. Późniejszy `SIGTERM` po ok. 15 minutach bez zarejestrowanych żądań jest zgodny z polityką usypiania Free; nie znaleziono zdarzenia `server_failed` ani `server_restarted`. Ścieżka health check `/api/health` jest ustawiona, ale bezpośredni GET i zachowanie w przeglądarce nie zostały potwierdzone. Nie znaleziono request-logów potwierdzających ręczne testy po wdrożeniu.
+- Poprzedni deploy z 23.11 (`dep-dc25tk4s728c73aaq150`) dotyczył wcześniejszego kodu i został zastąpiony 26.11 nowym wdrożeniem. Nie należy traktować historycznego wyniku health check z 23.11 jako testu aktualnego pakietu MFA/Brevo.
 - Testy CI korzystają z odizolowanego PostgreSQL 16 i nie są testem połączenia ani odtworzenia danych z bazy Render. Wykonany lokalny test archiwum opisano w sekcji 1.
 
 ## 6. Kryteria zamknięcia audytu
