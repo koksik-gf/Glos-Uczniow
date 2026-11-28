@@ -40,7 +40,7 @@ Kontrolowana, jednorazowa rotacja istniejącego konta wymaga zarówno `ADMIN_CRE
 
 ## 3. Odzyskiwanie dostępu
 
-Administrator może poprosić o link do ustawienia nowego hasła. Hasło ustawiane z linku musi mieć 12–128 znaków. Uczeń może ustawić nowy PIN składający się z 6–12 cyfr. W obu przypadkach link jest jednorazowy, wygasa po 30 minutach, a po zmianie dane poprzednie sesje są unieważniane.
+Administrator może poprosić o link do ustawienia nowego hasła. Hasło ustawiane z linku musi mieć 12–128 znaków. Uczeń może ustawić nowy PIN składający się z 6–12 cyfr. W obu przypadkach link jest jednorazowy, wygasa po 30 minutach, a po zmianie poświadczenia wszystkie dotychczasowe sesje są unieważniane.
 
 Poczta odzyskiwania może korzystać z Brevo HTTPS API:
 - `RECOVERY_EMAIL_PROVIDER=brevo`
