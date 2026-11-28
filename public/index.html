@@ -1066,7 +1066,7 @@ function renderLogin(){
  const resetToken=new URLSearchParams(window.location.search).get('reset');
  if(resetToken){renderPinResetView(resetToken);return;}
  const admin=loginRole==='admin';
- document.getElementById('root').innerHTML=\`<div class="login auth-page">
+ document.getElementById('root').innerHTML=`<div class="login auth-page">
   <div class="auth-layout">
    <aside class="auth-story" aria-label="Głos Uczniów SLO7">
     <div class="auth-brand">
@@ -1089,15 +1089,15 @@ function renderLogin(){
     <div class="auth-intro">
      <span class="auth-kicker">STREFA DOSTĘPU</span>
      <h2>Witaj ponownie</h2>
-     <p>\${admin?'Zaloguj się na konto administratora.':'Zaloguj się na swoje konto ucznia, aby być na bieżąco.'}</p>
+     <p>${admin?'Zaloguj się na konto administratora.':'Zaloguj się na swoje konto ucznia, aby być na bieżąco.'}</p>
     </div>
     <div class="switch auth-switch" role="group" aria-label="Wybierz typ konta">
-     <button type="button" id="stuBtn" class="\${loginRole==='student'?'on':''}" aria-pressed="\${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button>
-     <button type="button" id="admBtn" class="\${loginRole==='admin'?'on':''}" aria-pressed="\${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button>
+     <button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button>
+     <button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button>
     </div>
     <form class="form auth-form" onsubmit="login(event)" novalidate>
-     <label for="code">\${admin?'E-mail administratora':'Kod ucznia lub e-mail'}
-      <input class="auth-control" id="code" name="\${admin?'email':'identifier'}" type="\${admin?'email':'text'}" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="\${admin?'Wpisz e-mail administratora':'Wpisz kod ucznia lub e-mail'}" required>
+     <label for="code">${admin?'E-mail administratora':'Kod ucznia lub e-mail'}
+      <input class="auth-control" id="code" name="${admin?'email':'identifier'}" type="${admin?'email':'text'}" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="${admin?'Wpisz e-mail administratora':'Wpisz kod ucznia lub e-mail'}" required>
      </label>
      <label for="pin">PIN <span class="auth-label-hint">6–12 cyfr</span>
       <span class="auth-pin-wrap">
@@ -1105,21 +1105,21 @@ function renderLogin(){
        <button class="auth-pin-toggle" type="button" id="pinVisibility" onclick="togglePinVisibility()" aria-label="Pokaż PIN" aria-pressed="false">Pokaż</button>
       </span>
      </label>
-     \${admin?'<div class="auth-security-note"><span class="auth-note-dot"></span><span>Po 5 błędnych próbach konto zostaje zablokowane na 15 minut. Sesja wygasa po maksymalnie 12 godzinach.</span></div>':\`<label class="auth-remember" for="rememberMe"><input id="rememberMe" type="checkbox"><span><b>Pamiętaj mnie na tym urządzeniu</b><small>Pozostaniesz zalogowany/a do 30 dni. Na wspólnym komputerze pozostaw opcję wyłączoną.</small></span></label>\`}
+     ${admin?'<div class="auth-security-note"><span class="auth-note-dot"></span><span>Po 5 błędnych próbach konto zostaje zablokowane na 15 minut. Sesja wygasa po maksymalnie 12 godzinach.</span></div>':`<label class="auth-remember" for="rememberMe"><input id="rememberMe" type="checkbox"><span><b>Pamiętaj mnie na tym urządzeniu</b><small>Pozostaniesz zalogowany/a do 30 dni. Na wspólnym komputerze pozostaw opcję wyłączoną.</small></span></label>`}
      <button class="btn red auth-submit" id="loginSubmitButton" type="submit" aria-busy="false"><span id="loginSubmitLabel">Zaloguj się</span><span class="auth-submit-arrow" aria-hidden="true">→</span></button>
      <div id="loginMessage" class="auth-message is-error" role="alert" aria-live="assertive" aria-atomic="true" hidden></div>
     </form>
     <div class="auth-links">
      <button type="button" class="auth-link" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>
-     \${loginRole==='student'?'<span class="auth-link-separator" aria-hidden="true"></span><button type="button" class="auth-link" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button>':''}
+     ${loginRole==='student'?'<span class="auth-link-separator" aria-hidden="true"></span><button type="button" class="auth-link" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button>':''}
     </div>
-    \${loginRole==='student'?'<button type="button" class="auth-register" onclick="openStudentRegistration()">Nie masz jeszcze aktywnego konta? <b>Zarejestruj się</b></button>':''}
-    \${pwaInstallButton(true)}
+    ${loginRole==='student'?'<button type="button" class="auth-register" onclick="openStudentRegistration()">Nie masz jeszcze aktywnego konta? <b>Zarejestruj się</b></button>':''}
+    ${pwaInstallButton(true)}
     <div class="auth-footer"><span>Głos Uczniów · SLO7</span><span>Dbaj o bezpieczeństwo swojego PIN-u</span></div>
-    \${serverAvailable?'':\`<div class="auth-message is-error" role="status" aria-live="polite"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Sprawdź połączenie i spróbuj ponownie.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>\`}
+    ${serverAvailable?'':`<div class="auth-message is-error" role="status" aria-live="polite"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Sprawdź połączenie i spróbuj ponownie.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}
    </main>
   </div>
- </div>\`;
+ </div>`;
 }
 
 function openStudentRegistration(){if(loginRole!=='student'){toast('Rejestracja jest dostępna dla uczniów.');return}openModal('Zarejestruj konto ucznia',`<p class="muted">Użyj kodu przydzielonego przez szkołę. Ustaw własny PIN i podaj e-mail, do którego masz dostęp — na ten adres będziesz otrzymywać przypomnienie kodu i link do zmiany PIN-u.</p><form class="form" onsubmit="registerStudent(event)"><label for="regCode">Kod ucznia<input id="regCode" autocomplete="one-time-code" required minlength="6" maxlength="48" placeholder="Kod otrzymany od szkoły"></label><label for="regPin">Utwórz PIN (6–12 cyfr)<input id="regPin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wybierz własny PIN"></label><label for="regPinConfirm">Powtórz PIN<input id="regPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz ten sam PIN ponownie"></label><label for="regEmail">Twój e-mail<input id="regEmail" type="email" autocomplete="email" required maxlength="254" placeholder="Adres, do którego masz dostęp"></label><label for="regEmailConfirm">Powtórz e-mail<input id="regEmailConfirm" type="email" autocomplete="email" required maxlength="254" placeholder="Wpisz ten sam adres ponownie"></label><button class="btn red" type="submit">Aktywuj konto</button></form><div id="registrationMessage" role="status" aria-live="polite"></div><div class="notice">Nie udostępniaj kodu ucznia innym osobom. Po aktywacji możesz logować się przydzielonym kodem albo e-mailem przypisanym do konta — zawsze z tym samym PIN-em.</div>`)}
