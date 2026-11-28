@@ -1,0 +1,18 @@
+# Staging-only Render wiring. This Blueprint adopts only the existing staging service.
+# It references the existing Frankfurt Postgres instance; it does not create or modify a database.
+services:
+  - type: web
+    name: glos-uczniow-staging
+    runtime: docker
+    region: frankfurt
+    plan: free
+    branch: feat/postgres-backend-migration
+    autoDeployTrigger: off
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: glos-uczniów
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "false"
