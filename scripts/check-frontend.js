@@ -6,7 +6,7 @@ const html = fs.readFileSync(htmlPath, 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).filter(s => s.trim());
 if (!scripts.length) throw new Error('Nie znaleziono skryptu interfejsu.');
 for (let i = 0; i < scripts.length; i++) new vm.Script(scripts[i], { filename: `${htmlPath}#script-${i + 1}` });
-for (const expected of ['name="viewport"', 'name="theme-color"', 'function renderLogin()', 'async function checkServer()', 'Zapomniałem hasła / PIN-u', 'Zapomniałem kodu ucznia', 'Zarejestruj się', 'Pamiętaj mnie na tym urządzeniu', 'E-mail administratora', 'Zaloguj się adresem e-mail i PIN-em, a następnie potwierdź dostęp kodem z aplikacji.', 'Kod ucznia lub e-mail', 'Zaloguj się kodem ucznia albo e-mailem przypisanym do konta i swoim PIN-em.', 'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.', 'function openStudentRegistration()', 'function renderPinResetView(token)', 'prefers-reduced-motion', 'function newEvent()', 'function createEvent(e)', 'eventCreateForm', 'aria-live="polite"', 'function eventsPage()', 'function setEventFilter(value)', 'Moje zapisy']) {
+for (const expected of ['name="viewport"', 'name="theme-color"', 'function renderLogin()', 'async function checkServer()', 'Zapomniałem hasła / PIN-u', 'Zapomniałem kodu ucznia', 'Zarejestruj się', 'Pamiętaj mnie na tym urządzeniu', 'E-mail administratora', 'Zaloguj się adresem e-mail i swoim PIN-em.', 'Kod ucznia lub e-mail', 'Zaloguj się kodem ucznia albo e-mailem przypisanym do konta i swoim PIN-em.', 'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.', 'function openStudentRegistration()', 'function renderPinResetView(token)', 'prefers-reduced-motion', 'function newEvent()', 'function createEvent(e)', 'eventCreateForm', 'aria-live="polite"', 'function eventsPage()', 'function setEventFilter(value)', 'Moje zapisy']) {
   if (!html.includes(expected)) throw new Error(`Brakuje ustawienia interfejsu: ${expected}`);
 }
 if (html.includes('1A-9131-A') || html.includes('7B-4829-X') || html.includes('1111')) throw new Error('Znaleziono przykładowe dane logowania.');
@@ -45,7 +45,6 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
 const recoveryMailer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'brevo-mailer.js'), 'utf8');
-const adminMfa = fs.readFileSync(path.join(__dirname, '..', 'lib', 'admin-mfa.js'), 'utf8');
 
 const manifestPath = path.join(__dirname, '..', 'public', 'manifest.webmanifest');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -114,24 +113,34 @@ for (const required of ['.env', '.env.*', '!.env.example', 'data/', 'backups/', 
   }
 }
 
-for (const expected of [
+for (const forbidden of [
   'function renderAdminMfaSetup(data)',
   'function renderAdminMfaChallenge()',
   'function renderAdminRecoveryCodes(',
   'function manageAdminMfa()',
   'async function completeAdminMfa(e)',
-  'Bezpieczeństwo administratora',
+  'Skonfiguruj dodatkowe zabezpieczenie',
+  'Klucz konfiguracji (TOTP)',
+  'Kod z aplikacji uwierzytelniającej',
   'Zarządzaj MFA',
-  'Wygeneruj nowe kody awaryjne',
-  'copyDisplayedAdminRecoveryCodes()',
 ]) {
-  if (!html.includes(expected)) throw new Error('Frontend MFA check failed: missing ' + expected);
+  if (html.includes(forbidden)) throw new Error('Frontend login simplification check failed: leftover authenticator UI: ' + forbidden);
 }
-if (!server.includes("app.post('/api/login/mfa', mfaLoginLimiter, sameOrigin")) {
-  throw new Error('Backend MFA check failed: administrator second-factor endpoint is missing.');
+for (const forbidden of [
+  "app.post('/api/login/mfa'",
+  "app.get('/api/admin/mfa/status'",
+  "app.post('/api/admin/mfa/recovery-codes/regenerate'",
+  'ADMIN_MFA_SETUP_REQUIRED',
+  'mfaSetupRequired',
+  'mfaRequired',
+]) {
+  if (server.includes(forbidden)) throw new Error('Backend login simplification check failed: leftover MFA enforcement: ' + forbidden);
 }
-if (!server.includes('ADMIN_MFA_SETUP_REQUIRED') || !server.includes('admin_mfa_challenges')) {
-  throw new Error('Backend MFA check failed: legacy admin sessions must be forced through MFA enrollment.');
+if (!server.includes("if (roleIn === 'admin')") ||
+    !server.includes("DELETE FROM admin_mfa_challenges WHERE user_id=?") ||
+    !server.includes("DELETE FROM admin_mfa_recovery_codes WHERE user_id=?") ||
+    !server.includes("DELETE FROM admin_mfa WHERE user_id=?")) {
+  throw new Error('Backend login simplification check failed: old administrator MFA material must be cleaned after a successful PIN login.');
 }
 if (!server.includes("const persistent = user.role === 'student' && rememberMe === true")) {
   throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
@@ -139,12 +148,6 @@ if (!server.includes("const persistent = user.role === 'student' && rememberMe =
 if (!server.includes("recoveryEmailProvider === 'brevo'") ||
     !recoveryMailer.includes("https://api.brevo.com/v3/smtp/email")) {
   throw new Error('Recovery email check failed: Brevo HTTPS API transport must be available.');
-}
-for (const expected of ['function generateSecret()', 'function generateTotp(', 'function verifyTotp(', 'function encryptSecret(', 'function hashRecoveryCode(']) {
-  if (!adminMfa.includes(expected)) throw new Error('Admin MFA check failed: missing ' + expected);
-}
-if (!server.includes("app.post('/api/admin/mfa/recovery-codes/regenerate', auth, role('admin'), sameOrigin, writeLimiter")) {
-  throw new Error('Backend MFA check failed: recovery-code regeneration must be administrator-only and rate-limited.');
 }
 
 console.log(`OK: sprawdzono składnię ${scripts.length} skryptu/skryptów i podstawowe wymagania strony responsywnej.`);
