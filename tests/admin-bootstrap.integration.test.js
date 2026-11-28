@@ -93,7 +93,17 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     const firstLogin = await login(port, 'ADMIN@EXAMPLE.COM', '583104');
     const legacyCodeLogin = await loginWithLegacyCode(port, 'ADM-TEST-2026', '583104');
     assert.equal(legacyCodeLogin.status, 400, 'legacy administrator login code input must be rejected');
-    assert.equal(firstLogin.status, 200, 'the configured code and PIN should authenticate');
+    assert.equal(firstLogin.status, 200, 'the configured e-mail and PIN should authenticate directly');
+    const firstLoginPayload = await firstLogin.json();
+    assert.equal(firstLoginPayload.user.role, 'admin');
+    assert.equal(firstLoginPayload.mfaSetupRequired, undefined, 'first admin login must not require TOTP enrollment');
+    assert.equal(firstLoginPayload.mfaRequired, undefined, 'admin login must not require a second-factor challenge');
+    const sessionCookie = firstLogin.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(sessionCookie, 'direct admin login should create a session cookie');
+    const adminState = await fetch(`http://127.0.0.1:${port}/api/state`, {
+      headers: { cookie: sessionCookie, origin: 'https://glos-test.example' },
+    });
+    assert.equal(adminState.status, 200, 'admin session must access the workspace without TOTP');
     await stopApp(app.child);
     app = null;
 
