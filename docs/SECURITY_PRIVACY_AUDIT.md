@@ -122,6 +122,7 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 - Dla wcześniejszego HEAD `83d52c01ce3d19b9dafe0ecdff70e1041f4202b3` workflow PR PostgreSQL, bootstrap administratora i workflow push zakończyły się **success** (uruchomienia historyczne: 45059974539, 45059974583 i 45059969300).
 - Dla wcześniejszego kodowego HEAD `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` workflow PostgreSQL i bootstrap administratora zakończyły się **success** (run 45189148149 i 45189148037).
 - Dla kodowego commita `6633733bc603b1e8b7a813c5eccd9529985baaf9` oba workflowy zakończyły się **success**: PostgreSQL integration (run `45875575237`) i admin bootstrap (run `45875575223`). Job PostgreSQL przeszedł raport podatności (0 podatności w raporcie tego uruchomienia), testy składni/integracji z PostgreSQL i build obrazu Docker; job bootstrap przeszedł test utworzenia i ochrony istniejącego administratora. To są wyniki dla kodowego commita, nie test ręczny całej aplikacji.
+- Dla aktualnego kodowego HEAD `9e275babde36a6faa58e147b74ebb1f49bb940e8` workflow PostgreSQL (run `46185822649`) zakończył się **success** 28.11.2026: instalacja zależności, raport podatności i próg wysokich podatności, testy składni/integracji PostgreSQL oraz build produkcyjnego obrazu Docker przeszły. To wynik testów kodu w PR #10; nie jest testem wdrożonej usługi ani ręcznego logowania w przeglądarce.
 - Pakiet MFA/Brevo wdrożono na staging 26.11.2026: deploy `dep-dc47jih7lnhs73fkkn90`, status `live`, wdrożony commit `041c2ca4aaea977d4a1ee1ce55ddebdc45cc9771` (kod MFA/Brevo pochodzi z `6633733bc603b1e8b7a813c5eccd9529985baaf9`). Start serwera i `db.init()` są potwierdzone logami. Późniejszy `SIGTERM` po ok. 15 minutach bez zarejestrowanych żądań jest zgodny z polityką usypiania Free; nie znaleziono zdarzenia `server_failed` ani `server_restarted`. Ścieżka health check `/api/health` jest ustawiona, ale bezpośredni GET i zachowanie w przeglądarce nie zostały potwierdzone. Nie znaleziono request-logów potwierdzających ręczne testy po wdrożeniu.
 - Poprzedni deploy z 23.11 (`dep-dc25tk4s728c73aaq150`) dotyczył wcześniejszego kodu i został zastąpiony 26.11 nowym wdrożeniem. Nie należy traktować historycznego wyniku health check z 23.11 jako testu aktualnego pakietu MFA/Brevo.
 - Testy CI korzystają z odizolowanego PostgreSQL 16 i nie są testem połączenia ani odtworzenia danych z bazy Render. Wykonany lokalny test archiwum opisano w sekcji 1.
@@ -131,9 +132,37 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 1. Wszystkie nowe testy CI przechodzą na aktualnym HEAD.
 2. Model „ograniczonego powiązania” i komunikaty dla uczniów zostają zatwierdzone przez szkołę/IOD; interfejs nie składa silniejszej obietnicy niż rzeczywiste właściwości systemu.
 3. Szkoła zatwierdza harmonogram retencji, usuwanie/anonimizację, informację o przetwarzaniu, wyjątki, retencję backupów i właściciela procesu.
-4. Kod TOTP MFA administratora jest zaimplementowany, CI zaliczone i commit jest `live` na staging; pozostało interaktywne pierwsze logowanie administratora, zapis kodów awaryjnych i potwierdzenie ponownego logowania.
+4. Po rezygnacji z TOTP wymagany jest odbiór nowego modelu logowania e-mail + hasło na staging, sprawdzenie usuwania starych rekordów MFA po pierwszym poprawnym logowaniu oraz akceptacja niższego poziomu ochrony przez szkołę.
 5. CSP Report-Only jest aktywne na gałęzi migracyjnej; tryb egzekwowania pozostaje otwarty do czasu refaktoryzacji inline JavaScript i obsługi zdarzeń.
 6. Rzeczywisty backup i test lokalnego odtworzenia są udokumentowane; staging deploy i health check `/api/health` przeszły 23.11.2026. Nadal wymagany jest interaktywny test logowania administratora w przeglądarce.
 7. Brevo HTTPS transport jest zaimplementowany i testowany jednostkowo; pozostało ustawić klucz API oraz zweryfikowany adres nadawcy w Render, sprawdzić recoveryEmailConfigured=true i wykonać rzeczywisty test wysłania/resetu na koncie testowym.
 
 **Wniosek:** kod zawiera solidne mechanizmy uwierzytelniania, kontroli ról, transakcji i ochrony sesji, ale przed przekazaniem aplikacji uczniom pozostają istotne kwestie prywatności i operacyjnego bezpieczeństwa. PR nr 7 nie powinien być scalany do `main`, dopóki kryteria powyżej nie zostaną spełnione i zatwierdzone.
+
+
+## 7. Zmiana modelu logowania administratora — 28.11.2026
+
+W gałęzi `feat/pwa-installability` aktualizowana jest ścieżka uwierzytelniania administratora:
+
+- **Administrator:** e-mail + hasło do konta, jeden ekran i jedno wysłanie formularza. Brak enrolmentu TOTP, kodu z aplikacji uwierzytelniającej oraz kodów awaryjnych.
+- **Uczeń:** bez zmian — kod ucznia lub przypisany e-mail oraz numeryczny PIN.
+- Po 5 błędnych próbach konto jest blokowane na 15 minut; sesja administratora wygasa maksymalnie po 12 godzinach i nie obsługuje długiej opcji „Pamiętaj mnie”.
+- Nowe hasło administratora ma 12–128 znaków. Jest przechowywane jako hash bcrypt w historycznej kolumnie `pin_hash`; jawne hasło nie jest zapisywane.
+- Odzyskiwanie przez e-mail dobiera procedurę do roli: administrator ustawia nowe hasło, uczeń nowy PIN. Link jest jednorazowy i ważny 30 minut.
+- Po pierwszym poprawnym logowaniu administratora w nowej wersji usuwane są stare sekrety TOTP, oczekujące wyzwania oraz kody awaryjne. Nie oznacza to czyszczenia tabel historycznych poza kontem, które zalogowało się poprawnie.
+- Zgodność migracyjna zachowuje starsze wartości `BOOTSTRAP_ADMIN_PIN` / `BOOTSTRAP_ADMIN_PIN_HASH`, aby nie blokować istniejących wdrożeń. Dla nowych haseł używa się `BOOTSTRAP_ADMIN_PASSWORD`; kontrolowana rotacja wymaga `ADMIN_CREDENTIALS_RESET_ID`.
+
+**Ocena ryzyka:** e-mail + hasło to pojedynczy składnik uwierzytelniania (wiedza o haśle), a nie MFA. Wybór upraszcza logowanie, ale zmniejsza ochronę względem dwóch niezależnych składników. Kompensujące zabezpieczenia to unikalne, długie hasło, bcrypt, limit prób, blokada konta i ograniczona sesja. Szkoła / osoba odpowiedzialna za bezpieczeństwo powinna świadomie zaakceptować tę zmianę.
+
+**Status wdrożenia:** implementacja jest w PR #10 na gałęzi `feat/pwa-installability`. Nie jest to dowód, że zmiana działa na aktualnym stagingu. Do czasu oddzielnej akceptacji i wdrożenia staging może nadal wyświetlać poprzedni ekran TOTP.
+
+## 8. Weryfikacja zmian logowania
+
+Po zatwierdzeniu i wdrożeniu wymagane jest sprawdzenie na stagingu:
+1. Administrator loguje się istniejącym, kontrolowanie zaktualizowanym hasłem i trafia bezpośrednio do panelu bez TOTP.
+2. Uczeń nadal loguje się kodem / e-mailem oraz PIN-em.
+3. Nieudane logowanie uruchamia blokadę po pięciu próbach, a sesja administratora nie przekracza 12 godzin.
+4. Odzyskiwanie hasła administratora i PIN-u ucznia przechodzi pełny test dostarczenia e-maila i użycia jednorazowego linku.
+5. Po poprawnym logowaniu administratora nie pojawia się ponownie żaden monit TOTP, a przypisane stare rekordy MFA zostały usunięte.
+
+Testy CI nie zastępują ręcznego odbioru w przeglądarce oraz na telefonach.

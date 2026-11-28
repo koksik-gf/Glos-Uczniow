@@ -3,18 +3,18 @@
 **Data przygotowania:** 27.11.2026  
 **Środowisko:** `https://glos-uczniow-staging.onrender.com`  
 **Gałąź:** `feat/postgres-backend-migration`  
-**Cel:** kontrolowany odbiór MFA administratora, recovery e-mail i podstawowych modułów przed decyzją o produkcyjnym wdrożeniu.
+**Cel:** kontrolowany odbiór logowania administratora e-mail + hasło, recovery e-mail i podstawowych modułów przed decyzją o produkcyjnym wdrożeniu.
 
-> Testy należy wykonywać wyłącznie na stagingu i na kontrolowanych kontach testowych. Nie używać prawdziwych danych uczniów ani skrzynek uczniów bez formalnej zgody szkoły. Nie przekazywać haseł, PIN-ów, kluczy API, sekretów TOTP ani kodów awaryjnych przez czat lub GitHub.
+> Testy należy wykonywać wyłącznie na stagingu i na kontrolowanych kontach testowych. Nie używać prawdziwych danych uczniów ani skrzynek uczniów bez formalnej zgody szkoły. Nie przekazywać haseł, PIN-ów ani kluczy API przez czat lub GitHub.
 
 ## 1. Stan początkowy — zweryfikowany technicznie
 
 - [x] Staging ma usługę Render `glos-uczniow-staging`, region Frankfurt, jedną instancję, plan obliczeniowy Free i wyłączony auto-deploy.
 - [x] Deploy `dep-dc47jih7lnhs73fkkn90` osiągnął status `live` 26.11.2026; proces wykonał `db.init()` i zaczął nasłuchiwać na porcie 10000.
 - [x] PostgreSQL Render `glos-uczniow` (PostgreSQL 16) zgłasza status `available`.
-- [x] Dwa workflowy CI dla kodu MFA/Brevo zakończyły się sukcesem: PostgreSQL integration i admin bootstrap.
+- [x] Historyczne workflowy CI dla pierwszej wersji MFA/Brevo zakończyły się sukcesem; nie oznacza to, że TOTP nadal jest wymagane w bieżącej gałęzi.
 - [ ] Bezpośrednia odpowiedź aktualnego `/api/health` nie została jeszcze potwierdzona z przeglądarki.
-- [ ] Ręczny enrolment MFA i rzeczywista dostawa e-maila nie zostały potwierdzone.
+- [ ] Bezpośrednie logowanie administratora e-mail + hasło należy potwierdzić na stagingu po wdrożeniu aktualnej gałęzi; rzeczywista dostawa e-maila nadal wymaga testu.
 
 ## 2. Warunki wstępne
 
@@ -29,22 +29,23 @@
 - [ ] Otworzyć `https://glos-uczniow-staging.onrender.com/api/health` po zakończeniu deployu.
 - [ ] Oczekiwać HTTP 200 oraz JSON z `ok: true`, `database: "ok"` i `recoveryEmailConfigured: true`.
 - [ ] W logach startowych potwierdzić `[recovery.mail] configured: yes` oraz `[recovery.queue] worker started`.
-- [ ] Z kontrolowanego konta testowego wysłać prośbę o reset PIN-u.
-- [ ] Sprawdzić dostarczenie wiadomości, poprawnego nadawcę, poprawny adres stagingu i działający HTTPS link.
-- [ ] Ustawić nowy PIN, zalogować się nowym PIN-em i potwierdzić odrzucenie starego PIN-u.
-- [ ] Otworzyć użyty link ponownie i potwierdzić, że zostaje odrzucony jako jednorazowy.
+- [ ] Z kontrolowanego konta administratora wysłać prośbę o reset hasła; z konta ucznia — prośbę o reset PIN-u.
+- [ ] Sprawdzić dostarczenie obu rodzajów wiadomości, poprawnego nadawcy, adres stagingu i działający HTTPS link.
+- [ ] Ustawić nowe hasło administratora (co najmniej 12 znaków) i nowy PIN ucznia (6–12 cyfr); sprawdzić, że stare dane nie działają.
+- [ ] Otworzyć każdy z użytych linków ponownie i potwierdzić, że zostaje odrzucony jako jednorazowy.
 - [ ] Sprawdzić, że błędna konfiguracja / błąd dostawcy nie ujawnia klucza API, tokenu resetu ani danych konta w logach.
 
-## 4. MFA administratora
+## 4. Logowanie administratora — e-mail + hasło
 
-- [ ] Uprawniony administrator otwiera staging, wybiera rolę Administrator i loguje się dotychczasowym e-mailem oraz PIN-em.
-- [ ] Przy pierwszym logowaniu system pokazuje sekret TOTP i ekran enrolmentu; bez poprawnego kodu nie przyznaje sesji administratora.
-- [ ] Administrator dodaje sekret do własnej aplikacji uwierzytelniającej i potwierdza aktualny sześciocyfrowy kod.
-- [ ] System jednorazowo pokazuje 10 kodów awaryjnych; administrator zapisuje je w miejscu zatwierdzonym przez szkołę. Kody nie trafiają do czatu, dokumentacji repozytorium ani zrzutów ekranu.
-- [ ] Administrator wylogowuje się, loguje ponownie e-mailem + PIN-em + świeżym kodem TOTP i uzyskuje dostęp do panelu.
-- [ ] Test jednego kodu awaryjnego wykonuje się wyłącznie po zabezpieczeniu pierwotnego zestawu; po użyciu kodu sprawdza się, że nie może zostać użyty ponownie.
-- [ ] Administrator generuje nowy zestaw kodów po potwierdzeniu TOTP; stary zestaw zostaje unieważniony, a nowy jest zapisany zgodnie z polityką szkoły.
-- [ ] W panelu stan MFA pokazuje aktywne MFA i liczbę niezużytych kodów.
+Poniższe testy dotyczą wersji z gałęzi `feat/pwa-installability`. Wykonaj je dopiero po wdrożeniu aktualnego PR na stagingu, wyłącznie na kontrolowanym koncie administratora.
+
+- [ ] Administrator otwiera staging, wybiera rolę Administrator i loguje się przypisanym adresem e-mail oraz hasłem (zalecane co najmniej 12 znaków).
+- [ ] Po poprawnym e-mailu i haśle panel otwiera się bez ekranu konfiguracji TOTP, kodu z aplikacji uwierzytelniającej ani kodów awaryjnych.
+- [ ] Po 5 nieudanych próbach hasła konto jest blokowane na 15 minut.
+- [ ] Opcja `rememberMe: true` nie nadaje administratorowi trwałej sesji; odpowiedź nie zawiera `Max-Age`.
+- [ ] Sesja administratora wygasa maksymalnie po 12 godzinach.
+- [ ] Stare endpointy logowania MFA i zarządzania kodami awaryjnymi nie są dostępne.
+- [ ] Po pierwszym poprawnym logowaniu po wdrożeniu nowej wersji stare rekordy TOTP, oczekujące wyzwania i kody awaryjne administratora są usunięte.
 
 ## 5. Smoke testy modułów ucznia i administratora
 
@@ -69,10 +70,10 @@ Używać tylko testowego konta i przykładowych, nieosobowych treści.
 | Deploy po konfiguracji Brevo | ______________________________ |
 | Health check HTTP 200 | ______________________________ |
 | Dostarczenie wiadomości testowej | ______________________________ |
-| Reset PIN i unieważnienie linku | ______________________________ |
-| Enrolment MFA administratora | ______________________________ |
-| Ponowne logowanie TOTP | ______________________________ |
-| Jednorazowy kod awaryjny | ______________________________ |
+| Reset hasła admin / PIN ucznia i unieważnienie linków | ______________________________ |
+| Logowanie e-mail + hasło bez drugiego kroku | ______________________________ |
+| Blokada prób i limit sesji administratora | ______________________________ |
+| Usunięcie starych rekordów MFA | ______________________________ |
 | Smoke test modułów ucznia/admina | ______________________________ |
 | Osoba wykonująca test / rola | ______________________________ |
 
@@ -89,3 +90,7 @@ Używać tylko testowego konta i przykładowych, nieosobowych treści.
 - Render Free usypia web service po 15 minutach bez przychodzącego ruchu i nie jest przeznaczony do aplikacji produkcyjnych. Po teście nie interpretować opóźnionego pierwszego wejścia jako błędu funkcji aplikacji bez sprawdzenia logów i stanu deployu.
 - Nie wykonywać testów na bazie produkcyjnej ani nie otwierać publicznej allowlisty PostgreSQL (`0.0.0.0/0`).
 - Nie wykonywać restartów, zmian sekretów, migracji ani czyszczenia danych w ramach samego smoke testu.
+
+## 8. Aktualizacja zakresu — 28.11.2026
+
+W gałęzi `feat/pwa-installability` zastąpiono obowiązkowe MFA administratora logowaniem e-mail + hasło. Uczniowie nadal używają kodu / e-maila oraz PIN-u. Powyższa sekcja 4 zastępuje wcześniejsze kroki enrolmentu TOTP i kodów awaryjnych. PR #10 pozostaje Draft; do czasu zatwierdzenia i wdrożenia staging może nadal zachowywać poprzednie zachowanie. Zmiana obniża poziom ochrony w porównaniu z MFA, dlatego wymaga akceptacji osoby odpowiedzialnej za bezpieczeństwo w szkole.
