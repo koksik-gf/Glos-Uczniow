@@ -137,3 +137,18 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 7. Brevo HTTPS transport jest zaimplementowany i testowany jednostkowo; pozostało ustawić klucz API oraz zweryfikowany adres nadawcy w Render, sprawdzić recoveryEmailConfigured=true i wykonać rzeczywisty test wysłania/resetu na koncie testowym.
 
 **Wniosek:** kod zawiera solidne mechanizmy uwierzytelniania, kontroli ról, transakcji i ochrony sesji, ale przed przekazaniem aplikacji uczniom pozostają istotne kwestie prywatności i operacyjnego bezpieczeństwa. PR nr 7 nie powinien być scalany do `main`, dopóki kryteria powyżej nie zostaną spełnione i zatwierdzone.
+
+
+## 7. Aktualizacja polityki logowania administratora — 28.11.2026
+
+W gałęzi `feat/pwa-installability` usunięto obowiązkowy drugi składnik TOTP z bieżącej ścieżki administratora. Aktualne zachowanie planowane dla wdrożenia to e-mail + PIN, z następującymi zabezpieczeniami kompensującymi:
+
+- po 5 błędnych próbach PIN-u konto jest blokowane na 15 minut;
+- sesja administratora wygasa maksymalnie po 12 godzinach;
+- flaga „Pamiętaj mnie” nie tworzy trwałej sesji administratora;
+- po pierwszym poprawnym logowaniu administratora po wdrożeniu stare sekrety TOTP, wyzwania i kody awaryjne są usuwane.
+
+To świadoma rezygnacja z silniejszej ochrony MFA i oznacza niższy poziom zabezpieczeń niż poprzednia polityka. Wymaga akceptacji szkoły / osoby odpowiedzialnej za bezpieczeństwo oraz używania unikalnego, nieoczywistego PIN-u. Nie należy przedstawiać logowania e-mail + PIN jako równoważnego MFA.
+
+**Status wdrożenia:** zmiany są w PR #10 jako Draft w gałęzi rozwojowej. Nie są potwierdzeniem, że bieżący staging już korzysta z nowej polityki. Do czasu zatwierdzenia i wdrożenia obowiązuje zachowanie aktualnie wdrożonej wersji.
+
