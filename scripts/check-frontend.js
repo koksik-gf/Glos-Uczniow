@@ -6,10 +6,29 @@ const html = fs.readFileSync(htmlPath, 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).filter(s => s.trim());
 if (!scripts.length) throw new Error('Nie znaleziono skryptu interfejsu.');
 for (let i = 0; i < scripts.length; i++) new vm.Script(scripts[i], { filename: `${htmlPath}#script-${i + 1}` });
-for (const expected of ['name="viewport"', 'name="theme-color"', 'function renderLogin()', 'async function checkServer()', 'Zapomniałem hasła / PIN-u', 'Zapomniałem kodu ucznia', 'Zarejestruj się', 'Pamiętaj mnie na tym urządzeniu', 'E-mail administratora', 'Zaloguj się adresem e-mail i swoim PIN-em.', 'Kod ucznia lub e-mail', 'Zaloguj się kodem ucznia albo e-mailem przypisanym do konta i swoim PIN-em.', 'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.', 'function openStudentRegistration()', 'function renderPinResetView(token)', 'prefers-reduced-motion', 'function newEvent()', 'function createEvent(e)', 'eventCreateForm', 'aria-live="polite"', 'function eventsPage()', 'function setEventFilter(value)', 'Moje zapisy']) {
+for (const expected of ['name="viewport"', 'name="theme-color"', 'function renderLogin()', 'async function checkServer()', 'Zapomniałem hasła / PIN-u', 'Zapomniałem kodu ucznia', 'Zarejestruj się', 'Pamiętaj mnie na tym urządzeniu', 'E-mail administratora', 'Zaloguj się adresem e-mail i swoim PIN-em.', 'Kod ucznia lub e-mail', 'Zaloguj się kodem ucznia albo e-mailem przypisanym do konta i swoim PIN-em.', 'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.', 'function openStudentRegistration()', 'function renderPinResetView(token)', 'prefers-reduced-motion', 'class="auth-layout"', 'class="auth-story"', 'class="auth-content"', 'function togglePinVisibility()', 'function showLoginMessage(', 'id="pinVisibility"', 'id="loginMessage"', 'id="loginSubmitButton"', 'aria-live="assertive"', 'AUTH REFRESH v9', 'function newEvent()', 'function createEvent(e)', 'eventCreateForm', 'aria-live="polite"', 'function eventsPage()', 'function setEventFilter(value)', 'Moje zapisy']) {
   if (!html.includes(expected)) throw new Error(`Brakuje ustawienia interfejsu: ${expected}`);
 }
 if (html.includes('1A-9131-A') || html.includes('7B-4829-X') || html.includes('1111')) throw new Error('Znaleziono przykładowe dane logowania.');
+const loginHandlerStart = html.indexOf('async function login(e)');
+const loginHandlerEnd = html.indexOf('async function checkServer()', loginHandlerStart);
+if (loginHandlerStart < 0 || loginHandlerEnd <= loginHandlerStart) {
+  throw new Error('Frontend login check failed: login handler boundaries are missing.');
+}
+const loginHandler = html.slice(loginHandlerStart, loginHandlerEnd);
+for (const expected of ['loginPending', 'form.reportValidity()', 'setLoginBusy(true)', 'showLoginMessage(', 'finally {']) {
+  if (!loginHandler.includes(expected)) throw new Error('Frontend login check failed: missing ' + expected);
+}
+if (loginHandler.includes('setUiError(') || loginHandler.includes('alert(')) {
+  throw new Error('Frontend login check failed: login errors must be shown inline, not in browser alerts.');
+}
+const authStyleStart = html.indexOf('/* AUTH REFRESH v9');
+const authStyleEnd = html.indexOf('</style>', authStyleStart);
+const authStyles = authStyleStart >= 0 && authStyleEnd > authStyleStart ? html.slice(authStyleStart, authStyleEnd) : '';
+for (const expected of ['.auth-layout{', '@media(max-width:760px)', '@media(max-width:420px)', '.auth-message[hidden]', '.auth-control:focus']) {
+  if (!authStyles.includes(expected)) throw new Error('Frontend login design check failed: missing responsive/authentication style ' + expected);
+}
+
 if (html.includes("navItem('registrations','Zapisy na wydarzenia')") || html.includes("['dash','surveys','ideas','registrations','feedback','impact']")) throw new Error('Wydarzenia i zapisy muszą być jednym modułem nawigacji.');
 if (html.includes('onsubmit="createEvent(event)"')) throw new Error('Formularz wydarzeń powinien używać jawnego obsługiwacza submit.');
 if (!html.includes('addEventListener("submit",createEvent)')) throw new Error('Formularz wydarzeń musi mieć jawnie podpięty submit.');
