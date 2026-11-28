@@ -123,6 +123,7 @@ for (const forbidden of [
   'Klucz konfiguracji (TOTP)',
   'Kod z aplikacji uwierzytelniającej',
   'Zarządzaj MFA',
+  'TOTP',
 ]) {
   if (html.includes(forbidden)) throw new Error('Frontend login simplification check failed: leftover authenticator UI: ' + forbidden);
 }
