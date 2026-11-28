@@ -3,7 +3,7 @@
 **Data przygotowania:** 27.11.2026  
 **Środowisko:** `https://glos-uczniow-staging.onrender.com`  
 **Gałąź:** `feat/postgres-backend-migration`  
-**Cel:** kontrolowany odbiór logowania administratora e-mail + PIN, recovery e-mail i podstawowych modułów przed decyzją o produkcyjnym wdrożeniu.
+**Cel:** kontrolowany odbiór logowania administratora e-mail + hasło, recovery e-mail i podstawowych modułów przed decyzją o produkcyjnym wdrożeniu.
 
 > Testy należy wykonywać wyłącznie na stagingu i na kontrolowanych kontach testowych. Nie używać prawdziwych danych uczniów ani skrzynek uczniów bez formalnej zgody szkoły. Nie przekazywać haseł, PIN-ów ani kluczy API przez czat lub GitHub.
 
@@ -14,7 +14,7 @@
 - [x] PostgreSQL Render `glos-uczniow` (PostgreSQL 16) zgłasza status `available`.
 - [x] Historyczne workflowy CI dla pierwszej wersji MFA/Brevo zakończyły się sukcesem; nie oznacza to, że TOTP nadal jest wymagane w bieżącej gałęzi.
 - [ ] Bezpośrednia odpowiedź aktualnego `/api/health` nie została jeszcze potwierdzona z przeglądarki.
-- [ ] Bezpośrednie logowanie administratora e-mail + PIN należy potwierdzić na stagingu po wdrożeniu aktualnej gałęzi; rzeczywista dostawa e-maila nadal wymaga testu.
+- [ ] Bezpośrednie logowanie administratora e-mail + hasło należy potwierdzić na stagingu po wdrożeniu aktualnej gałęzi; rzeczywista dostawa e-maila nadal wymaga testu.
 
 ## 2. Warunki wstępne
 
@@ -29,19 +29,19 @@
 - [ ] Otworzyć `https://glos-uczniow-staging.onrender.com/api/health` po zakończeniu deployu.
 - [ ] Oczekiwać HTTP 200 oraz JSON z `ok: true`, `database: "ok"` i `recoveryEmailConfigured: true`.
 - [ ] W logach startowych potwierdzić `[recovery.mail] configured: yes` oraz `[recovery.queue] worker started`.
-- [ ] Z kontrolowanego konta testowego wysłać prośbę o reset PIN-u.
-- [ ] Sprawdzić dostarczenie wiadomości, poprawnego nadawcę, poprawny adres stagingu i działający HTTPS link.
-- [ ] Ustawić nowy PIN, zalogować się nowym PIN-em i potwierdzić odrzucenie starego PIN-u.
-- [ ] Otworzyć użyty link ponownie i potwierdzić, że zostaje odrzucony jako jednorazowy.
+- [ ] Z kontrolowanego konta administratora wysłać prośbę o reset hasła; z konta ucznia — prośbę o reset PIN-u.
+- [ ] Sprawdzić dostarczenie obu rodzajów wiadomości, poprawnego nadawcy, adres stagingu i działający HTTPS link.
+- [ ] Ustawić nowe hasło administratora (co najmniej 12 znaków) i nowy PIN ucznia (6–12 cyfr); sprawdzić, że stare dane nie działają.
+- [ ] Otworzyć każdy z użytych linków ponownie i potwierdzić, że zostaje odrzucony jako jednorazowy.
 - [ ] Sprawdzić, że błędna konfiguracja / błąd dostawcy nie ujawnia klucza API, tokenu resetu ani danych konta w logach.
 
-## 4. Logowanie administratora — e-mail + PIN
+## 4. Logowanie administratora — e-mail + hasło
 
 Poniższe testy dotyczą wersji z gałęzi `feat/pwa-installability`. Wykonaj je dopiero po wdrożeniu aktualnego PR na stagingu, wyłącznie na kontrolowanym koncie administratora.
 
-- [ ] Administrator otwiera staging, wybiera rolę Administrator i loguje się przypisanym adresem e-mail oraz PIN-em.
-- [ ] Po poprawnym e-mailu i PIN-ie panel otwiera się bez ekranu konfiguracji TOTP, kodu z aplikacji uwierzytelniającej ani kodów awaryjnych.
-- [ ] Po 5 nieudanych próbach PIN-u konto jest blokowane na 15 minut.
+- [ ] Administrator otwiera staging, wybiera rolę Administrator i loguje się przypisanym adresem e-mail oraz hasłem (zalecane co najmniej 12 znaków).
+- [ ] Po poprawnym e-mailu i haśle panel otwiera się bez ekranu konfiguracji TOTP, kodu z aplikacji uwierzytelniającej ani kodów awaryjnych.
+- [ ] Po 5 nieudanych próbach hasła konto jest blokowane na 15 minut.
 - [ ] Opcja `rememberMe: true` nie nadaje administratorowi trwałej sesji; odpowiedź nie zawiera `Max-Age`.
 - [ ] Sesja administratora wygasa maksymalnie po 12 godzinach.
 - [ ] Stare endpointy logowania MFA i zarządzania kodami awaryjnymi nie są dostępne.
@@ -70,8 +70,8 @@ Używać tylko testowego konta i przykładowych, nieosobowych treści.
 | Deploy po konfiguracji Brevo | ______________________________ |
 | Health check HTTP 200 | ______________________________ |
 | Dostarczenie wiadomości testowej | ______________________________ |
-| Reset PIN i unieważnienie linku | ______________________________ |
-| Logowanie e-mail + PIN bez drugiego kroku | ______________________________ |
+| Reset hasła admin / PIN ucznia i unieważnienie linków | ______________________________ |
+| Logowanie e-mail + hasło bez drugiego kroku | ______________________________ |
 | Blokada PIN i limit sesji administratora | ______________________________ |
 | Usunięcie starych rekordów MFA | ______________________________ |
 | Smoke test modułów ucznia/admina | ______________________________ |
@@ -93,4 +93,4 @@ Używać tylko testowego konta i przykładowych, nieosobowych treści.
 
 ## 8. Aktualizacja zakresu — 28.11.2026
 
-W gałęzi `feat/pwa-installability` zastąpiono obowiązkowe MFA administratora logowaniem e-mail + PIN. Powyższa sekcja 4 zastępuje wcześniejsze kroki enrolmentu TOTP i kodów awaryjnych. PR #10 pozostaje Draft; do czasu zatwierdzenia i wdrożenia staging może nadal zachowywać poprzednie zachowanie. Zmiana obniża poziom ochrony w porównaniu z MFA, dlatego wymaga akceptacji osoby odpowiedzialnej za bezpieczeństwo w szkole.
+W gałęzi `feat/pwa-installability` zastąpiono obowiązkowe MFA administratora logowaniem e-mail + hasło. Uczniowie nadal używają kodu / e-maila oraz PIN-u. Powyższa sekcja 4 zastępuje wcześniejsze kroki enrolmentu TOTP i kodów awaryjnych. PR #10 pozostaje Draft; do czasu zatwierdzenia i wdrożenia staging może nadal zachowywać poprzednie zachowanie. Zmiana obniża poziom ochrony w porównaniu z MFA, dlatego wymaga akceptacji osoby odpowiedzialnej za bezpieczeństwo w szkole.
