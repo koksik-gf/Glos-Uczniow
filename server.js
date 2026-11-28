@@ -340,7 +340,8 @@ async function addPoints(userId, action, points) {
 }
 async function getPoints(userId) { return Number((await db.prepare('SELECT COALESCE(SUM(points),0) AS n FROM points_log WHERE user_id=?').get(userId)).n || 0); }
 async function getClassRanking() {
-  const rows = await db.prepare(`SELECT u.class_name AS className, COUNT(DISTINCT u.id) AS studentCount,
+  // Quote camelCase aliases so PostgreSQL preserves the property names used by the frontend.
+  const rows = await db.prepare(`SELECT u.class_name AS "className", COUNT(DISTINCT u.id) AS "studentCount",
     COALESCE(SUM(p.points),0) AS points FROM users u LEFT JOIN points_log p ON p.user_id=u.id
     WHERE u.role='student' AND u.active=1 AND u.class_name IS NOT NULL AND u.class_name!=''
     GROUP BY u.class_name ORDER BY points DESC, u.class_name ASC`).all();
