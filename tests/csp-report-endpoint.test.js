@@ -34,7 +34,7 @@ test('CSP endpoint accepts browser reports, logs only allow-listed metadata and 
   });
 
   assert.equal(response.status, 204);
-  assert.match(response.headers.get('content-security-policy-report-only') || '', /report-uri\\s+\\/api\\/security\\/csp-report/i);
+  assert.match(response.headers.get('content-security-policy-report-only') || '', /report-uri\s+\/api\/security\/csp-report/i);
   assert.equal(capturedLogs.length, 1);
   assert.match(capturedLogs[0], /script-src-elem/);
   assert.equal(capturedLogs[0].includes('private-token'), false);
