@@ -714,6 +714,22 @@ body{
 }
 @media(prefers-reduced-motion:reduce){.auth-switch button,.auth-control{transition:none}}
 
+
+
+/* INTERFACE FINISHING DETAILS v10 — focus, touch and mobile input ergonomics */
+button,a{-webkit-tap-highlight-color:transparent}
+button:not(:disabled),.btn:not(:disabled){cursor:pointer}
+button:disabled,.btn:disabled{cursor:not-allowed}
+button:focus-visible,a:focus-visible{outline:3px solid rgba(181,18,27,.28);outline-offset:3px}
+::selection{background:rgba(181,18,27,.15);color:var(--ink)}
+@media(max-width:760px){.auth-control{font-size:16px}}
+@media(max-width:600px){
+ .card:has(.table){max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+ .table{min-width:540px}
+ .modal{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ .modalbox{max-width:100%;max-height:calc(100vh - 24px);max-height:calc(100svh - 24px)}
+}
+
 </style>
 </head>
 <body>
