@@ -100,22 +100,17 @@ if (!server.includes('if (!anonymous) {\n        await addPoints')) throw new Er
 if (!server.includes('if (!anonymous) {\n        await addPoints') || !server.includes("logAudit(req.user.id, 'voted'")) throw new Error('Privacy check failed: non-anonymous audit trail must remain explicit.');
 const adminSetup = fs.readFileSync(path.join(__dirname, 'setup-admin.js'), 'utf8');
 const adminRotation = fs.readFileSync(path.join(__dirname, 'set-admin-credentials.js'), 'utf8');
-if (!adminSetup.includes('\\d{6,12}') || !adminRotation.includes('\\d{6,12}')) {
-  throw new Error('Security check failed: admin setup and credential rotation must require a 6–12 digit PIN.');
+if (!adminSetup.includes('password.length < 12') || !adminRotation.includes('password.length < 12')) {
+  throw new Error('Security check failed: admin setup and credential rotation must require a 12-character password.');
 }
-if (!html.includes('minlength="6" maxlength="12" pattern="[0-9]{6,12}"')) {
-  throw new Error('Frontend security check failed: login PIN must be 6–12 digits.');
+if (!html.includes("name=\"${admin?'password':'pin'}\"") || !html.includes('pattern="[0-9]{6,12}"')) {
+  throw new Error('Frontend security check failed: administrator must receive a password field while students retain numeric PINs.');
 }
-if (!server.includes('pin.length < 6 || pin.length > 12')) {
-  throw new Error('Backend security check failed: login PIN must be 6–12 digits.');
+if (!server.includes('adminPassword.length < 6') || !server.includes('!/^\\d{6,12}$/.test(studentPin)')) {
+  throw new Error('Backend security check failed: administrator password and student PIN validation must remain distinct.');
 }
-const bootstrapPinStart = server.indexOf('const configuredPin');
-const bootstrapPinEnd = server.indexOf('pinHash = bcrypt.hashSync(configuredPin', bootstrapPinStart);
-const bootstrapPinCode = bootstrapPinStart >= 0 && bootstrapPinEnd > bootstrapPinStart
-  ? server.slice(bootstrapPinStart, bootstrapPinEnd)
-  : '';
-if (!bootstrapPinCode.includes('{6,12}')) {
-  throw new Error('Backend security check failed: bootstrap admin PIN must be 6–12 digits.');
+if (!server.includes('configuredPassword.length < 12') || !server.includes('BOOTSTRAP_ADMIN_PASSWORD')) {
+  throw new Error('Backend security check failed: bootstrap administrator password must require 12–128 characters.');
 }
 const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
 for (const [, method, route, middleware] of mutatingRoutes) {
