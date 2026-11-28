@@ -173,4 +173,16 @@ if (!server.includes("recoveryEmailProvider === 'brevo'") ||
   throw new Error('Recovery email check failed: Brevo HTTPS API transport must be available.');
 }
 
+for (const expected of [
+  'function mobileAccountPanel()',
+  'class="mobile-account-panel"',
+  'class="mobile-account-actions"',
+  'sidebar-account',
+  'mobile-more-menu',
+  'function toggleMobileMore()',
+  'max-width:800px;margin-inline:auto',
+  'PODGLĄD UCZNIA',
+]) {
+  if (!html.includes(expected)) throw new Error('Mobile account/navigation redesign check failed: missing ' + expected);
+}
 console.log(`OK: sprawdzono składnię ${scripts.length} skryptu/skryptów i podstawowe wymagania strony responsywnej.`);
