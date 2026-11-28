@@ -92,13 +92,24 @@ Nie zmieniano wstecz historycznych rekordów. Starsze odpowiedzi zachowują wcze
 
 Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po normalizacji dopasowują się do dokładnie jednego aktywnego konta w podanej klasie i z podanym adresem. Przy wielu identycznych dopasowaniach zachowuje ogólną odpowiedź, ale nie wysyła kodu żadnemu z kont. Dodano testy obu przypadków.
 
+### 3.11. Raportowanie naruszeń CSP z minimalizacją danych
+
+Na gałęzi roboczej `fix/csp-reporting-and-privacy-safe-logging` przygotowano odbiornik dla raportów CSP:
+- polityka `Content-Security-Policy-Report-Only` wskazuje własny endpoint `/api/security/csp-report`;
+- endpoint przyjmuje starszy format `application/csp-report` oraz format Reporting API, ogranicza treść żądania do 16 KB i ruch do 30 żądań na minutę;
+- zapisuje wyłącznie nazwę dyrektywy, opcjonalną dyspozycję i poprawny kod statusu;
+- celowo pomija URL dokumentu, blokowanego zasobu, referrer, próbkę skryptu i oryginalną treść polityki, ponieważ te pola mogą zawierać dane wpisane przez użytkownika lub tokeny;
+- raporty nie zmieniają danych aplikacyjnych i nie wymagają logowania.
+
+Ta zmiana nie egzekwuje CSP i nie blokuje skryptów. Przed zastosowaniem na stagingu wymaga przeglądu PR i zaliczenia CI; raporty należy następnie przejrzeć przed planowaniem polityki egzekwowanej.
+
 ## 4. Otwarte ryzyka i wymagane decyzje
 
 | Priorytet | Obszar | Stan / wymagane działanie |
 |---|---|---|
 | **Bloker przed prawdziwymi danymi** | Retencja i usuwanie | Przygotowano projekt harmonogramu, inwentaryzację i protokół akceptacji w `docs/DATA_RETENTION_AND_ANONYMITY.md`. Okresy nie są zatwierdzone przez szkołę/IOD, a automatyczne kasowanie danych głównych nie jest włączone. Przed użyciem prawdziwych danych szkoła musi określić okresy, właściciela procesu, wyjątki i sposób obsługi żądań osób, których dane dotyczą. |
 | **Bloker przed deklaracją pełnej anonimowości** | Ankiety i formularze o ograniczonym powiązaniu | Dla nowych odpowiedzi `user_id = NULL`; znacznik jednorazowego udziału zachowuje ID ucznia, ale ma `created_at = 0`. Nie ma indywidualnych punktów ani wpisu audytowego za taką odpowiedź, a panel nie pokazuje listy osób ani frekwencji klas. Nadal możliwe są wnioski z treści odpowiedzi, małej liczby respondentów, zewnętrznej wiedzy lub dostępu operatora do bazy. To nie jest pełna anonimizacja. Szkoła musi zatwierdzić model i komunikat dla uczniów. Historyczne rekordy zachowują poprzednie metadane. |
-| **Wysoki** | Content Security Policy | Naprawiono pierwszy etap: `helmet` ustawia CSP `Report-Only` na gałęzi migracyjnej, a `scripts/check-frontend.js` sprawdza obecność tej konfiguracji. Polityka dopuszcza obecny inline JavaScript (`'unsafe-inline'`) i nie egzekwuje ograniczeń; nie należy jej przedstawiać jako pełnej ochrony przed XSS. Kolejny etap: przenieść skrypt i obsługę zdarzeń do bezpiecznego modelu z nonce/hash lub zewnętrznych plików, zebrać naruszenia, następnie wdrożyć CSP w trybie egzekwowania. |
+| **Wysoki** | Content Security Policy | CSP pozostaje w trybie `Report-Only` i nadal dopuszcza obecny inline JavaScript (`'unsafe-inline'`), więc nie jest pełną ochroną przed XSS. W osobnej gałęzi `fix/csp-reporting-and-privacy-safe-logging` dodano własny endpoint `POST /api/security/csp-report`, dyrektywę `report-uri`, limit 30 żądań/min, limit treści 16 KB i normalizator zapisujący wyłącznie dyrektywę, dyspozycję oraz kod statusu. Adresy URL, referrery, próbki skryptów i treść polityki nie są logowane. Zmiana wymaga przeglądu i przejścia CI; nie została jeszcze wdrożona. Po zebraniu i sprawdzeniu raportów nadal trzeba usunąć inline JS/handlery oraz przejść do CSP egzekwowanej. |
 | **Staging LIVE 26.11.2026 — enrolment ręczny do potwierdzenia** | Administrator i TOTP MFA | Dodano obowiązkowy drugi składnik TOTP po poprawnym e-mailu i PIN-ie, szyfrowanie sekretu AES-256-GCM, ograniczenie prób, blokadę ponownego użycia tego samego kroku TOTP, 10 jednorazowych kodów awaryjnych (w bazie zapisany HMAC), endpoint regeneracji kodów wyłącznie dla administratora oraz limit sesji admina do 12 godzin bez „Pamiętaj mnie”. CI testuje enrolment, logowanie kodem awaryjnym, ponowne użycie kodu i długość sesji. Pakiet wdrożono na staging (`dep-dc47jih7lnhs73fkkn90`, status `live`); pozostał ręczny enrolment administratora, zapis kodów awaryjnych i test kolejnego logowania. |
 | **Średni** | Rate limiting | `express-rate-limit` korzysta z pamięci procesu, więc limity resetują się po restarcie i nie są współdzielone pomiędzy instancjami. Dla aktualnego pojedynczego stagingu to ograniczenie, ale przed skalowaniem potrzebny jest wspólny store (np. Redis/Valkey) i przegląd limitów dla wspólnego szkolnego Wi-Fi. |
 | **Średni** | Brak pełnego cyklu życia konta | Dostępna jest dezaktywacja, ale nie ma zatwierdzonego procesu eksportu, usunięcia/anonymizacji konta ani wszystkich powiązanych danych zgodnie z harmonogramem retencji. |
