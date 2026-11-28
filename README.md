@@ -58,7 +58,7 @@ Skrypt zapyta o kod rejestracyjny. Wpisz kod przekazany przez administratora (mo
 
 Kod rejestracji należy przekazać konkretnemu uczniowi bezpiecznym, prywatnym kanałem. Jeśli kod zostanie utracony przed pierwszą rejestracją, pomóc może administrator (konto nie ma jeszcze przypisanego e-maila do odzyskiwania). Skrypt nie dodaje konta na produkcji, dopóki administrator świadomie go nie uruchomi.
 
-## 2. Odzyskiwanie PIN-u i dodatkowe zabezpieczenie administratora
+## 2. Odzyskiwanie PIN-u i logowanie administratora
 
 W środowisku Render Free poczta odzyskiwania korzysta z Brevo HTTPS API, a nie ze standardowych portów SMTP. W Render → Environment usługi ustaw:
 
@@ -68,15 +68,17 @@ W środowisku Render Free poczta odzyskiwania korzysta z Brevo HTTPS API, a nie 
 - `MAIL_FROM_NAME=Głos Uczniów SLO7`;
 - `APP_BASE_URL` — kanoniczny adres strony HTTPS, bez ścieżki.
 
-Konto i nadawcę Brevo powinna kontrolować szkoła lub osoba przez nią upoważniona. Nie zapisuj klucza API w repozytorium ani nie udostępniaj go w czacie. Dotychczasowa kolejka resetu PIN-u pozostaje w PostgreSQL; link jest jednorazowy, wygasa po 30 minutach, a token jest przechowywany w kolejce w postaci zaszyfrowanej. Wiadomości dla testów należy wysyłać wyłącznie na kontrolowane konta testowe.
+Konto Brevo i nadawcę powinna kontrolować szkoła lub osoba przez nią upoważniona. Nie zapisuj klucza API w repozytorium ani nie udostępniaj go w czacie. Link resetu PIN-u jest jednorazowy, wygasa po 30 minutach, a token przechowywany jest w kolejce w postaci zaszyfrowanej.
 
-Administrator przy pierwszym logowaniu po wdrożeniu MFA dodaje sekret TOTP do aplikacji uwierzytelniającej (np. Google Authenticator, Microsoft Authenticator lub 1Password), a następnie potwierdza konfigurację aktualnym kodem. Kolejne logowania wymagają e-maila, PIN-u i kodu TOTP albo jednorazowego kodu awaryjnego. Administrator nie może użyć „Pamiętaj mnie”; jego sesja wygasa maksymalnie po 12 godzinach. Po konfiguracji MFA aplikacja jednorazowo pokazuje 10 kodów awaryjnych — zapisz je zgodnie z zasadami zatwierdzonymi przez szkołę.
+**Logowanie administratora w aktualnej gałęzi rozwojowej:** adres e-mail + PIN (6–12 cyfr), bez obowiązkowego TOTP i bez kodów awaryjnych. Po 5 błędnych próbach PIN-u konto jest blokowane na 15 minut. Sesja administratora wygasa maksymalnie po 12 godzinach; „Pamiętaj mnie” nie wydłuża sesji administratora.
 
-Szczegółowa konfiguracja, kroki testu e-maila, resetu PIN-u, enrolmentu TOTP i użycia kodów awaryjnych: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
+Rezygnacja z MFA oznacza słabszą ochronę niż logowanie dwuskładnikowe. Należy używać nieoczywistego, unikalnego PIN-u i uzyskać akceptację osoby odpowiedzialnej za bezpieczeństwo po stronie szkoły.
 
-**Ważne:** obecność kodu i konfiguracja zmiennych nie dowodzą jeszcze, że e-mail został dostarczony. Funkcję uznajemy za działającą dopiero po wysłaniu prawdziwej wiadomości testowej i pomyślnym sprawdzeniu jednorazowego resetu PIN-u na kontrolowanym koncie.
-  
-## 3. Publiczny serwer
+Szczegóły Brevo, odzyskiwania PIN-u, aktualnego logowania i granicy wdrożenia: [docs/RECOVERY_AND_ADMIN_LOGIN.md](docs/RECOVERY_AND_ADMIN_LOGIN.md). Dawna instrukcja TOTP została zachowana wyłącznie jako dokument archiwalny: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
+
+**Ważne:** konfiguracja zmiennych Brevo nie dowodzi jeszcze, że e-mail został dostarczony. Funkcję uznajemy za działającą dopiero po wysłaniu prawdziwej wiadomości testowej i sprawdzeniu jednorazowego resetu PIN-u na kontrolowanym koncie.
+
+  ## 3. Publiczny serwer
 
 Do działania dla całej szkoły potrzebny jest hosting uruchamiający backend Node.js oraz zarządzana baza PostgreSQL. SQLite służy już tylko do lokalnego developmentu. Nie publikuj tej wersji jako samej statycznej strony — formularze i konta potrzebują działającego backendu.
 
