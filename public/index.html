@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#b5121b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Głos Uczniów">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <meta name="description" content="Głos Uczniów SLO7 — szkolna platforma do ankiet, pomysłów, wydarzeń i informacji zwrotnej.">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Głos Uczniów — SLO7</title>
@@ -178,6 +185,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:760px){.events-hero .event-hero-side{width:100%;justify-content:space-between}.events-hero .event-hero-side .btn{flex:1}.event-card .registration-actions .btn{flex:1}.event-card .registration-actions{gap:7px}}
 @media(max-width:500px){.events-hero .event-hero-mark{width:44px;height:44px;font-size:24px}.event-filterbar{gap:6px}.event-filterbar button{flex:1;justify-content:center}.event-card .event-admin-stats{grid-template-columns:1fr 1fr}}
 
+
+.pwa-install-button{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:12px}
+.pwa-install-button[hidden]{display:none!important}
+@media(max-width:600px){.top-actions .pwa-install-button{padding:8px 10px;font-size:11px}.loginbox .pwa-install-button{width:100%}}
 </style>
 </head>
 <body>
@@ -185,6 +196,62 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 <script>
 const state={role:null,page:'start',student:{id:null,name:'',class:'—',points:0,surveyVotes:[],ideaSupports:[],submittedFeedbackIds:[],registeredEvents:[],myIdeaIds:[]},mode:'student',surveys:[],events:[],feedbackForms:[],ideas:[],impact:[],students:[],pointLog:[],classRanking:[],audit:[]};
+let deferredPwaInstallPrompt=null;
+function isPwaStandalone(){
+ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;
+}
+function isAppleMobileDevice(){
+ const ua=navigator.userAgent||'';
+ return /iphone|ipad|ipod/i.test(ua) || (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+}
+function pwaInstallButton(wide=false){
+ return '<button type="button" class="btn ghost pwa-install-button" '+(isPwaStandalone()?'hidden':'')+' onclick="installPwa()" '+(wide?'style="width:100%;margin-top:12px"':'')+' aria-label="Zainstaluj Głos Uczniów na tym urządzeniu">⇩ Zainstaluj aplikację</button>';
+}
+function updatePwaInstallButtons(){
+ document.querySelectorAll('.pwa-install-button').forEach(button=>{button.hidden=isPwaStandalone()});
+}
+function showPwaInstallInstructions(){
+ if(isAppleMobileDevice()){
+  openModal('Dodaj Głos Uczniów do ekranu początkowego','<p class="muted">Na iPhonie instalację wykonasz z poziomu przeglądarki Safari:</p><ol style="padding-left:21px;line-height:1.75"><li>Otwórz tę stronę w <b>Safari</b>.</li><li>Naciśnij przycisk <b>Udostępnij</b> (kwadrat ze strzałką).</li><li>Wybierz <b>Dodaj do ekranu początkowego</b>.</li><li>Jeżeli pojawi się opcja <b>Otwórz jako aplikację internetową</b>, włącz ją.</li><li>Naciśnij <b>Dodaj</b>.</li></ol><div class="notice">Ikona Głosu Uczniów pojawi się na ekranie początkowym tego iPhone’a.</div>');
+  return;
+ }
+ if(/android/i.test(navigator.userAgent||'')){
+  openModal('Zainstaluj Głos Uczniów','<p class="muted">Na Androidzie najlepiej użyć przeglądarki Chrome:</p><ol style="padding-left:21px;line-height:1.75"><li>Otwórz Głos Uczniów w Chrome.</li><li>Otwórz menu <b>⋮</b> w prawym górnym rogu.</li><li>Wybierz <b>Zainstaluj aplikację</b> albo <b>Dodaj do ekranu głównego</b>.</li><li>Potwierdź instalację.</li></ol><div class="notice">Nazwy pozycji mogą się nieznacznie różnić zależnie od wersji przeglądarki.</div>');
+  return;
+ }
+ openModal('Zainstaluj Głos Uczniów','<p class="muted">Na telefonie otwórz stronę w przeglądarce obsługującej aplikacje internetowe i wybierz opcję instalacji lub dodania do ekranu początkowego.</p><div class="notice">Na iPhonie użyj Safari. Na Androidzie zalecamy Chrome.</div>');
+}
+async function installPwa(){
+ if(isPwaStandalone()){toast('Głos Uczniów jest już zainstalowany na tym urządzeniu.');return;}
+ if(deferredPwaInstallPrompt){
+  const installEvent=deferredPwaInstallPrompt;
+  deferredPwaInstallPrompt=null;
+  try{
+   await installEvent.prompt();
+   const choice=await installEvent.userChoice;
+   if(choice&&choice.outcome==='accepted')toast('Głos Uczniów został dodany do urządzenia.');
+   else toast('Instalację można dokończyć później z menu przeglądarki.');
+  }catch(_){showPwaInstallInstructions();}
+  return;
+ }
+ showPwaInstallInstructions();
+}
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();
+ deferredPwaInstallPrompt=event;
+ updatePwaInstallButtons();
+});
+window.addEventListener('appinstalled',()=>{
+ deferredPwaInstallPrompt=null;
+ updatePwaInstallButtons();
+ toast('Głos Uczniów został zainstalowany.');
+});
+window.addEventListener('load',()=>{
+ updatePwaInstallButtons();
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
+ }
+},{once:true});
 let _previewBackup=null;
 let serverAvailable=true;
 async function api(path, options={}){
@@ -219,7 +286,7 @@ function sidebar(){
  return `<aside class="sidebar"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div></div><nav class="nav">${nav}</nav><div style="position:absolute;bottom:20px;left:16px;right:16px"><button class="btn ghost" style="width:100%" onclick="logout()">Wyloguj</button></div></aside>`;
 }
 function mobileNav(){const ids=state.role==='admin'?['dash','surveys','ideas','events','feedback','archive','impact']:['start','surveys','ideas','events','feedback','impact'];const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Odpowiedzi zwrotne',ideas:'Pomysły',impact:'Wpływ',archive:'Archiwum'};return `<nav class="mobile-nav" aria-label="Nawigacja mobilna">${ids.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${id==='feedback'?'Odpowiedzi<br>zwrotne':labels[id]}</span></button>`).join('')}</nav>`}
-function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions"><span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':esc(state.student.name)}</span></div></div>${content}</main>${mobileNav()}</div>`}
+function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions">${pwaInstallButton()}<span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':esc(state.student.name)}</span></div></div>${content}</main>${mobileNav()}</div>`}
 function hasVotedSurvey(id){return Array.isArray(state.student.surveyVotes)&&state.student.surveyVotes.includes(id)}
 function cardSurvey(s){const voted=hasVotedSurvey(s.id);return `<div class="card survey-card ${voted?'is-done':''}"><div class="survey-topline"><div class="survey-icon">✓</div><div class="survey-labels"><span class="tag ${s.anonymous?'red':''}">${s.anonymous?'OGRANICZONE POWIĄZANIE':s.type}</span><span class="tag">${s.anonymous?'bez punktów indywidualnych':s.points?`+${s.points} pkt`:''}</span></div>${voted?'<span class="survey-done">ODDANO ✓</span>':''}</div><h3>${esc(s.title)}</h3><p class="muted survey-desc">${esc(s.desc)}</p><div class="survey-meta"><span>${s.questions} ${s.questions===1?'pytanie':'pytania'}</span><span>⏱ ${s.questions<=2?'1–2':'3–5'} min</span><span>•</span><span>${s.anonymous?'ograniczone powiązanie z kontem':'udział zapisany'}</span></div><div class="survey-cta">${voted?'<span class="muted">Dziękujemy za udział w tej ankiecie.</span>':'<button class="btn red" onclick="openSurvey('+s.id+')">Otwórz ankietę <span aria-hidden="true">→</span></button>'}</div></div>`}
 function startPage(){let active=state.surveys.filter(s=>!hasVotedSurvey(s.id)).length;return layout(`
@@ -571,7 +638,7 @@ async function regenerateAdminRecoveryCodes(e) {
   }
 }
 
-function renderLogin(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){renderPinResetView(resetToken);return}const admin=loginRole==='admin';document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • szkolna platforma online</div></div></div><h2 style="margin-bottom:7px">Witaj</h2><p class="muted">${admin?'Zaloguj się adresem e-mail i PIN-em, a następnie potwierdź dostęp kodem z aplikacji.':'Zaloguj się kodem ucznia albo e-mailem przypisanym do konta i swoim PIN-em.'}</p><div class="switch" role="group" aria-label="Wybierz typ konta"><button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button><button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button></div><form class="form" onsubmit="login(event)"><label for="code">${admin?'E-mail administratora':'Kod ucznia lub e-mail'}<input id="code" name="${admin?'email':'identifier'}" type="${admin?'email':'text'}" autocomplete="username" maxlength="254" placeholder="${admin?'Wpisz e-mail administratora':'Wpisz kod ucznia lub e-mail'}" required></label><label for="pin">PIN (6–12 cyfr)<input id="pin" name="pin" autocomplete="current-password" inputmode="numeric" type="password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz PIN" required></label>${admin?'<div class="notice">Sesja administratora jest ograniczona do 12 godzin i nie może zostać utrwalona.</div>':`<label for="rememberMe" style="display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.45;cursor:pointer"><input id="rememberMe" type="checkbox" style="width:17px;height:17px;flex:0 0 auto;margin:1px 0 0;accent-color:#b5121b"><span><b>Pamiętaj mnie na tym urządzeniu</b><br><span class="muted">Pozostaniesz zalogowany/a do 30 dni. Na komputerze współdzielonym zostaw opcję odznaczoną.</span></span></label>`}<button class="btn red" type="submit">Zaloguj się</button></form><div style="display:grid;gap:8px;margin-top:13px"><button type="button" class="btn ghost" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>${loginRole==='student'?`<button type="button" class="btn ghost" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button><button type="button" class="btn ghost" onclick="openStudentRegistration()">Zarejestruj się</button>`:''}</div><div class="notice">${admin?'Administrator loguje się e-mailem i PIN-em, a następnie potwierdza logowanie kodem TOTP. Sesja wygasa maksymalnie po 12 godzinach.':'Po aktywacji możesz logować się kodem ucznia albo e-mailem przypisanym do konta — zawsze tym samym PIN-em.'}</div>${serverAvailable?'':`<div class="notice" role="status" style="background:#fdebec;color:#8f0d15"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Spróbuj ponownie po chwili.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}<div class="muted" style="text-align:center;margin-top:18px;font-size:11px">Głos Uczniów • SLO7</div></div></div>`}
+function renderLogin(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){renderPinResetView(resetToken);return}const admin=loginRole==='admin';document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • szkolna platforma online</div></div></div><h2 style="margin-bottom:7px">Witaj</h2><p class="muted">${admin?'Zaloguj się adresem e-mail i PIN-em, a następnie potwierdź dostęp kodem z aplikacji.':'Zaloguj się kodem ucznia albo e-mailem przypisanym do konta i swoim PIN-em.'}</p><div class="switch" role="group" aria-label="Wybierz typ konta"><button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button><button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button></div><form class="form" onsubmit="login(event)"><label for="code">${admin?'E-mail administratora':'Kod ucznia lub e-mail'}<input id="code" name="${admin?'email':'identifier'}" type="${admin?'email':'text'}" autocomplete="username" maxlength="254" placeholder="${admin?'Wpisz e-mail administratora':'Wpisz kod ucznia lub e-mail'}" required></label><label for="pin">PIN (6–12 cyfr)<input id="pin" name="pin" autocomplete="current-password" inputmode="numeric" type="password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz PIN" required></label>${admin?'<div class="notice">Sesja administratora jest ograniczona do 12 godzin i nie może zostać utrwalona.</div>':`<label for="rememberMe" style="display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.45;cursor:pointer"><input id="rememberMe" type="checkbox" style="width:17px;height:17px;flex:0 0 auto;margin:1px 0 0;accent-color:#b5121b"><span><b>Pamiętaj mnie na tym urządzeniu</b><br><span class="muted">Pozostaniesz zalogowany/a do 30 dni. Na komputerze współdzielonym zostaw opcję odznaczoną.</span></span></label>`}<button class="btn red" type="submit">Zaloguj się</button></form><div style="display:grid;gap:8px;margin-top:13px"><button type="button" class="btn ghost" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>${loginRole==='student'?`<button type="button" class="btn ghost" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button><button type="button" class="btn ghost" onclick="openStudentRegistration()">Zarejestruj się</button>`:''}</div>${pwaInstallButton(true)}<div class="notice">${admin?'Administrator loguje się e-mailem i PIN-em, a następnie potwierdza logowanie kodem TOTP. Sesja wygasa maksymalnie po 12 godzinach.':'Po aktywacji możesz logować się kodem ucznia albo e-mailem przypisanym do konta — zawsze tym samym PIN-em.'}</div>${serverAvailable?'':`<div class="notice" role="status" style="background:#fdebec;color:#8f0d15"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Spróbuj ponownie po chwili.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}<div class="muted" style="text-align:center;margin-top:18px;font-size:11px">Głos Uczniów • SLO7</div></div></div>`}
 function openStudentRegistration(){if(loginRole!=='student'){toast('Rejestracja jest dostępna dla uczniów.');return}openModal('Zarejestruj konto ucznia',`<p class="muted">Użyj kodu przydzielonego przez szkołę. Ustaw własny PIN i podaj e-mail, do którego masz dostęp — na ten adres będziesz otrzymywać przypomnienie kodu i link do zmiany PIN-u.</p><form class="form" onsubmit="registerStudent(event)"><label for="regCode">Kod ucznia<input id="regCode" autocomplete="one-time-code" required minlength="6" maxlength="48" placeholder="Kod otrzymany od szkoły"></label><label for="regPin">Utwórz PIN (6–12 cyfr)<input id="regPin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wybierz własny PIN"></label><label for="regPinConfirm">Powtórz PIN<input id="regPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz ten sam PIN ponownie"></label><label for="regEmail">Twój e-mail<input id="regEmail" type="email" autocomplete="email" required maxlength="254" placeholder="Adres, do którego masz dostęp"></label><label for="regEmailConfirm">Powtórz e-mail<input id="regEmailConfirm" type="email" autocomplete="email" required maxlength="254" placeholder="Wpisz ten sam adres ponownie"></label><button class="btn red" type="submit">Aktywuj konto</button></form><div id="registrationMessage" role="status" aria-live="polite"></div><div class="notice">Nie udostępniaj kodu ucznia innym osobom. Po aktywacji możesz logować się przydzielonym kodem albo e-mailem przypisanym do konta — zawsze z tym samym PIN-em.</div>`)}
 async function registerStudent(e){e.preventDefault();const box=document.getElementById('registrationMessage');const code=document.getElementById('regCode').value.trim(),pin=document.getElementById('regPin').value.trim(),pinConfirm=document.getElementById('regPinConfirm').value.trim(),email=document.getElementById('regEmail').value.trim(),emailConfirm=document.getElementById('regEmailConfirm').value.trim();if(pin!==pinConfirm){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">PIN-y nie są identyczne.</div>';return}if(email.toLowerCase()!==emailConfirm.toLowerCase()){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Adresy e-mail nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Aktywowanie konta…</p>';try{const r=await api('/api/register-student',{method:'POST',body:{code,pin,email,emailConfirm}});closeModal();renderLogin();const codeInput=document.getElementById('code');if(codeInput)codeInput.value=code;openModal('Konto aktywowane',`<div class="success">${esc(r.message)}</div><p class="muted">Twój kod ucznia wpisaliśmy w formularzu logowania. Możesz też użyć e-maila przypisanego do konta. W obu przypadkach zalogujesz się tym samym PIN-em.</p><button class="btn red" style="width:100%" onclick="closeModal();document.getElementById('pin')?.focus()">Przejdź do logowania</button>`)}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
 function forgotPin(){const admin=loginRole==='admin';openModal('Odzyskaj dostęp',`<p class="muted">${admin?'Podaj e-mail administratora przypisany do konta. Na ten adres wyślemy jednorazowy link do ustawienia nowego PIN-u.':'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.'}</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpEmail">${admin?'E-mail administratora':'E-mail przypisany do konta'}<input id="rpEmail" type="email" autocomplete="email" required maxlength="254" placeholder="${admin?'Adres e-mail administratora':'Adres użyty podczas rejestracji'}"></label><button class="btn red" type="submit">Wyślij link resetujący</button></form><div id="recoveryPinMessage" role="status" aria-live="polite"></div><div class="notice">Link będzie jednorazowy i wygaśnie po 30 minutach. Nie wysyłamy PIN-u w wiadomości e-mail. Użyj adresu przypisanego do jednego aktywnego konta.</div>`)}

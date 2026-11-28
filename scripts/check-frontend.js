@@ -46,6 +46,28 @@ const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
 const recoveryMailer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'brevo-mailer.js'), 'utf8');
 const adminMfa = fs.readFileSync(path.join(__dirname, '..', 'lib', 'admin-mfa.js'), 'utf8');
+
+const manifestPath = path.join(__dirname, '..', 'public', 'manifest.webmanifest');
+const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+if (manifest.name !== 'Głos Uczniów — SLO7' || manifest.start_url !== '/' || manifest.scope !== '/' || manifest.display !== 'standalone') {
+  throw new Error('PWA manifest must identify Głos Uczniów and use a standalone root scope.');
+}
+for (const requiredSize of ['192x192', '512x512']) {
+  if (!manifest.icons.some(icon => icon.sizes === requiredSize && icon.type === 'image/png')) {
+    throw new Error('PWA manifest must include a PNG icon sized ' + requiredSize + '.');
+  }
+}
+for (const iconPath of ['public/icons/icon-192.png', 'public/icons/icon-512.png', 'public/icons/apple-touch-icon.png']) {
+  if (!fs.existsSync(path.join(__dirname, '..', iconPath))) throw new Error('Missing PWA icon: ' + iconPath);
+}
+const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
+for (const expected of ["url.pathname.startsWith('/api/')", "url.searchParams.has('reset')", "self.clients.claim()"]) {
+  if (!serviceWorker.includes(expected)) throw new Error('PWA service worker is missing privacy/safety rule: ' + expected);
+}
+for (const expected of ['href="/manifest.webmanifest"', 'apple-mobile-web-app-capable', 'apple-touch-icon', "navigator.serviceWorker.register('/sw.js'"]) {
+  if (!html.includes(expected)) throw new Error('PWA frontend is missing required installation metadata: ' + expected);
+}
+
 if (!server.includes('reportOnly: true')) throw new Error('CSP powinna być włączona przynajmniej w trybie Report-Only.');
 if (!server.includes("anonymous ? 0 : Math.floor(Date.now() / 1000)")) throw new Error('Privacy check failed: anonymous participation markers must not store precise timestamps.');
 if (!server.includes('if (!anonymous) {\n        await addPoints')) throw new Error('Privacy check failed: anonymous submissions must not create account-linked points.');

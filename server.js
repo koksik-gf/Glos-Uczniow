@@ -93,6 +93,7 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'"],
       scriptSrc: ["'self'", "'unsafe-inline'"],
       connectSrc: ["'self'"],
+      workerSrc: ["'self'"],
       upgradeInsecureRequests: isProd ? [] : null,
     },
   },
