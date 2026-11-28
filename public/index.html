@@ -595,6 +595,125 @@ body{
   .login{min-height:100svh}
 }
 
+
+
+
+/* AUTH REFRESH v9 — czytelny ekran logowania na desktopie i telefonie */
+.login.auth-page{
+ min-height:100vh;min-height:100svh;display:grid;place-items:center;
+ padding:clamp(14px,3.8vw,48px);
+ background:radial-gradient(ellipse at 9% 12%,rgba(181,18,27,.10),transparent 30rem),radial-gradient(ellipse at 90% 86%,rgba(31,39,52,.075),transparent 32rem),#f2f3f5;
+}
+.auth-layout{
+ display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);
+ width:min(980px,100%);min-height:610px;background:#fff;
+ border:1px solid #e4e6ea;border-radius:27px;overflow:hidden;
+ box-shadow:0 28px 85px rgba(27,30,37,.13),0 3px 12px rgba(27,30,37,.035);
+}
+.auth-story{
+ position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;
+ min-width:0;min-height:610px;padding:37px 36px 29px;overflow:hidden;color:#fff;
+ background:radial-gradient(circle at 88% 18%,rgba(204,43,54,.36),transparent 17rem),linear-gradient(151deg,#17191f 0%,#25272f 62%,#45171c 100%);
+}
+.auth-story:before,.auth-story:after{
+ content:"";position:absolute;z-index:-1;border:1px solid rgba(255,255,255,.105);border-radius:50%;pointer-events:none;
+}
+.auth-story:before{width:350px;height:350px;right:-190px;top:125px;box-shadow:0 0 0 30px rgba(255,255,255,.025),0 0 0 68px rgba(255,255,255,.018)}
+.auth-story:after{width:230px;height:230px;left:-165px;bottom:-115px;box-shadow:0 0 0 26px rgba(255,255,255,.02)}
+.auth-brand{display:flex;align-items:center;gap:13px;position:relative;z-index:1}
+.auth-brand .logo-mark{width:51px;height:51px;flex:none;border-radius:15px;background:linear-gradient(145deg,#d22b37,#a80f19 70%,#810b13);box-shadow:0 8px 22px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.22);font-size:26px}
+.auth-brand b{display:block;font-size:14px;letter-spacing:.105em;color:#fff}
+.auth-brand small{display:block;margin-top:4px;font-size:11px;letter-spacing:.04em;color:rgba(255,255,255,.62)}
+.auth-story-main{position:relative;z-index:1;max-width:390px;margin:auto 0;padding:55px 0 46px}
+.auth-kicker{display:inline-block;color:#a7101a;font-size:10px;font-weight:850;letter-spacing:.16em;text-transform:uppercase}
+.auth-story .auth-kicker{color:#ffabb1}
+.auth-story h1{margin:17px 0 15px;color:#fff;font-size:clamp(34px,4vw,47px);font-weight:850;line-height:1.04;letter-spacing:-.055em}
+.auth-story h1 em{display:block;color:#ffabb1;font-style:normal}
+.auth-story-main>p{max-width:340px;margin:0;color:rgba(255,255,255,.72);font-size:14px;line-height:1.75}
+.auth-feature-list{display:grid;gap:13px;margin-top:31px}
+.auth-feature{display:flex;align-items:center;gap:12px;color:rgba(255,255,255,.9);font-size:12px}
+.auth-feature>span{display:grid;place-items:center;width:27px;height:27px;flex:none;border:1px solid rgba(255,255,255,.18);border-radius:8px;color:#ffb5ba;font-size:9px;font-weight:850;letter-spacing:.04em;background:rgba(255,255,255,.045)}
+.auth-feature b{font-weight:650}
+.auth-story-footer{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;padding-top:18px;border-top:1px solid rgba(255,255,255,.13);color:rgba(255,255,255,.48);font-size:9px;font-weight:800;letter-spacing:.15em}
+.auth-story-orbit{color:rgba(255,255,255,.23);font-size:22px;font-weight:950;letter-spacing:-.1em}
+.auth-content{display:flex;flex-direction:column;justify-content:center;align-items:stretch;min-width:0;padding:clamp(30px,4.4vw,52px)}
+.auth-intro{margin-bottom:23px}
+.auth-intro h2{margin:10px 0 7px;color:#1a1c21;font-size:31px;line-height:1.08;letter-spacing:-.05em;font-weight:850}
+.auth-intro p{margin:0;color:#6e747e;font-size:13px;line-height:1.65}
+.auth-switch{display:flex;gap:3px;margin:0 0 22px;padding:4px;border:1px solid #e8e9ec;border-radius:13px;background:#f4f5f6}
+.auth-switch button{flex:1;min-width:0;min-height:43px;padding:9px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:#626974;font-size:12px;font-weight:700;transition:background .16s ease,color .16s ease,box-shadow .16s ease}
+.auth-switch button.on{background:#fff;border-color:#e8e9ec;color:#22252b;box-shadow:0 3px 10px rgba(24,27,32,.07)}
+.auth-switch button:disabled{opacity:.55;cursor:wait}
+.auth-form{display:grid;gap:16px}
+.auth-form>label{display:block;min-width:0;color:#363c45;font-size:12px;font-weight:760;line-height:1.5}
+.auth-label-hint{float:right;color:#9a9fa7;font-size:10px;font-weight:600}
+.auth-control{display:block;width:100%;min-width:0;height:49px;margin-top:7px;padding:0 14px;border:1px solid #dfe2e7;border-radius:12px;background:#fff;color:#191b20;outline:none;font-family:inherit;font-size:15px;font-weight:500;line-height:1.2;transition:border-color .15s ease,box-shadow .15s ease}
+.auth-control::placeholder{color:#a1a6ae;font-weight:450}
+.auth-control:hover{border-color:#cdd1d8}
+.auth-control:focus{border-color:#c34a52;box-shadow:0 0 0 4px rgba(181,18,27,.085)}
+.auth-pin-wrap{position:relative;display:block}
+.auth-pin-wrap .auth-control{padding-right:76px}
+.auth-pin-toggle{position:absolute;right:9px;top:15px;min-width:54px;height:34px;border:0;border-radius:8px;background:#f4f5f6;color:#555d67;font-size:11px;font-weight:750}
+.auth-pin-toggle:hover{background:#f9e9ea;color:var(--red)}
+.auth-pin-toggle:focus-visible,.auth-link:focus-visible,.auth-register:focus-visible{outline:2px solid #b5121b;outline-offset:3px}
+.auth-remember{display:flex;align-items:flex-start;gap:11px;padding:12px 13px;border:1px solid #e8e9ec;border-radius:12px;background:#fafafa;cursor:pointer}
+.auth-remember>input{appearance:auto;width:17px;height:17px;flex:none;margin:1px 0 0;accent-color:#b5121b}
+.auth-remember b{display:block;color:#353b43;font-size:11px;font-weight:800}
+.auth-remember small{display:block;margin-top:4px;color:#7a818a;font-size:10px;font-weight:500;line-height:1.5}
+.auth-security-note{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid #eee6d9;border-radius:11px;background:#fffaf1;color:#756342;font-size:10px;line-height:1.55}
+.auth-note-dot{width:7px;height:7px;flex:none;margin-top:4px;border-radius:50%;background:#c5963b}
+.auth-submit{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:51px;margin-top:2px;padding:0 17px;border-radius:12px;font-size:13px;font-weight:800}
+.auth-submit:disabled{opacity:.72;cursor:wait;transform:none;box-shadow:none}
+.auth-submit-arrow{font-size:19px;font-weight:500;line-height:1}
+.auth-message{margin-top:1px;padding:12px 13px;border:1px solid transparent;border-radius:11px;font-size:11px;line-height:1.55}
+.auth-message[hidden]{display:none}
+.auth-message.is-error{border-color:#f1d0d3;background:#fff1f2;color:#8f1720}
+.auth-message.is-info{border-color:#dbe5f1;background:#f3f7fc;color:#34516e}
+.auth-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:17px}
+.auth-link{padding:2px 0;border:0;background:transparent;color:#777e87;font-size:10px;font-weight:650;text-decoration:underline;text-decoration-color:#c5c8cd;text-underline-offset:3px}
+.auth-link:hover{color:var(--red);text-decoration-color:#c34a52}
+.auth-link-separator{width:3px;height:3px;border-radius:50%;background:#c3c6cc}
+.auth-register{display:block;width:100%;margin-top:15px;padding:12px 10px;border:1px dashed #e6d7d9;border-radius:11px;background:#fffafa;color:#747983;font-size:10px;text-align:center}
+.auth-register b{color:#a7101a;font-weight:850}
+.auth-register:hover{background:#fff3f4;border-color:#dfb7bb}
+.auth-content .pwa-install-button{display:flex;align-items:center;justify-content:center;min-height:42px;margin-top:13px!important;border-radius:11px!important;font-size:11px!important}
+.auth-footer{display:flex;justify-content:space-between;gap:10px;margin-top:21px;padding-top:14px;border-top:1px solid #eef0f2;color:#a0a5ad;font-size:9px;line-height:1.4}
+.auth-footer span:last-child{text-align:right}
+@media(max-width:760px){
+ .login.auth-page{padding:16px;place-items:center}
+ .auth-layout{grid-template-columns:minmax(0,1fr);width:min(510px,100%);min-height:0;border-radius:23px}
+ .auth-story{min-height:0;padding:20px 23px;border-radius:0}
+ .auth-story-main,.auth-story-footer{display:none}
+ .auth-brand .logo-mark{width:43px;height:43px;border-radius:13px;font-size:22px}
+ .auth-brand b{font-size:12px}
+ .auth-brand small{font-size:10px}
+ .auth-content{padding:27px 24px 23px}
+ .auth-intro{margin-bottom:18px}
+ .auth-intro h2{font-size:28px}
+ .auth-switch{margin-bottom:19px}
+ .auth-footer{margin-top:17px}
+}
+@media(max-width:420px){
+ .login.auth-page{padding:9px}
+ .auth-layout{border-radius:19px}
+ .auth-story{padding:16px 19px}
+ .auth-brand .logo-mark{width:39px;height:39px}
+ .auth-content{padding:23px 18px 19px}
+ .auth-intro h2{font-size:26px}
+ .auth-form{gap:14px}
+ .auth-control{height:48px;font-size:16px}
+ .auth-links{gap:8px}
+ .auth-link{font-size:9px}
+ .auth-footer{font-size:8px}
+}
+@media(max-height:700px) and (min-width:761px){
+ .login.auth-page{padding-top:18px;padding-bottom:18px}
+ .auth-layout,.auth-story{min-height:570px}
+ .auth-content{padding-top:28px;padding-bottom:28px}
+ .auth-story-main{padding:34px 0}
+}
+@media(prefers-reduced-motion:reduce){.auth-switch button,.auth-control{transition:none}}
+
 </style>
 </head>
 <body>
@@ -909,7 +1028,100 @@ function go(p){if(p==='registrations'){eventFilter=state.role==='admin'?'with-si
 function render(){if(!state.role){renderLogin();return}let c=state.role==='admin'?(state.page==='dash'?adminDashboard():state.page==='students'?studentsPage():state.page==='archive'?archivePage():state.page==='points'?pointsPage():state.page==='log'?logPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():adminDashboard()):(state.page==='start'?startPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():state.page==='profile'?profilePage():startPage());document.getElementById('root').innerHTML=c}
 function renderPinResetView(token){document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • bezpieczna zmiana PIN-u</div></div></div><h2>Ustaw nowy PIN</h2><p class="muted">Link jest jednorazowy i ważny przez 30 minut. Nowy PIN będzie miał od 6 do 12 cyfr.</p><form id="resetPinForm" class="form" onsubmit="completePinReset(event)"><input id="resetToken" type="hidden" value="${esc(token)}"><label for="newPin">Nowy PIN<input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><label for="newPinConfirm">Powtórz nowy PIN<input id="newPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><button class="btn red" type="submit">Zmień PIN</button></form><div id="resetPinMessage" role="status" aria-live="polite"></div><button class="btn ghost" style="width:100%;margin-top:12px" onclick="history.replaceState({},'',location.pathname);renderLogin()">Wróć do logowania</button></div></div>`}
 
-function renderLogin(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){renderPinResetView(resetToken);return}const admin=loginRole==='admin';document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • szkolna platforma online</div></div></div><h2 style="margin-bottom:7px">Witaj</h2><p class="muted">${admin?'Zaloguj się adresem e-mail i swoim PIN-em.':'Zaloguj się kodem ucznia albo e-mailem przypisanym do konta i swoim PIN-em.'}</p><div class="switch" role="group" aria-label="Wybierz typ konta"><button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button><button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button></div><form class="form" onsubmit="login(event)"><label for="code">${admin?'E-mail administratora':'Kod ucznia lub e-mail'}<input id="code" name="${admin?'email':'identifier'}" type="${admin?'email':'text'}" autocomplete="username" maxlength="254" placeholder="${admin?'Wpisz e-mail administratora':'Wpisz kod ucznia lub e-mail'}" required></label><label for="pin">PIN (6–12 cyfr)<input id="pin" name="pin" autocomplete="current-password" inputmode="numeric" type="password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz PIN" required></label>${admin?'<div class="notice">Sesja administratora jest ograniczona do 12 godzin i nie może zostać utrwalona.</div>':`<label for="rememberMe" style="display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.45;cursor:pointer"><input id="rememberMe" type="checkbox" style="width:17px;height:17px;flex:0 0 auto;margin:1px 0 0;accent-color:#b5121b"><span><b>Pamiętaj mnie na tym urządzeniu</b><br><span class="muted">Pozostaniesz zalogowany/a do 30 dni. Na komputerze współdzielonym zostaw opcję odznaczoną.</span></span></label>`}<button class="btn red" type="submit">Zaloguj się</button></form><div style="display:grid;gap:8px;margin-top:13px"><button type="button" class="btn ghost" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>${loginRole==='student'?`<button type="button" class="btn ghost" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button><button type="button" class="btn ghost" onclick="openStudentRegistration()">Zarejestruj się</button>`:''}</div>${pwaInstallButton(true)}<div class="notice">${admin?'Administrator loguje się adresem e-mail i PIN-em. Po 5 nieudanych próbach PIN-u konto jest blokowane na 15 minut. Sesja wygasa maksymalnie po 12 godzinach.':'Po aktywacji możesz logować się kodem ucznia albo e-mailem przypisanym do konta — zawsze tym samym PIN-em.'}</div>${serverAvailable?'':`<div class="notice" role="status" style="background:#fdebec;color:#8f0d15"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Spróbuj ponownie po chwili.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}<div class="muted" style="text-align:center;margin-top:18px;font-size:11px">Głos Uczniów • SLO7</div></div></div>`}
+let loginRole='student';
+let loginPending=false;
+
+function togglePinVisibility(){
+ const input=document.getElementById('pin');
+ const button=document.getElementById('pinVisibility');
+ if(!input||!button)return;
+ const visible=input.type==='password';
+ input.type=visible?'text':'password';
+ button.textContent=visible?'Ukryj':'Pokaż';
+ button.setAttribute('aria-pressed',String(visible));
+ button.setAttribute('aria-label',visible?'Ukryj PIN':'Pokaż PIN');
+}
+
+function showLoginMessage(message,type='error'){
+ const box=document.getElementById('loginMessage');
+ if(!box)return;
+ box.textContent=message||'Nie udało się zalogować. Spróbuj ponownie.';
+ box.hidden=false;
+ box.className='auth-message '+(type==='info'?'is-info':'is-error');
+}
+
+function setLoginBusy(busy){
+ const button=document.getElementById('loginSubmitButton');
+ const label=document.getElementById('loginSubmitLabel');
+ const roleButtons=[document.getElementById('stuBtn'),document.getElementById('admBtn')];
+ if(button){
+  button.disabled=busy;
+  button.setAttribute('aria-busy',String(busy));
+ }
+ if(label)label.textContent=busy?'Sprawdzanie danych…':'Zaloguj się';
+ roleButtons.forEach(item=>{if(item)item.disabled=busy});
+}
+
+function renderLogin(){
+ const resetToken=new URLSearchParams(window.location.search).get('reset');
+ if(resetToken){renderPinResetView(resetToken);return;}
+ const admin=loginRole==='admin';
+ document.getElementById('root').innerHTML=\`<div class="login auth-page">
+  <div class="auth-layout">
+   <aside class="auth-story" aria-label="Głos Uczniów SLO7">
+    <div class="auth-brand">
+     <div class="logo-mark" aria-hidden="true">7</div>
+     <div><b>GŁOS UCZNIÓW</b><small>SLO7 · szkolna platforma</small></div>
+    </div>
+    <div class="auth-story-main">
+     <span class="auth-kicker">PRZESTRZEŃ UCZNIÓW SLO7</span>
+     <h1>Szkoła, w której <em>Twój głos</em> ma znaczenie.</h1>
+     <p>Pomysły, ankiety i wydarzenia w jednym miejscu. Wspólnie tworzymy szkolną społeczność.</p>
+     <div class="auth-feature-list" aria-label="Co znajdziesz na platformie">
+      <div class="auth-feature"><span>01</span><b>Ankiety i decyzje</b></div>
+      <div class="auth-feature"><span>02</span><b>Wydarzenia i inicjatywy</b></div>
+      <div class="auth-feature"><span>03</span><b>Pomysły uczniów</b></div>
+     </div>
+    </div>
+    <div class="auth-story-footer"><span>RAZEM TWORZYMY SLO7</span><span class="auth-story-orbit" aria-hidden="true">7</span></div>
+   </aside>
+   <main class="auth-content">
+    <div class="auth-intro">
+     <span class="auth-kicker">STREFA DOSTĘPU</span>
+     <h2>Witaj ponownie</h2>
+     <p>\${admin?'Zaloguj się na konto administratora.':'Zaloguj się na swoje konto ucznia, aby być na bieżąco.'}</p>
+    </div>
+    <div class="switch auth-switch" role="group" aria-label="Wybierz typ konta">
+     <button type="button" id="stuBtn" class="\${loginRole==='student'?'on':''}" aria-pressed="\${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button>
+     <button type="button" id="admBtn" class="\${loginRole==='admin'?'on':''}" aria-pressed="\${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button>
+    </div>
+    <form class="form auth-form" onsubmit="login(event)" novalidate>
+     <label for="code">\${admin?'E-mail administratora':'Kod ucznia lub e-mail'}
+      <input class="auth-control" id="code" name="\${admin?'email':'identifier'}" type="\${admin?'email':'text'}" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="\${admin?'Wpisz e-mail administratora':'Wpisz kod ucznia lub e-mail'}" required>
+     </label>
+     <label for="pin">PIN <span class="auth-label-hint">6–12 cyfr</span>
+      <span class="auth-pin-wrap">
+       <input class="auth-control" id="pin" name="pin" autocomplete="current-password" inputmode="numeric" type="password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz PIN" required>
+       <button class="auth-pin-toggle" type="button" id="pinVisibility" onclick="togglePinVisibility()" aria-label="Pokaż PIN" aria-pressed="false">Pokaż</button>
+      </span>
+     </label>
+     \${admin?'<div class="auth-security-note"><span class="auth-note-dot"></span><span>Po 5 błędnych próbach konto zostaje zablokowane na 15 minut. Sesja wygasa po maksymalnie 12 godzinach.</span></div>':\`<label class="auth-remember" for="rememberMe"><input id="rememberMe" type="checkbox"><span><b>Pamiętaj mnie na tym urządzeniu</b><small>Pozostaniesz zalogowany/a do 30 dni. Na wspólnym komputerze pozostaw opcję wyłączoną.</small></span></label>\`}
+     <button class="btn red auth-submit" id="loginSubmitButton" type="submit" aria-busy="false"><span id="loginSubmitLabel">Zaloguj się</span><span class="auth-submit-arrow" aria-hidden="true">→</span></button>
+     <div id="loginMessage" class="auth-message is-error" role="alert" aria-live="assertive" aria-atomic="true" hidden></div>
+    </form>
+    <div class="auth-links">
+     <button type="button" class="auth-link" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>
+     \${loginRole==='student'?'<span class="auth-link-separator" aria-hidden="true"></span><button type="button" class="auth-link" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button>':''}
+    </div>
+    \${loginRole==='student'?'<button type="button" class="auth-register" onclick="openStudentRegistration()">Nie masz jeszcze aktywnego konta? <b>Zarejestruj się</b></button>':''}
+    \${pwaInstallButton(true)}
+    <div class="auth-footer"><span>Głos Uczniów · SLO7</span><span>Dbaj o bezpieczeństwo swojego PIN-u</span></div>
+    \${serverAvailable?'':\`<div class="auth-message is-error" role="status" aria-live="polite"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Sprawdź połączenie i spróbuj ponownie.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>\`}
+   </main>
+  </div>
+ </div>\`;
+}
+
 function openStudentRegistration(){if(loginRole!=='student'){toast('Rejestracja jest dostępna dla uczniów.');return}openModal('Zarejestruj konto ucznia',`<p class="muted">Użyj kodu przydzielonego przez szkołę. Ustaw własny PIN i podaj e-mail, do którego masz dostęp — na ten adres będziesz otrzymywać przypomnienie kodu i link do zmiany PIN-u.</p><form class="form" onsubmit="registerStudent(event)"><label for="regCode">Kod ucznia<input id="regCode" autocomplete="one-time-code" required minlength="6" maxlength="48" placeholder="Kod otrzymany od szkoły"></label><label for="regPin">Utwórz PIN (6–12 cyfr)<input id="regPin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wybierz własny PIN"></label><label for="regPinConfirm">Powtórz PIN<input id="regPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz ten sam PIN ponownie"></label><label for="regEmail">Twój e-mail<input id="regEmail" type="email" autocomplete="email" required maxlength="254" placeholder="Adres, do którego masz dostęp"></label><label for="regEmailConfirm">Powtórz e-mail<input id="regEmailConfirm" type="email" autocomplete="email" required maxlength="254" placeholder="Wpisz ten sam adres ponownie"></label><button class="btn red" type="submit">Aktywuj konto</button></form><div id="registrationMessage" role="status" aria-live="polite"></div><div class="notice">Nie udostępniaj kodu ucznia innym osobom. Po aktywacji możesz logować się przydzielonym kodem albo e-mailem przypisanym do konta — zawsze z tym samym PIN-em.</div>`)}
 async function registerStudent(e){e.preventDefault();const box=document.getElementById('registrationMessage');const code=document.getElementById('regCode').value.trim(),pin=document.getElementById('regPin').value.trim(),pinConfirm=document.getElementById('regPinConfirm').value.trim(),email=document.getElementById('regEmail').value.trim(),emailConfirm=document.getElementById('regEmailConfirm').value.trim();if(pin!==pinConfirm){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">PIN-y nie są identyczne.</div>';return}if(email.toLowerCase()!==emailConfirm.toLowerCase()){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Adresy e-mail nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Aktywowanie konta…</p>';try{const r=await api('/api/register-student',{method:'POST',body:{code,pin,email,emailConfirm}});closeModal();renderLogin();const codeInput=document.getElementById('code');if(codeInput)codeInput.value=code;openModal('Konto aktywowane',`<div class="success">${esc(r.message)}</div><p class="muted">Twój kod ucznia wpisaliśmy w formularzu logowania. Możesz też użyć e-maila przypisanego do konta. W obu przypadkach zalogujesz się tym samym PIN-em.</p><button class="btn red" style="width:100%" onclick="closeModal();document.getElementById('pin')?.focus()">Przejdź do logowania</button>`)}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
 function forgotPin(){const admin=loginRole==='admin';openModal('Odzyskaj dostęp',`<p class="muted">${admin?'Podaj e-mail administratora przypisany do konta. Na ten adres wyślemy jednorazowy link do ustawienia nowego PIN-u.':'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.'}</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpEmail">${admin?'E-mail administratora':'E-mail przypisany do konta'}<input id="rpEmail" type="email" autocomplete="email" required maxlength="254" placeholder="${admin?'Adres e-mail administratora':'Adres użyty podczas rejestracji'}"></label><button class="btn red" type="submit">Wyślij link resetujący</button></form><div id="recoveryPinMessage" role="status" aria-live="polite"></div><div class="notice">Link będzie jednorazowy i wygaśnie po 30 minutach. Nie wysyłamy PIN-u w wiadomości e-mail. Użyj adresu przypisanego do jednego aktywnego konta.</div>`)}
@@ -920,20 +1132,30 @@ async function completePinReset(e){e.preventDefault();const pin=document.getElem
 let loginRole='student';
 async function login(e){
  e.preventDefault();
- const identifier=document.getElementById('code').value.trim();
- const pin=document.getElementById('pin').value.trim();
+ if(loginPending)return;
+ const form=e.currentTarget;
+ if(!form.reportValidity())return;
+ const identifier=document.getElementById('code')?.value.trim()||'';
+ const pin=document.getElementById('pin')?.value.trim()||'';
  const rememberMe=document.getElementById('rememberMe')?.checked===true;
  const body=loginRole==='admin'?{role:'admin',email:identifier,pin,rememberMe}:{role:'student',identifier,pin,rememberMe};
+ loginPending=true;
+ setLoginBusy(true);
+ const message=document.getElementById('loginMessage');
+ if(message)message.hidden=true;
  try {
-  const result=await api('/api/login',{method:'POST',body});
+  await api('/api/login',{method:'POST',body});
   serverAvailable=true;
   await refreshWorkspace(false);
   state.page=state.role==='admin'?'dash':'start';
   state.mode='normal';
   render();
  } catch(err) {
-  if(err.status===0){serverAvailable=false;renderLogin();}
-  setUiError(err.message);
+  if(err.status===0)serverAvailable=false;
+  showLoginMessage(err.message||'Nie udało się zalogować. Spróbuj ponownie.');
+ } finally {
+  loginPending=false;
+  setLoginBusy(false);
  }
 }
 async function checkServer(){try{await api('/api/health');serverAvailable=true;await init()}catch{serverAvailable=false;renderLogin()}}
