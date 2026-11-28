@@ -47,14 +47,14 @@ async function stopApp(child) {
   if (child.exitCode === null) child.kill('SIGKILL');
 }
 
-async function login(port, email, pin) {
+async function login(port, email, password) {
   return fetch(`http://127.0.0.1:${port}/api/login`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       origin: 'https://glos-test.example',
     },
-    body: JSON.stringify({ role: 'admin', email, pin }),
+    body: JSON.stringify({ role: 'admin', email, password }),
   });
 }
 async function loginWithLegacyCode(port, code, pin) {
@@ -75,7 +75,7 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     APP_SECRET: 'test-only-secret-'.padEnd(64, 'x'),
     DB_PATH: dbPath,
     PORT: String(port),
-    BOOTSTRAP_ADMIN_PIN: '583104',
+    BOOTSTRAP_ADMIN_PASSWORD: 'Correct Horse Battery 2026!',
     BOOTSTRAP_ADMIN_PIN_HASH: '',
     BOOTSTRAP_ADMIN_EMAIL: 'admin@example.com',
     BOOTSTRAP_ADMIN_NAME: 'Test Administrator',
@@ -90,10 +90,10 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     app = startApp(baseEnv);
     await app.ready;
     assert.match(app.getLogs().stdout, /Utworzono początkowe konto administratora/);
-    const firstLogin = await login(port, 'ADMIN@EXAMPLE.COM', '583104');
+    const firstLogin = await login(port, 'ADMIN@EXAMPLE.COM', 'Correct Horse Battery 2026!');
     const legacyCodeLogin = await loginWithLegacyCode(port, 'ADM-TEST-2026', '583104');
     assert.equal(legacyCodeLogin.status, 400, 'legacy administrator login code input must be rejected');
-    assert.equal(firstLogin.status, 200, 'the configured e-mail and PIN should authenticate directly');
+    assert.equal(firstLogin.status, 200, 'the configured e-mail and password should authenticate directly');
     const firstLoginPayload = await firstLogin.json();
     assert.equal(firstLoginPayload.user.role, 'admin');
     assert.equal(firstLoginPayload.mfaSetupRequired, undefined, 'first admin login must not require TOTP enrollment');
@@ -109,42 +109,42 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
 
     const changedEnv = {
       ...baseEnv,
-      BOOTSTRAP_ADMIN_PIN: '619275',
+      BOOTSTRAP_ADMIN_PASSWORD: 'Another Correct Password 2026!',
     };
     app = startApp(changedEnv);
     await app.ready;
-    const originalStillWorks = await login(port, 'admin@example.com', '583104');
+    const originalStillWorks = await login(port, 'admin@example.com', 'Correct Horse Battery 2026!');
     assert.equal(originalStillWorks.status, 200, 'restart must not reset an existing administrator');
-    const newPinMustNotWork = await login(port, 'admin@example.com', '619275');
+    const newPinMustNotWork = await login(port, 'admin@example.com', 'Another Correct Password 2026!');
     assert.equal(newPinMustNotWork.status, 401, 'bootstrap variables must not replace an existing account');
     await stopApp(app.child);
     app = null;
 
     const rotatedEnv = {
       ...changedEnv,
-      BOOTSTRAP_ADMIN_PIN: '714286',
+      BOOTSTRAP_ADMIN_PASSWORD: 'Rotated Strong Password 2026!',
       BOOTSTRAP_ADMIN_EMAIL: 'rotated@example.com',
       ADMIN_CREDENTIALS_RESET_ID: 'reset-admin-credentials-v1',
     };
     app = startApp(rotatedEnv);
     await app.ready;
-    const previousCredentials = await login(port, 'admin@example.com', '583104');
+    const previousCredentials = await login(port, 'admin@example.com', 'Correct Horse Battery 2026!');
     assert.equal(previousCredentials.status, 401, 'previous credentials must stop working after rotation');
-    const rotatedCredentials = await login(port, 'rotated@example.com', '714286');
-    assert.equal(rotatedCredentials.status, 200, 'the configured email and rotated PIN must authenticate');
+    const rotatedCredentials = await login(port, 'rotated@example.com', 'Rotated Strong Password 2026!');
+    assert.equal(rotatedCredentials.status, 200, 'the configured email and rotated password must authenticate');
     await stopApp(app.child);
     app = null;
 
     const sameRotationDifferentEnv = {
       ...rotatedEnv,
-      BOOTSTRAP_ADMIN_PIN: '814275',
+      BOOTSTRAP_ADMIN_PASSWORD: 'Ignored New Password 2026!',
       BOOTSTRAP_ADMIN_EMAIL: 'other@example.com',
     };
     app = startApp(sameRotationDifferentEnv);
     await app.ready;
-    const preservedCredentials = await login(port, 'rotated@example.com', '714286');
+    const preservedCredentials = await login(port, 'rotated@example.com', 'Rotated Strong Password 2026!');
     assert.equal(preservedCredentials.status, 200, 'the same rotation ID must never repeat on restart');
-    const ignoredCredentials = await login(port, 'other@example.com', '814275');
+    const ignoredCredentials = await login(port, 'other@example.com', 'Ignored New Password 2026!');
     assert.equal(ignoredCredentials.status, 401, 'changing bootstrap variables alone must not cause another rotation');
   } finally {
     if (app) await stopApp(app.child);
