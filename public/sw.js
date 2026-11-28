@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'glos-uczniow-shell-v1';
+const CACHE_NAME = 'glos-uczniow-shell-v2';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
