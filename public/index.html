@@ -730,6 +730,95 @@ button:focus-visible,a:focus-visible{outline:3px solid rgba(181,18,27,.28);outli
  .modalbox{max-width:100%;max-height:calc(100vh - 24px);max-height:calc(100svh - 24px)}
 }
 
+
+/* MOBILE APP REDESIGN v11 — account panel, centered content and compact navigation */
+.sidebar{display:flex;flex-direction:column}
+.sidebar .nav{min-height:0;max-height:calc(100vh - 190px);overflow-y:auto;overscroll-behavior:contain}
+.sidebar-account{position:absolute;left:14px;right:14px;bottom:16px;padding:12px;border:1px solid var(--line);border-radius:15px;background:#fbfbfa;box-shadow:0 4px 14px rgba(0,0,0,.035)}
+.sidebar-account-head{display:flex;align-items:center;gap:10px;min-width:0;margin-bottom:10px}
+.sidebar-account-avatar{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:12px;background:#f8e8e9;color:var(--red);font-weight:900}
+.sidebar-account-copy{display:grid;gap:3px;min-width:0}
+.sidebar-account-copy span{font-size:9px;font-weight:850;letter-spacing:.08em;color:var(--muted)}
+.sidebar-account-copy b{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+.sidebar-logout{width:100%;min-height:39px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #f0c9cc;border-radius:10px;background:#fff;color:var(--red);font-size:12px;font-weight:850}
+.sidebar-logout:hover{background:#fff5f5}
+.mobile-account-panel{display:none}
+.mobile-nav-wrap{display:none}
+.mobile-more-menu[hidden]{display:none!important}
+@media(max-width:900px){
+ .app{display:block;width:100%;min-height:100svh;overflow-x:clip}
+ .main{width:100%;max-width:800px;margin-inline:auto;padding:calc(13px + env(safe-area-inset-top)) clamp(13px,3.8vw,24px) calc(112px + env(safe-area-inset-bottom))}
+ .top{position:relative;top:auto;z-index:auto;display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0 0 12px;padding:2px 0 0;border:0;background:transparent;backdrop-filter:none}
+ .top>div:first-child{width:100%;min-width:0}
+ .title{font-size:clamp(23px,6.2vw,30px);line-height:1.12;overflow-wrap:anywhere}
+ .top-actions{display:none!important}
+ .mobile-account-panel{display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:center;gap:12px;width:100%;max-width:100%;margin:0 0 18px;padding:12px 13px;border:1px solid #e8e4e2;border-radius:16px;background:linear-gradient(135deg,#fff,#fbf8f7);box-shadow:0 4px 16px rgba(40,20,20,.045)}
+ .mobile-account-identity{display:flex;align-items:center;gap:10px;min-width:0}
+ .mobile-account-avatar{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:13px;background:#f8e8e9;color:var(--red);font-size:15px;font-weight:900}
+ .mobile-account-copy{display:grid;gap:3px;min-width:0}
+ .mobile-account-copy>span{font-size:9px;font-weight:900;letter-spacing:.07em;color:var(--red)}
+ .mobile-account-copy>b{font-size:13px;line-height:1.2;overflow-wrap:anywhere}
+ .mobile-account-copy>small{font-size:10px;color:var(--muted)}
+ .mobile-account-actions{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:7px;width:116px;min-width:0}
+ .mobile-account-actions .logout-button{display:flex!important;width:100%;min-width:0;min-height:42px;padding:8px 8px;border:0;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:850;justify-content:center;align-items:center;gap:7px}
+ .mobile-account-actions .logout-button svg{width:16px;height:16px;flex:none}
+ .mobile-account-actions .pwa-install-button{width:100%!important;min-height:34px;margin:0!important;padding:6px 5px;border-radius:9px;font-size:10px}
+ .mobile-preview-button{width:100%;min-height:32px;padding:6px 7px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#555;font-size:10px;font-weight:800}
+ .mobile-account-panel .logout-button:focus-visible,.mobile-preview-button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+ .main>.grid,.main>.card,.main>.hero,.main>.activity-zone,.main>.registration-hero,.main>.feedback-hero{max-width:100%;min-width:0}
+ .grid,.grid4,.grid2,.quick,.activity-grid{min-width:0}
+ .card,.hero,.activity-zone,.class-rank{min-width:0;max-width:100%}
+ .section-head{min-width:0}
+ .section-head h2{overflow-wrap:anywhere}
+ .mobile-nav-wrap{display:block;position:fixed;left:0;right:0;bottom:0;z-index:35;padding-bottom:env(safe-area-inset-bottom);background:rgba(255,255,255,.97);backdrop-filter:saturate(140%) blur(14px);border-top:1px solid var(--line);box-shadow:0 -7px 22px rgba(20,20,20,.07)}
+ .mobile-nav{position:relative;left:auto;right:auto;bottom:auto;z-index:auto;display:flex;width:100%;max-width:800px;margin:0 auto;gap:4px;justify-content:space-around;align-items:stretch;padding:6px 7px;background:transparent;border:0;box-shadow:none}
+ .mobile-nav button{flex:1 1 0;min-width:0;min-height:59px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:5px 2px;border:0;border-radius:12px;background:transparent;color:#62646a;font-size:10px;font-weight:650;line-height:1.1;white-space:normal}
+ .mobile-nav .mobile-nav-icon{display:block;height:19px;font-size:18px;line-height:19px}
+ .mobile-nav .mobile-nav-label{display:block;max-width:100%;text-align:center;overflow-wrap:anywhere}
+ .mobile-nav button.active{background:#faeeee;color:var(--red);font-weight:850}
+ .mobile-nav button:focus-visible,.mobile-more-item:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
+ .mobile-more-menu{position:absolute;right:10px;bottom:calc(100% + 8px);width:min(290px,calc(100vw - 20px));max-height:min(65vh,460px);overflow-y:auto;padding:8px;border:1px solid var(--line);border-radius:17px;background:#fff;box-shadow:0 14px 40px rgba(0,0,0,.16)}
+ .mobile-more-item{width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:10px 12px;border:0;border-radius:11px;background:transparent;color:var(--ink);font-size:14px;font-weight:650;text-align:left}
+ .mobile-more-item>span:first-child{width:25px;color:var(--red);font-size:17px;text-align:center}
+ .mobile-more-item.active,.mobile-more-trigger.active{background:#faeeee;color:var(--red);font-weight:850}
+ .hero{padding:19px;border-radius:16px;gap:12px}
+ .hero h2{font-size:22px;line-height:1.2}
+ .class-rank-head{align-items:flex-start}
+ .class-rank-note{max-width:none;text-align:left}
+ .class-rank-foot{flex-wrap:wrap;align-items:flex-start}
+ .mini-grid,.feedback-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .form input,.form textarea,.form select,input,select,textarea{font-size:16px}
+ .form .btn{width:100%;justify-content:center}
+ .modal{z-index:60;align-items:flex-start;padding:12px 9px calc(88px + env(safe-area-inset-bottom))}
+ .modalbox{width:100%;max-height:calc(100dvh - 105px);padding:16px;border-radius:16px}
+}
+@media(max-width:600px){
+ .main{padding-left:14px;padding-right:14px}
+ .mobile-account-panel{grid-template-columns:minmax(0,1fr) 106px;margin-bottom:16px;padding:11px 12px;gap:8px}
+ .mobile-account-actions{width:106px}
+ .mobile-account-copy>b{font-size:12px}
+ .mobile-nav{padding-left:9px;padding-right:9px}
+ .mobile-nav button{min-height:57px;font-size:9px}
+ .hero,.registration-hero,.feedback-hero{width:100%;min-width:0}
+ .registration-summary,.feedback-summary{min-width:0}
+ .survey-card,.event-card,.idea-card{min-width:0}
+ .table{max-width:100%}
+}
+@media(max-width:380px){
+ .main{padding-left:12px;padding-right:12px}
+ .mobile-account-panel{grid-template-columns:minmax(0,1fr) 100px;padding:10px}
+ .mobile-account-actions{width:100px}
+ .mobile-account-avatar{width:36px;height:36px}
+ .mobile-account-copy>span{font-size:8px}
+ .mobile-account-copy>b{font-size:11px}
+ .mobile-account-copy>small{font-size:9px}
+ .mobile-account-actions .logout-button{padding:7px 5px;font-size:10px}
+ .mobile-account-actions .pwa-install-button{font-size:9px}
+ .mobile-nav{gap:2px;padding-left:4px;padding-right:4px}
+ .mobile-nav button{font-size:8px}
+}
+@media(prefers-reduced-motion:reduce){.card,.activity-card,.quick button,.event-card{transition:none!important}}
+
 </style>
 </head>
 <body>
@@ -824,10 +913,45 @@ function sidebar(){
  const studentNav=`${navItem('start','Start')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Wpływ</div>${navItem('impact','Tablica wpływu')}<div class="nav-section">Konto</div>${navItem('profile','Mój profil')}`;
  const adminNav=`${navItem('dash','Dashboard')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Nadzór</div>${navItem('students','Uczniowie')}${navItem('archive','Archiwum')}${navItem('points','Punkty i klasy')}${navItem('impact','Tablica wpływu')}${navItem('log','Dziennik zmian')}`;
  const nav=state.role==='admin'?adminNav:studentNav;
- return `<aside class="sidebar"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div></div><nav class="nav">${nav}</nav><div style="position:absolute;bottom:20px;left:16px;right:16px"><button class="btn ghost" style="width:100%" onclick="logout()">Wyloguj</button></div></aside>`;
+ const preview=state.mode==='preview';
+ const accountName=preview?(state.student.name||'Uczeń'):state.role==='admin'?'Panel samorządu':(state.student.name||'Uczeń');
+ const accountMeta=preview?'TRYB PODGLĄDU':state.role==='admin'?'KONTO ADMINISTRATORA':'UCZEŃ • KLASA '+(state.student.class||'—');
+ const action=preview?'exitStudentPreview()':'logout()';
+ const actionLabel=preview?'Zakończ podgląd':'Wyloguj z konta';
+ const initial=preview?'U':state.role==='admin'?'S':String(accountName||'U').trim().charAt(0).toUpperCase();
+ return `<aside class="sidebar"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div></div><nav class="nav">${nav}</nav><div class="sidebar-account"><div class="sidebar-account-head"><div class="sidebar-account-avatar">${esc(initial)}</div><div class="sidebar-account-copy"><span>${accountMeta}</span><b>${esc(accountName)}</b></div></div><button class="sidebar-logout" type="button" onclick="${action}"><span aria-hidden="true">↪</span>${actionLabel}</button></div></aside>`;
 }
-function mobileNav(){const ids=state.role==='admin'?['dash','surveys','ideas','events','feedback','archive','impact']:['start','surveys','ideas','events','feedback','impact'];const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Odpowiedzi zwrotne',ideas:'Pomysły',impact:'Wpływ',archive:'Archiwum'};return `<nav class="mobile-nav" aria-label="Nawigacja mobilna">${ids.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${id==='feedback'?'Odpowiedzi<br>zwrotne':labels[id]}</span></button>`).join('')}</nav>`}
-function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions">${pwaInstallButton()}<span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':esc(state.student.name)}</span></div></div>${content}</main>${mobileNav()}</div>`}
+function mobileNav(){
+ const primary=state.role==='admin'?['dash','surveys','ideas','events']:['start','surveys','ideas','events'];
+ const extra=state.role==='admin'?['feedback','archive','students','points','impact','log','registrations']:['feedback','impact','profile','registrations'];
+ const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Opinie',ideas:'Pomysły',registrations:'Zapisy',students:'Uczniowie',archive:'Archiwum',points:'Punkty i klasy',impact:'Tablica wpływu',log:'Dziennik zmian',profile:'Mój profil'};
+ const moreActive=extra.includes(state.page)||(state.page==='events'&&eventFilter==='mine');
+ const menu=extra.map(id=>`<button type="button" class="mobile-more-item ${((id==='registrations'&&state.page==='events'&&eventFilter==='mine')||state.page===id)?'active':''}" onclick="go('${id}')"><span aria-hidden="true">${icons[id]||'•'}</span><span>${labels[id]}</span></button>`).join('');
+ const main=primary.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${labels[id]}</span></button>`).join('');
+ return `<div class="mobile-nav-wrap"><div class="mobile-more-menu" id="mobileMoreMenu" hidden aria-label="Pozostałe sekcje">${menu}</div><nav class="mobile-nav" aria-label="Nawigacja mobilna">${main}<button type="button" class="mobile-more-trigger ${moreActive?'active':''}" aria-expanded="false" aria-controls="mobileMoreMenu" onclick="toggleMobileMore()"><span class="mobile-nav-icon" aria-hidden="true">•••</span><span class="mobile-nav-label">Więcej</span></button></nav></div>`;
+}
+function toggleMobileMore(){
+ const menu=document.getElementById('mobileMoreMenu');
+ const trigger=document.querySelector('.mobile-more-trigger');
+ if(!menu||!trigger)return;
+ menu.hidden=!menu.hidden;
+ trigger.setAttribute('aria-expanded',String(!menu.hidden));
+}
+function mobileAccountPanel(){
+ const preview=state.mode==='preview';
+ const accountName=preview?(state.student.name||'Uczeń'):state.role==='admin'?'Panel samorządu':(state.student.name||'Uczeń');
+ const accountMeta=preview?'PODGLĄD UCZNIA':state.role==='admin'?'KONTO ADMINISTRATORA':'UCZEŃ • KLASA '+(state.student.class||'—');
+ const action=preview?'exitStudentPreview()':'logout()';
+ const actionLabel=preview?'Zakończ podgląd':'Wyloguj';
+ const initial=preview?'U':state.role==='admin'?'S':String(accountName||'U').trim().charAt(0).toUpperCase();
+ const previewButton=state.role==='admin'&&!preview?'<button class="mobile-preview-button" type="button" onclick="previewStudent()">Podgląd ucznia</button>':'';
+ return `<section class="mobile-account-panel" aria-label="Panel konta"><div class="mobile-account-identity"><div class="mobile-account-avatar">${esc(initial)}</div><div class="mobile-account-copy"><span>${accountMeta}</span><b>${esc(accountName)}</b><small>Głos Uczniów • SLO7</small></div></div><div class="mobile-account-actions">${previewButton}<button class="btn logout-button" type="button" onclick="${action}" aria-label="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 17l5-5-5-5M15 12H3M12 3h7v18h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${actionLabel}</span></button>${pwaInstallButton(true)}</div></section>`;
+}
+function layout(content,title,eyebrow='GŁOS UCZNIÓW'){
+ const roleLabel=state.mode==='preview'?'PODGLĄD UCZNIA':state.role==='admin'?'ADMINISTRATOR':'UCZEŃ';
+ const accountLabel=state.role==='admin'?'Panel samorządu':esc(state.student.name);
+ return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions">${pwaInstallButton()}<span class="pill">${roleLabel} • SLO7</span>${state.role==='admin'&&state.mode!=='preview'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${accountLabel}</span></div></div>${mobileAccountPanel()}${content}</main>${mobileNav()}</div>`;
+}
 function hasVotedSurvey(id){return Array.isArray(state.student.surveyVotes)&&state.student.surveyVotes.includes(id)}
 function cardSurvey(s){const voted=hasVotedSurvey(s.id);return `<div class="card survey-card ${voted?'is-done':''}"><div class="survey-topline"><div class="survey-icon">✓</div><div class="survey-labels"><span class="tag ${s.anonymous?'red':''}">${s.anonymous?'OGRANICZONE POWIĄZANIE':s.type}</span><span class="tag">${s.anonymous?'bez punktów indywidualnych':s.points?`+${s.points} pkt`:''}</span></div>${voted?'<span class="survey-done">ODDANO ✓</span>':''}</div><h3>${esc(s.title)}</h3><p class="muted survey-desc">${esc(s.desc)}</p><div class="survey-meta"><span>${s.questions} ${s.questions===1?'pytanie':'pytania'}</span><span>⏱ ${s.questions<=2?'1–2':'3–5'} min</span><span>•</span><span>${s.anonymous?'ograniczone powiązanie z kontem':'udział zapisany'}</span></div><div class="survey-cta">${voted?'<span class="muted">Dziękujemy za udział w tej ankiecie.</span>':'<button class="btn red" onclick="openSurvey('+s.id+')">Otwórz ankietę <span aria-hidden="true">→</span></button>'}</div></div>`}
 function startPage(){let active=state.surveys.filter(s=>!hasVotedSurvey(s.id)).length;return layout(`
@@ -1040,7 +1164,7 @@ async function saveStudentEmail(e,id){e.preventDefault();try{const email=documen
 async function setStudentActive(id,active){const nextActive=active===true||active==='true';const student=state.students.find(s=>Number(s.id)===Number(id));if(!student)return;if(!nextActive&&!confirm('Przenieść konto ucznia '+student.name+' do archiwum? Uczeń straci dostęp, ale historia udziału i punkty zostaną zachowane. Konto można później przywrócić.'))return;try{const r=await api('/api/admin/students/'+id+'/active',{method:'PATCH',body:{active:nextActive}});await refreshWorkspace();toast(nextActive?'Konto ucznia zostało przywrócone.':'Konto ucznia przeniesiono do archiwum.')}catch(err){setUiError(err.message)}}
 async function archiveEntity(type,id,archived=true){const entityMap={survey:'ankietę',event:'wydarzenie',feedback:'formularz opinii',idea:'pomysł',impact:'rezultat'};const label=entityMap[type]||'element';if(archived&&!confirm('Przenieść '+label+' do archiwum? Zniknie z widoków uczniów, ale zapisane odpowiedzi, głosy, zapisy, poparcia i historia pozostaną zachowane. Możesz przywrócić element w dowolnym momencie.'))return;try{const r=await api('/api/admin/archive/'+type+'/'+id,{method:'PATCH',body:{archived}});await refreshWorkspace();toast(r.message||(archived?'Przeniesiono do archiwum.':'Przywrócono element.'))}catch(err){setUiError(err.message)}}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Skopiowano.')}catch{prompt('Skopiuj tekst:',text)}}
-function go(p){if(p==='registrations'){eventFilter=state.role==='admin'?'with-signups':'mine';p='events'}else if(p==='events'&&state.page!=='events'){eventFilter='all'}state.page=p;render()}
+function go(p){if(p==='registrations'){eventFilter=state.role==='admin'?'with-signups':'mine';p='events'}else if(p==='events'&&state.page!=='events'){eventFilter='all'}state.page=p;const menu=document.getElementById('mobileMoreMenu');if(menu)menu.hidden=true;const trigger=document.querySelector('.mobile-more-trigger');if(trigger)trigger.setAttribute('aria-expanded','false');render()}
 function render(){if(!state.role){renderLogin();return}let c=state.role==='admin'?(state.page==='dash'?adminDashboard():state.page==='students'?studentsPage():state.page==='archive'?archivePage():state.page==='points'?pointsPage():state.page==='log'?logPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():adminDashboard()):(state.page==='start'?startPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():state.page==='profile'?profilePage():startPage());document.getElementById('root').innerHTML=c}
 function renderPinResetView(token){document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • zmiana danych logowania</div></div></div><h2>Ustaw nowe hasło lub PIN</h2><p class="muted">Link jest jednorazowy i ważny przez 30 minut. Administrator ustawia własne hasło (12–128 znaków), a uczeń PIN (6–12 cyfr).</p><form id="resetPinForm" class="form" onsubmit="completePinReset(event)"><input id="resetToken" type="hidden" value="${esc(token)}"><label for="newPin">Nowe hasło / PIN<input id="newPin" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label><label for="newPinConfirm">Powtórz hasło / PIN<input id="newPinConfirm" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label><button class="btn red" type="submit">Zapisz nowe dane</button></form><div id="resetPinMessage" role="status" aria-live="polite"></div><button class="btn ghost" style="width:100%;margin-top:12px" onclick="history.replaceState({},'',location.pathname);renderLogin()">Wróć do logowania</button></div></div>`}
 
@@ -1187,8 +1311,18 @@ function previewStudent(){
 }
 function exitStudentPreview(){document.getElementById('previewBanner')?.remove();document.body.style.paddingTop='0';if(_previewBackup){state.role=_previewBackup.role;state.page=_previewBackup.page;state.surveys=_previewBackup.surveys;state.events=_previewBackup.events;state.feedbackForms=_previewBackup.feedbackForms;state.student=_previewBackup.student;state.mode=_previewBackup.mode;_previewBackup=null;}else{state.mode='normal';state.role='admin';state.page='dash'}render()}
 
-async function logout(){if(state.mode==='preview'){exitStudentPreview();return}try{await api('/api/logout',{method:'POST',body:{}})}catch{}state.role=null;state.page='start';state.student={id:null,name:'',class:'—',points:0,surveyVotes:[],ideaSupports:[],submittedFeedbackIds:[],registeredEvents:[],myIdeaIds:[]};state.surveys=[];state.events=[];state.feedbackForms=[];state.ideas=[];state.impact=[];state.students=[];render()}
-
+async function logout(){
+ if(state.mode==='preview'){exitStudentPreview();return}
+ const button=document.querySelector('.logout-button');
+ if(button)button.disabled=true;
+ try{await api('/api/logout',{method:'POST',body:{}})}catch(error){
+  if(error.status!==401){if(button)button.disabled=false;setUiError(error.message||'Nie udało się wylogować. Sprawdź połączenie i spróbuj ponownie.');return}
+ }
+ state.role=null;state.page='start';state.mode='student';
+ state.student={id:null,name:'',class:'—',points:0,surveyVotes:[],ideaSupports:[],submittedFeedbackIds:[],registeredEvents:[],myIdeaIds:[]};
+ state.surveys=[];state.events=[];state.feedbackForms=[];state.ideas=[];state.impact=[];state.students=[];state.pointLog=[];state.classRanking=[];state.audit=[];
+ render();
+}
 function adminSurveyView(id){
  const s=state.surveys.find(x=>x.id===id);
  const total=Object.values(s.votes||{}).reduce((a,b)=>a+b,0);
