@@ -74,7 +74,7 @@ Konto Brevo i nadawcę powinna kontrolować szkoła lub osoba przez nią upoważ
 
 Rezygnacja z MFA oznacza słabszą ochronę niż logowanie dwuskładnikowe. Należy używać długiego, unikalnego hasła i uzyskać akceptację osoby odpowiedzialnej za bezpieczeństwo po stronie szkoły.
 
-Szczegóły Brevo, odzyskiwania PIN-u, aktualnego logowania i granicy wdrożenia: [docs/RECOVERY_AND_ADMIN_LOGIN.md](docs/RECOVERY_AND_ADMIN_LOGIN.md). Dawna instrukcja TOTP została zachowana wyłącznie jako dokument archiwalny: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
+Szczegóły Brevo, odzyskiwania dostępu, aktualnego logowania i granicy wdrożenia: [docs/RECOVERY_AND_ADMIN_LOGIN.md](docs/RECOVERY_AND_ADMIN_LOGIN.md). Dawna instrukcja TOTP została zachowana wyłącznie jako dokument archiwalny: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
 
 **Ważne:** konfiguracja zmiennych Brevo nie dowodzi jeszcze, że e-mail został dostarczony. Funkcję uznajemy za działającą dopiero po wysłaniu prawdziwej wiadomości testowej i sprawdzeniu jednorazowego resetu hasła administratora oraz PIN-u ucznia na kontrolowanych kontach.
 
