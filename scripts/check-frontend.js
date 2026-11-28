@@ -28,6 +28,14 @@ const authStyles = authStyleStart >= 0 && authStyleEnd > authStyleStart ? html.s
 for (const expected of ['.auth-layout{', '@media(max-width:760px)', '@media(max-width:420px)', '.auth-message[hidden]', '.auth-control:focus']) {
   if (!authStyles.includes(expected)) throw new Error('Frontend login design check failed: missing responsive/authentication style ' + expected);
 }
+const finishingStyleStart = html.indexOf('/* INTERFACE FINISHING DETAILS v10');
+const finishingStyleEnd = html.indexOf('</style>', finishingStyleStart);
+const finishingStyles = finishingStyleStart >= 0 && finishingStyleEnd > finishingStyleStart
+  ? html.slice(finishingStyleStart, finishingStyleEnd)
+  : '';
+for (const expected of ['button:focus-visible,a:focus-visible', '@media(max-width:760px){.auth-control{font-size:16px}}', '.card:has(.table)', '.modalbox{max-width:100%']) {
+  if (!finishingStyles.includes(expected)) throw new Error('Frontend responsive polish check failed: missing ' + expected);
+}
 
 if (html.includes("navItem('registrations','Zapisy na wydarzenia')") || html.includes("['dash','surveys','ideas','registrations','feedback','impact']")) throw new Error('Wydarzenia i zapisy muszą być jednym modułem nawigacji.');
 if (html.includes('onsubmit="createEvent(event)"')) throw new Error('Formularz wydarzeń powinien używać jawnego obsługiwacza submit.');
