@@ -8,10 +8,6 @@ const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const { createBrevoMailer } = require('./lib/brevo-mailer');
-const {
-  buildOtpAuthUrl, decryptSecret, encryptSecret, generateRecoveryCodes,
-  generateSecret, hashRecoveryCode, verifyTotp,
-} = require('./lib/admin-mfa');
 const db = require('./db');
 
 const app = express();
@@ -137,17 +133,6 @@ async function auth(req, res, next) {
     clearCookie(res);
     return res.status(401).json({ message: 'Sesja wygasła. Zaloguj się ponownie.' });
   }
-  // Legacy administrator sessions are not allowed past the MFA rollout.
-  if (session.role === 'admin' && req.path !== '/api/logout') {
-    const mfa = await db.prepare('SELECT enabled FROM admin_mfa WHERE user_id=?').get(session.id);
-    if (!mfa || Number(mfa.enabled) !== 1) {
-      clearCookie(res);
-      return res.status(401).json({
-        code: 'ADMIN_MFA_SETUP_REQUIRED',
-        message: 'Konto administratora wymaga skonfigurowania uwierzytelniania dwuskładnikowego. Zaloguj się ponownie.',
-      });
-    }
-  }
   req.user = session;
   req.sessionHash = sha256(token);
   await db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(Math.floor(Date.now() / 1000));
@@ -183,7 +168,6 @@ const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 100, standa
 const recoveryRequestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 250, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele próśb o wysłanie linku z tej sieci. Spróbuj ponownie później.' } });
 const recoveryCompleteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 350, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób zatwierdzenia resetu z tej sieci. Spróbuj ponownie później.' } });
 const registrationLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób rejestracji z tej sieci. Spróbuj ponownie za 15 minut.' } });
-const mfaLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób weryfikacji administratora. Spróbuj ponownie później.' } });
 const isConstraintError = (err) => Boolean(err && (String(err.code || '').startsWith('23') || String(err.code || '').includes('SQLITE_CONSTRAINT')));
 const jparse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const bodyText = (v, max = 2000) => typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -533,30 +517,13 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
 
   if (roleIn === 'admin') {
-    const activeMfa = await db.prepare('SELECT enabled FROM admin_mfa WHERE user_id=?').get(user.id);
-    const challengeToken = crypto.randomBytes(32).toString('base64url');
-    await db.prepare('DELETE FROM admin_mfa_challenges WHERE expires_at<=?').run(now);
-
-    if (activeMfa && Number(activeMfa.enabled) === 1) {
-      await db.prepare("DELETE FROM admin_mfa_challenges WHERE user_id=? AND challenge_type='login'").run(user.id);
-      await db.prepare("INSERT INTO admin_mfa_challenges(token_hash,user_id,challenge_type,expires_at) VALUES(?,?,'login',?)")
-        .run(sha256(challengeToken), user.id, now + 5 * 60);
-      return res.json({ mfaRequired: true, challengeToken, expiresIn: 300 });
-    }
-
-    // First login after rollout: hold the generated TOTP secret encrypted in a short-lived challenge.
-    const secret = generateSecret();
-    const encrypted = encryptSecret(secret, APP_SECRET);
-    await db.prepare("DELETE FROM admin_mfa_challenges WHERE user_id=? AND challenge_type='setup'").run(user.id);
-    await db.prepare("INSERT INTO admin_mfa_challenges(token_hash,user_id,challenge_type,secret_ciphertext,secret_iv,secret_tag,expires_at) VALUES(?,?,'setup',?,?,?,?)")
-      .run(sha256(challengeToken), user.id, encrypted.secretCiphertext, encrypted.secretIv, encrypted.secretTag, now + 10 * 60);
-    return res.json({
-      mfaSetupRequired: true,
-      challengeToken,
-      totpSecret: secret,
-      otpauthUrl: buildOtpAuthUrl(secret, adminEmail),
-      expiresIn: 600,
-    });
+    // Administrator access now uses the configured e-mail and PIN.
+    // Remove any pending or previously enrolled authenticator material so it cannot interrupt login.
+    await db.transaction(async () => {
+      await db.prepare('DELETE FROM admin_mfa_challenges WHERE user_id=?').run(user.id);
+      await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(user.id);
+      await db.prepare('DELETE FROM admin_mfa WHERE user_id=?').run(user.id);
+    }).immediate();
   }
 
   const session = await createAuthenticatedSession(user, req.body?.rememberMe === true);
@@ -565,178 +532,6 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     user: { id: user.id, name: user.display_name, role: user.role, class: user.class_name, loginCode: user.login_code },
     rememberMe: session.rememberMe,
   });
-});
-
-app.post('/api/login/mfa', mfaLoginLimiter, sameOrigin, async (req, res) => {
-  const challengeToken = String(req.body?.challengeToken || '').trim();
-  const code = String(req.body?.code || '').trim();
-  if (!/^[A-Za-z0-9_-]{32,100}$/.test(challengeToken) || !code || code.length > 64) {
-    return res.status(400).json({ message: 'Wpisz aktualny kod z aplikacji uwierzytelniającej albo kod awaryjny.' });
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  let outcome;
-  try {
-    outcome = await db.transaction(async () => {
-      const challengeSql = db.isPostgres
-        ? 'SELECT * FROM admin_mfa_challenges WHERE token_hash=? AND expires_at>? AND attempts<5 FOR UPDATE'
-        : 'SELECT * FROM admin_mfa_challenges WHERE token_hash=? AND expires_at>? AND attempts<5';
-      const challenge = await db.prepare(challengeSql).get(sha256(challengeToken), now);
-      if (!challenge) return { ok: false, message: 'Sesja weryfikacji wygasła. Zaloguj się ponownie.' };
-
-      const admin = await db.prepare("SELECT * FROM users WHERE id=? AND role='admin' AND active=1").get(challenge.user_id);
-      if (!admin) {
-        await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-        return { ok: false, message: 'Nie udało się potwierdzić logowania. Rozpocznij je ponownie.' };
-      }
-
-      if (challenge.challenge_type === 'setup') {
-        const secret = decryptSecret({
-          secret_ciphertext: challenge.secret_ciphertext,
-          secret_iv: challenge.secret_iv,
-          secret_tag: challenge.secret_tag,
-        }, APP_SECRET);
-        const acceptedStep = verifyTotp(secret, code);
-        if (acceptedStep === null) {
-          const attempts = Number(challenge.attempts) + 1;
-          if (attempts >= 5) await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-          else await db.prepare('UPDATE admin_mfa_challenges SET attempts=? WHERE token_hash=?').run(attempts, sha256(challengeToken));
-          return { ok: false, message: attempts >= 5
-            ? 'Wyczerpano próby konfiguracji. Zaloguj się ponownie i rozpocznij konfigurację od początku.'
-            : 'Kod jest nieprawidłowy lub wygasł. Sprawdź aplikację i spróbuj ponownie.' };
-        }
-
-        const upsertMfa = "INSERT INTO admin_mfa(user_id,secret_ciphertext,secret_iv,secret_tag,enabled,last_used_step,enabled_at) VALUES(?,?,?,?,1,?,?) ON CONFLICT(user_id) DO UPDATE SET secret_ciphertext=excluded.secret_ciphertext,secret_iv=excluded.secret_iv,secret_tag=excluded.secret_tag,enabled=1,last_used_step=excluded.last_used_step,enabled_at=excluded.enabled_at";
-        await db.prepare(upsertMfa)
-          .run(admin.id, challenge.secret_ciphertext, challenge.secret_iv, challenge.secret_tag, acceptedStep, now);
-
-        const recoveryCodes = generateRecoveryCodes(10);
-        await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(admin.id);
-        for (const recoveryCode of recoveryCodes) {
-          await db.prepare('INSERT INTO admin_mfa_recovery_codes(user_id,code_hash) VALUES(?,?)')
-            .run(admin.id, hashRecoveryCode(recoveryCode, APP_SECRET));
-        }
-        await db.prepare('DELETE FROM admin_mfa_challenges WHERE user_id=?').run(admin.id);
-        await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
-        const session = await createAuthenticatedSession(admin, false, { mfa: 'enrolled' });
-        return { ok: true, admin, session, recoveryCodes };
-      }
-
-      const mfaSql = db.isPostgres
-        ? 'SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1 FOR UPDATE'
-        : 'SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1';
-      const mfa = await db.prepare(mfaSql).get(admin.id);
-      if (!mfa) {
-        await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-        return { ok: false, message: 'Uwierzytelnianie administratora wymaga ponownej konfiguracji. Zaloguj się ponownie.' };
-      }
-
-      const secret = decryptSecret({
-        secret_ciphertext: mfa.secret_ciphertext,
-        secret_iv: mfa.secret_iv,
-        secret_tag: mfa.secret_tag,
-      }, APP_SECRET);
-      const acceptedStep = verifyTotp(secret, code);
-      let usedRecoveryCode = false;
-      let valid = false;
-
-      if (acceptedStep !== null) {
-        const claimedStep = await db.prepare('UPDATE admin_mfa SET last_used_step=? WHERE user_id=? AND enabled=1 AND last_used_step<? RETURNING user_id')
-          .get(acceptedStep, admin.id, acceptedStep);
-        valid = Boolean(claimedStep);
-      } else {
-        const recoveryHash = hashRecoveryCode(code, APP_SECRET);
-        if (recoveryHash) {
-          const recovery = await db.prepare('SELECT id FROM admin_mfa_recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL')
-            .get(admin.id, recoveryHash);
-          if (recovery) {
-            const consumed = await db.prepare('UPDATE admin_mfa_recovery_codes SET used_at=? WHERE id=? AND used_at IS NULL RETURNING id')
-              .get(now, recovery.id);
-            valid = Boolean(consumed);
-            usedRecoveryCode = valid;
-          }
-        }
-      }
-
-      if (!valid) {
-        const attempts = Number(challenge.attempts) + 1;
-        if (attempts >= 5) await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-        else await db.prepare('UPDATE admin_mfa_challenges SET attempts=? WHERE token_hash=?').run(attempts, sha256(challengeToken));
-        return { ok: false, message: attempts >= 5
-          ? 'Wyczerpano próby weryfikacji. Rozpocznij logowanie ponownie.'
-          : 'Kod jest nieprawidłowy, wykorzystany lub wygasł. Spróbuj ponownie.' };
-      }
-
-      await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-      const session = await createAuthenticatedSession(admin, false, {
-        mfa: usedRecoveryCode ? 'recovery_code' : 'totp',
-      });
-      return { ok: true, admin, session, recoveryCodeUsed: usedRecoveryCode };
-    }).immediate();
-  } catch (err) {
-    console.error('[auth.mfa] Weryfikacja nie powiodła się:', err && err.message ? err.message : 'błąd');
-    return res.status(500).json({ message: 'Nie udało się dokończyć weryfikacji. Spróbuj ponownie.' });
-  }
-
-  if (!outcome?.ok) {
-    return res.status(401).json({ message: outcome?.message || 'Nie udało się potwierdzić logowania.' });
-  }
-
-  setCookie(res, outcome.session.token, false, outcome.session.ttlMs);
-  return res.json({
-    user: {
-      id: outcome.admin.id,
-      name: outcome.admin.display_name,
-      role: outcome.admin.role,
-      class: outcome.admin.class_name,
-      loginCode: outcome.admin.login_code,
-    },
-    mfaEnabled: true,
-    recoveryCodes: outcome.recoveryCodes,
-    recoveryCodeUsed: outcome.recoveryCodeUsed === true,
-    rememberMe: false,
-  });
-});
-
-app.get('/api/admin/mfa/status', auth, role('admin'), async (req, res) => {
-  const mfa = await db.prepare('SELECT enabled FROM admin_mfa WHERE user_id=?').get(req.user.id);
-  const remaining = await db.prepare('SELECT COUNT(*) AS n FROM admin_mfa_recovery_codes WHERE user_id=? AND used_at IS NULL').get(req.user.id);
-  return res.json({ enabled: Boolean(mfa && Number(mfa.enabled) === 1), recoveryCodesRemaining: Number(remaining?.n || 0) });
-});
-
-app.post('/api/admin/mfa/recovery-codes/regenerate', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
-  const code = String(req.body?.code || '').trim();
-  const mfa = await db.prepare('SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1').get(req.user.id);
-  if (!mfa) return res.status(409).json({ message: 'Uwierzytelnianie dwuskładnikowe nie jest aktywne.' });
-
-  const secret = decryptSecret({
-    secret_ciphertext: mfa.secret_ciphertext,
-    secret_iv: mfa.secret_iv,
-    secret_tag: mfa.secret_tag,
-  }, APP_SECRET);
-  const acceptedStep = verifyTotp(secret, code);
-  if (acceptedStep === null) return res.status(401).json({ message: 'Podaj aktualny kod z aplikacji uwierzytelniającej.' });
-
-  const recoveryCodes = generateRecoveryCodes(10);
-  try {
-    await db.transaction(async () => {
-      const claimed = await db.prepare('UPDATE admin_mfa SET last_used_step=? WHERE user_id=? AND enabled=1 AND last_used_step<? RETURNING user_id')
-        .get(acceptedStep, req.user.id, acceptedStep);
-      if (!claimed) throw new Error('MFA_CODE_REPLAYED');
-      await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(req.user.id);
-      for (const recoveryCode of recoveryCodes) {
-        await db.prepare('INSERT INTO admin_mfa_recovery_codes(user_id,code_hash) VALUES(?,?)')
-          .run(req.user.id, hashRecoveryCode(recoveryCode, APP_SECRET));
-      }
-      await logAudit(req.user.id, 'admin_mfa_recovery_codes_regenerated', 'admin_account', req.user.id);
-    }).immediate();
-  } catch (err) {
-    if (err && err.message === 'MFA_CODE_REPLAYED') {
-      return res.status(409).json({ message: 'Ten kod został już użyty. Poczekaj na kolejny kod i spróbuj ponownie.' });
-    }
-    throw err;
-  }
-  return res.json({ ok: true, recoveryCodes });
 });
 
 // Students activate an account once with the school-issued code, then set their own PIN and recovery e-mail.
