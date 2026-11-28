@@ -72,7 +72,7 @@ Używać tylko testowego konta i przykładowych, nieosobowych treści.
 | Dostarczenie wiadomości testowej | ______________________________ |
 | Reset hasła admin / PIN ucznia i unieważnienie linków | ______________________________ |
 | Logowanie e-mail + hasło bez drugiego kroku | ______________________________ |
-| Blokada PIN i limit sesji administratora | ______________________________ |
+| Blokada prób i limit sesji administratora | ______________________________ |
 | Usunięcie starych rekordów MFA | ______________________________ |
 | Smoke test modułów ucznia/admina | ______________________________ |
 | Osoba wykonująca test / rola | ______________________________ |
