@@ -131,7 +131,7 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 1. Wszystkie nowe testy CI przechodzą na aktualnym HEAD.
 2. Model „ograniczonego powiązania” i komunikaty dla uczniów zostają zatwierdzone przez szkołę/IOD; interfejs nie składa silniejszej obietnicy niż rzeczywiste właściwości systemu.
 3. Szkoła zatwierdza harmonogram retencji, usuwanie/anonimizację, informację o przetwarzaniu, wyjątki, retencję backupów i właściciela procesu.
-4. Kod TOTP MFA administratora jest zaimplementowany, CI zaliczone i commit jest `live` na staging; pozostało interaktywne pierwsze logowanie administratora, zapis kodów awaryjnych i potwierdzenie ponownego logowania.
+4. Po rezygnacji z TOTP wymagany jest odbiór nowego modelu logowania e-mail + hasło na staging, sprawdzenie usuwania starych rekordów MFA po pierwszym poprawnym logowaniu oraz akceptacja niższego poziomu ochrony przez szkołę.
 5. CSP Report-Only jest aktywne na gałęzi migracyjnej; tryb egzekwowania pozostaje otwarty do czasu refaktoryzacji inline JavaScript i obsługi zdarzeń.
 6. Rzeczywisty backup i test lokalnego odtworzenia są udokumentowane; staging deploy i health check `/api/health` przeszły 23.11.2026. Nadal wymagany jest interaktywny test logowania administratora w przeglądarce.
 7. Brevo HTTPS transport jest zaimplementowany i testowany jednostkowo; pozostało ustawić klucz API oraz zweryfikowany adres nadawcy w Render, sprawdzić recoveryEmailConfigured=true i wykonać rzeczywisty test wysłania/resetu na koncie testowym.
@@ -139,16 +139,29 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 **Wniosek:** kod zawiera solidne mechanizmy uwierzytelniania, kontroli ról, transakcji i ochrony sesji, ale przed przekazaniem aplikacji uczniom pozostają istotne kwestie prywatności i operacyjnego bezpieczeństwa. PR nr 7 nie powinien być scalany do `main`, dopóki kryteria powyżej nie zostaną spełnione i zatwierdzone.
 
 
-## 7. Aktualizacja polityki logowania administratora — 28.11.2026
+## 7. Zmiana modelu logowania administratora — 28.11.2026
 
-W gałęzi `feat/pwa-installability` usunięto obowiązkowy drugi składnik TOTP z bieżącej ścieżki administratora. Aktualne zachowanie planowane dla wdrożenia to e-mail + PIN, z następującymi zabezpieczeniami kompensującymi:
+W gałęzi `feat/pwa-installability` aktualizowana jest ścieżka uwierzytelniania administratora:
 
-- po 5 błędnych próbach PIN-u konto jest blokowane na 15 minut;
-- sesja administratora wygasa maksymalnie po 12 godzinach;
-- flaga „Pamiętaj mnie” nie tworzy trwałej sesji administratora;
-- po pierwszym poprawnym logowaniu administratora po wdrożeniu stare sekrety TOTP, wyzwania i kody awaryjne są usuwane.
+- **Administrator:** e-mail + hasło do konta, jeden ekran i jedno wysłanie formularza. Brak enrolmentu TOTP, kodu z aplikacji uwierzytelniającej oraz kodów awaryjnych.
+- **Uczeń:** bez zmian — kod ucznia lub przypisany e-mail oraz numeryczny PIN.
+- Po 5 błędnych próbach konto jest blokowane na 15 minut; sesja administratora wygasa maksymalnie po 12 godzinach i nie obsługuje długiej opcji „Pamiętaj mnie”.
+- Nowe hasło administratora ma 12–128 znaków. Jest przechowywane jako hash bcrypt w historycznej kolumnie `pin_hash`; jawne hasło nie jest zapisywane.
+- Odzyskiwanie przez e-mail dobiera procedurę do roli: administrator ustawia nowe hasło, uczeń nowy PIN. Link jest jednorazowy i ważny 30 minut.
+- Po pierwszym poprawnym logowaniu administratora w nowej wersji usuwane są stare sekrety TOTP, oczekujące wyzwania oraz kody awaryjne. Nie oznacza to czyszczenia tabel historycznych poza kontem, które zalogowało się poprawnie.
+- Zgodność migracyjna zachowuje starsze wartości `BOOTSTRAP_ADMIN_PIN` / `BOOTSTRAP_ADMIN_PIN_HASH`, aby nie blokować istniejących wdrożeń. Dla nowych haseł używa się `BOOTSTRAP_ADMIN_PASSWORD`; kontrolowana rotacja wymaga `ADMIN_CREDENTIALS_RESET_ID`.
 
-To świadoma rezygnacja z silniejszej ochrony MFA i oznacza niższy poziom zabezpieczeń niż poprzednia polityka. Wymaga akceptacji szkoły / osoby odpowiedzialnej za bezpieczeństwo oraz używania unikalnego, nieoczywistego PIN-u. Nie należy przedstawiać logowania e-mail + PIN jako równoważnego MFA.
+**Ocena ryzyka:** e-mail + hasło to pojedynczy składnik uwierzytelniania (wiedza o haśle), a nie MFA. Wybór upraszcza logowanie, ale zmniejsza ochronę względem dwóch niezależnych składników. Kompensujące zabezpieczenia to unikalne, długie hasło, bcrypt, limit prób, blokada konta i ograniczona sesja. Szkoła / osoba odpowiedzialna za bezpieczeństwo powinna świadomie zaakceptować tę zmianę.
 
-**Status wdrożenia:** zmiany są w PR #10 jako Draft w gałęzi rozwojowej. Nie są potwierdzeniem, że bieżący staging już korzysta z nowej polityki. Do czasu zatwierdzenia i wdrożenia obowiązuje zachowanie aktualnie wdrożonej wersji.
+**Status wdrożenia:** implementacja jest w PR #10 na gałęzi `feat/pwa-installability`. Nie jest to dowód, że zmiana działa na aktualnym stagingu. Do czasu oddzielnej akceptacji i wdrożenia staging może nadal wyświetlać poprzedni ekran TOTP.
 
+## 8. Weryfikacja zmian logowania
+
+Po zatwierdzeniu i wdrożeniu wymagane jest sprawdzenie na stagingu:
+1. Administrator loguje się istniejącym, kontrolowanie zaktualizowanym hasłem i trafia bezpośrednio do panelu bez TOTP.
+2. Uczeń nadal loguje się kodem / e-mailem oraz PIN-em.
+3. Nieudane logowanie uruchamia blokadę po pięciu próbach, a sesja administratora nie przekracza 12 godzin.
+4. Odzyskiwanie hasła administratora i PIN-u ucznia przechodzi pełny test dostarczenia e-maila i użycia jednorazowego linku.
+5. Po poprawnym logowaniu administratora nie pojawia się ponownie żaden monit TOTP, a przypisane stare rekordy MFA zostały usunięte.
+
+Testy CI nie zastępują ręcznego odbioru w przeglądarce oraz na telefonach.
