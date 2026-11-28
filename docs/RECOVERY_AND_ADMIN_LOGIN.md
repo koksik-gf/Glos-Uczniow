@@ -1,75 +1,56 @@
-# Odzyskiwanie PIN-u i logowanie administratora
+# Logowanie administratora i odzyskiwanie dostępu
 
-**Zakres:** gałąź `feat/pwa-installability`, 28.11.2026. Dokument opisuje bieżący kierunek aplikacji; rzeczywiste środowisko staging pozostaje na dotychczasowym wdrożeniu do czasu zatwierdzenia i wdrożenia PR.
+**Zakres:** gałąź `feat/pwa-installability`, 28.11.2026. Dokument opisuje kod w PR #10; zmiana zacznie działać na środowisku dopiero po zatwierdzeniu i wdrożeniu.
 
-## 1. Poczta odzyskiwania PIN-u przez Brevo
+## 1. Logowanie administratora — e-mail i hasło
 
-W środowisku Render Free poczta odzyskiwania korzysta z Brevo HTTPS API, a nie ze standardowych portów SMTP.
+Administrator loguje się w jednym kroku:
+1. Wybiera rolę **Administrator**.
+2. Wpisuje adres e-mail przypisany do konta.
+3. Wpisuje hasło do konta.
+4. Po poprawnym uwierzytelnieniu trafia bezpośrednio do panelu.
 
-### Wymagania
+Nie ma obowiązkowego ekranu aplikacji uwierzytelniającej, kodu TOTP ani kodów awaryjnych. Uczniowie zachowują własny przepływ: kod ucznia lub przypisany e-mail oraz numeryczny PIN.
 
-- konto Brevo kontrolowane przez szkołę lub osobę przez nią upoważnioną;
-- zweryfikowany adres nadawcy;
-- klucz API Brevo z prawem wysyłania wiadomości transakcyjnych;
-- kanoniczny publiczny adres strony HTTPS ustawiony jako `APP_BASE_URL`.
+### Zabezpieczenia
 
-Nie wklejaj klucza API do czatu, issue ani repozytorium. Wprowadź go wyłącznie w Render → Environment jako sekret.
+- Hasło administratora powinno być unikalne, długie i mieć co najmniej 12 znaków.
+- Po 5 nieudanych próbach konto zostaje zablokowane na 15 minut.
+- Hasło jest porównywane z hashem bcrypt; jawne hasło nie jest przechowywane w bazie.
+- Sesja administratora wygasa maksymalnie po 12 godzinach; nie ma opcji długiej sesji „Pamiętaj mnie”.
+- Stare rekordy TOTP, wyzwania oraz kody awaryjne danego administratora są usuwane po pierwszym poprawnym logowaniu nową ścieżką.
 
-### Zmienne środowiskowe
+**Uwaga:** logowanie e-mail + hasło nie jest MFA. To prostszy model, ale ma słabszą ochronę niż dwa niezależne składniki. Należy używać unikalnego hasła i nie udostępniać go uczniom.
 
-W Render Dashboard → usługa staging → Environment ustaw lub potwierdź:
+## 2. Konfiguracja początkowa administratora
 
-| Zmienna | Wartość |
+Dla nowych instalacji zalecane są zmienne Render:
+
+| Zmienna | Znaczenie |
 |---|---|
-| `RECOVERY_EMAIL_PROVIDER` | `brevo` |
-| `BREVO_API_KEY` | klucz API Brevo — sekret |
-| `MAIL_FROM_EMAIL` | dokładny, zweryfikowany adres nadawcy |
-| `MAIL_FROM_NAME` | `Głos Uczniów SLO7` |
-| `APP_BASE_URL` | kanoniczny adres HTTPS, bez ścieżki |
+| `BOOTSTRAP_ADMIN_EMAIL` | adres e-mail administratora |
+| `BOOTSTRAP_ADMIN_PASSWORD` | unikalne hasło administratora, 12–128 znaków |
+| `BOOTSTRAP_ADMIN_NAME` | nazwa wyświetlana |
 
-Nie usuwaj istniejących zmiennych wymaganych przez aplikację, zwłaszcza `DATABASE_URL` i `APP_SECRET`. Nie zmieniaj ich wartości w ramach konfiguracji poczty.
+Zmienne bootstrap tworzą konto tylko wtedy, gdy administrator jeszcze nie istnieje. Nie zmieniają istniejącego konta przy zwykłym restarcie.
 
-### Test odzyskiwania PIN-u
+Dla zgodności ze starszymi wdrożeniami nadal obsługiwane są `BOOTSTRAP_ADMIN_PIN` (6–12 cyfr) oraz `BOOTSTRAP_ADMIN_PIN_HASH`. Te zmienne nie są zalecanym sposobem tworzenia nowego konta. Wewnętrzna kolumna bazy `pin_hash` nadal przechowuje hash poświadczenia; jej nazwa jest historyczna i nie oznacza, że hasło administratora musi być PIN-em.
 
-1. Użyj dedykowanego konta testowego i kontrolowanej skrzynki.
-2. Zgłoś reset PIN-u z ekranu logowania.
-3. Potwierdź dostarczenie wiadomości, poprawnego nadawcy i linku HTTPS do właściwego środowiska.
-4. Ustaw nowy PIN, zaloguj się nim i sprawdź, że stary PIN nie działa.
-5. Otwórz ten sam link ponownie i sprawdź, że jest odrzucony jako jednorazowy.
+Kontrolowana, jednorazowa rotacja istniejącego konta wymaga zarówno `ADMIN_CREDENTIALS_RESET_ID` (nowa, unikalna wartość), jak i właściwego `BOOTSTRAP_ADMIN_PASSWORD` oraz `BOOTSTRAP_ADMIN_EMAIL`. Po rotacji sesje są unieważniane. Nie zmieniaj tych zmiennych bez planu i potwierdzenia konta docelowego.
 
-Link resetujący wygasa po 30 minutach. W bazie przechowywany jest hash tokenu, a kolejka przechowuje token zaszyfrowany. Reset unieważnia poprzednie sesje. Odpowiedzi API nie ujawniają, czy dane konto istnieje. Testuj wyłącznie na kontrolowanych kontach.
+## 3. Odzyskiwanie dostępu
 
-### Ograniczenia operacyjne
+Administrator może poprosić o link do ustawienia nowego hasła. Hasło ustawiane z linku musi mieć 12–128 znaków. Uczeń może ustawić nowy PIN składający się z 6–12 cyfr. W obu przypadkach link jest jednorazowy, wygasa po 30 minutach, a po zmianie dane poprzednie sesje są unieważniane.
 
-Samo `recoveryEmailConfigured: true` potwierdza konfigurację, ale nie gwarantuje dostarczenia wiadomości. Wymagany jest rzeczywisty test na skrzynce kontrolnej.
+Poczta odzyskiwania może korzystać z Brevo HTTPS API:
+- `RECOVERY_EMAIL_PROVIDER=brevo`
+- `BREVO_API_KEY` — sekret w Render Environment
+- `MAIL_FROM_EMAIL` — zweryfikowany adres nadawcy
+- `MAIL_FROM_NAME=Głos Uczniów SLO7`
+- `APP_BASE_URL` — kanoniczny adres HTTPS
 
-## 2. Bieżące logowanie administratora — e-mail i PIN
+Nie wklejaj klucza API ani hasła do czatu, issue ani repozytorium. Sam stan `recoveryEmailConfigured: true` nie gwarantuje dostarczenia wiadomości; potrzebny jest rzeczywisty test skrzynki kontrolnej.
 
-W aktualnej gałęzi rozwojowej logowanie administratora ma jeden etap:
+## 4. Granica wdrożenia
 
-1. Wybierz rolę **Administrator**.
-2. Wpisz przypisany adres e-mail administratora.
-3. Wpisz PIN (6–12 cyfr).
-4. Po poprawnym uwierzytelnieniu aplikacja otwiera panel administratora.
-
-Nie ma obowiązkowego ekranu konfiguracji aplikacji uwierzytelniającej, kodu TOTP ani kodów awaryjnych.
-
-### Zabezpieczenia pozostawione przy logowaniu
-
-- Po 5 nieudanych próbach PIN-u konto jest blokowane na 15 minut.
-- E-mail administratora musi należeć do aktywnego konta administratora.
-- Sesja administratora trwa maksymalnie 12 godzin.
-- Opcja „Pamiętaj mnie” nie tworzy długiej sesji administratora.
-- Endpointy logowania MFA administratora i zarządzania kodami awaryjnymi zostały usunięte z bieżącej ścieżki aplikacji.
-
-**Uwaga dotycząca bezpieczeństwa:** e-mail i PIN to jeden składnik wiedzy, więc ochrona jest słabsza niż przy MFA. Wybierz nieoczywisty PIN, nie używaj prostych sekwencji ani PIN-u wykorzystywanego w innych usługach. Rezygnacja z MFA powinna być świadomą decyzją osoby odpowiedzialnej za bezpieczeństwo po stronie szkoły.
-
-### Sprzątnięcie starej konfiguracji MFA
-
-Po wdrożeniu tej wersji pierwsze poprawne logowanie administratora usuwa przypisane do jego konta stare rekordy sekretu TOTP, wyzwania logowania i kody awaryjne. Nie oznacza to natychmiastowej zmiany aktywnego środowiska: dopóki PR nie zostanie zatwierdzony i wdrożony, staging może nadal działać według wcześniejszej wersji.
-
-Sekret TOTP ujawniony poza zaufanym kanałem należy uznać za skompromitowany. Nie używaj go ponownie ani nie zapisuj w repozytorium lub dokumentacji.
-
-## 3. Granica wdrożenia
-
-Zmiany opisane w sekcji logowania są zapisane w gałęzi `feat/pwa-installability` i PR #10. PR pozostaje Draft. Nie należy zakładać, że aktualny staging już korzysta z e-maila i PIN-u bez TOTP, dopóki zmiana nie zostanie zatwierdzona i wdrożona.
+Zmiany są w gałęzi `feat/pwa-installability` i PR #10. Dopóki PR nie zostanie zatwierdzony i wdrożony, działające środowisko może nadal wyświetlać poprzedni ekran MFA. Sama aktualizacja kodu w GitHub nie zmienia jeszcze aplikacji widocznej uczniom.
