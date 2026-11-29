@@ -1,11 +1,12 @@
 # Staging-only Render wiring. This Blueprint adopts only the existing staging service.
 # It references the existing Frankfurt Postgres instance; it does not create or modify a database.
+# Keep this plan aligned with the paid staging service to avoid an accidental downgrade on Blueprint sync.
 services:
   - type: web
     name: glos-uczniow-staging
     runtime: docker
     region: frankfurt
-    plan: free
+    plan: 0.5c-512mb
     branch: feat/postgres-backend-migration
     autoDeployTrigger: off
     healthCheckPath: /api/health
