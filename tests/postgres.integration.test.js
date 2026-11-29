@@ -97,7 +97,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
           assert.match(initial.data.totpSecret, /^[A-Z2-7]{32}$/);
           confirmation = await request('/api/login/mfa/setup/confirm', {
             method: 'POST',
-            body: { challengeToken: initial.data.challengeToken, code: generateTotp(initial.data.totpSecret) },
+            body: { challengeToken: initial.data.challengeToken, code: generateTotp(initial.data.totpSecret, (Math.floor(Date.now() / 30000) - 1) * 30000) },
           });
           assert.equal(confirmation.response.status, 200, `Pierwsze enrolment MFA powinno się udać: ${JSON.stringify(confirmation.data)}`);
           adminRecoveryCodes = confirmation.data.recoveryCodes;
