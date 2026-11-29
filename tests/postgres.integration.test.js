@@ -42,6 +42,9 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const councilStudent = (await db.prepare(
       "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
     ).run('Uczeń Samorządu Testowego', '1B', 'council@example.test', 'STU-TEST-004', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const pendingStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)"
+    ).run('Uczeń Bez Aktywacji', '1C', null, 'STU-TEST-005', pinHash)).lastInsertRowid;
 
     const beforeRollback = Number((await db.prepare('SELECT COUNT(*) AS n FROM ideas').get()).n);
     await assert.rejects(
@@ -1095,7 +1098,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     
 
     // Pending accounts cannot be promoted; disabling an account revokes council membership permanently.
-    const pendingCouncilGrant = await request('/api/admin/students/' + studentC + '/council-role', {
+    const pendingCouncilGrant = await request('/api/admin/students/' + pendingStudent + '/council-role', {
       method: 'PATCH', cookie: adminCookie, body: { enabled: true },
     });
     assert.equal(pendingCouncilGrant.response.status, 409, 'Nieaktywowane konto nie może otrzymać roli samorządu.');
