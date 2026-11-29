@@ -501,7 +501,7 @@ async function eventForClient(event, userId, viewerRole) {
   } : null;
   return { id: event.id, title: event.title, date: event.date, time: event.time, place: event.place, desc: event.description,
     capacity: event.capacity, joined, status: event.status === 'open' ? 'Otwarte' : 'Zamknięte', archived: Number(event.archived) === 1, feedback,
-    registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : Array.from({length: registrationCount}, () => ({ name: '', class: '' })) };
+    registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : [] };
 }
 async function buildWorkspace(user) {
   const admin = user.role === 'admin';
