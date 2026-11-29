@@ -168,6 +168,9 @@ for (const expected of [
 ]) {
   if (!html.includes(expected)) throw new Error('Frontend MFA check failed: missing ' + expected);
 }
+if (!server.includes("if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32))")) {
+  throw new Error('Production configuration check failed: an explicit APP_SECRET of at least 32 characters is required.');
+}
 for (const expected of [
   "app.post('/api/login/mfa'",
   "app.post('/api/login/mfa/setup/confirm'",
