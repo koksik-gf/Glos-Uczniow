@@ -211,6 +211,10 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       body: { title: 'Wydarzenie samorządu', date: '2026-12-10', time: '15:00', place: 'Aula', description: 'Testowe wydarzenie samorządu', capacity: 20 },
     });
     assert.equal(councilEvent.response.status, 201, 'Samorząd powinien móc utworzyć wydarzenie.');
+    // Five synthetic registrations prove the council gets only a count, never a placeholder or identity list.
+    for (const userId of [studentA, studentB, studentC, councilStudent, pendingStudent]) {
+      await db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(councilEvent.data.id, userId);
+    }
     const councilSurvey = await request('/api/admin/surveys', {
       method: 'POST', cookie: councilCookie,
       body: { title: 'Ankieta samorządu', description: 'Test', type: 'ZWYKŁA', points: 1, questions: [{ id: 'q1', type: 'single', label: 'Wybierz', required: true, options: ['A', 'B'] }] },
@@ -641,6 +645,12 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const councilEventView = councilPrivacyState.data.events.find(item => Number(item.id) === Number(event.data.id));
     assert.equal(councilEventView?.registrationCount, 0, 'Liczba zapisów mniejsza niż pięć powinna być ukryta przed samorządem.');
     assert.deepEqual(councilEventView?.registrations, [], 'Samorząd nie może otrzymywać danych uczestników wydarzenia.');
+    const councilEventWithRegistrationsView = councilPrivacyState.data.events.find(item => Number(item.id) === Number(councilEvent.data.id));
+    assert.equal(councilEventWithRegistrationsView?.registrationCount, 5, 'Samorząd może otrzymać wyłącznie zbiorczą liczbę od pięciu zapisów.');
+    assert.deepEqual(councilEventWithRegistrationsView?.registrations, [], 'Nawet przy pięciu lub większej liczbie zapisów samorząd nie może otrzymywać wierszy uczestników.');
+    const councilStateJson = JSON.stringify(councilPrivacyState.data);
+    assert.equal(councilStateJson.includes('Uczeń Testowy A'), false);
+    assert.equal(councilStateJson.includes('Uczeń Testowy B'), false);
     const councilFeedbackView = councilPrivacyState.data.feedbackForms.find(item => Number(item.id) === Number(ordinaryFeedbackForm.data.id));
     assert.equal(councilFeedbackView?.results?.responses, 0, 'Mała liczba odpowiedzi formularza powinna być ukryta przed samorządem.');
     assert.deepEqual(councilFeedbackView?.results?.answers, {}, 'Samorząd nie może otrzymywać treści odpowiedzi tekstowych.');
