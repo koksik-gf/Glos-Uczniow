@@ -221,3 +221,8 @@ Dla dokładnego commitu bazowego `95ca005fad3fa5388647c0b43f4bc602948dfef3` GitH
 Test PostgreSQL obejmuje PostgreSQL 16, `npm test`, raport/progowanie podatności i budowę obrazu Docker. Te wyniki dotyczą commitu bazowego, nie zmian z limiterami opisanych powyżej. Testy CI nie potwierdzają działania poczty Brevo, ręcznego logowania, urządzeń mobilnych, świeżego backupu ani aktualnego health check Render.
 
 **Wniosek aktualny:** staging pozostaje środowiskiem testowym. Brak gotowości do szerokiego pilotażu i do danych prawdziwych do czasu zamknięcia limiterów na nowym commicie, bezpośredniego smoke testu, konfiguracji recovery, świeżego backupu oraz formalnej akceptacji szkoły/IOD. Nie scalać Draft PR #7 ani #9 automatycznie i nie wdrażać do `main`.
+
+
+### 9.7. Uwagi do próby 110 jednoczesnych aktywacji
+
+Dwa przebiegi testu w CI 29.11.2026 ujawniły, że 110 równoczesnych aktywacji na raz przekracza limit oczekiwania puli PostgreSQL (5 połączeń, 10 s). Asynchroniczny bcrypt ogranicza blokowanie pętli zdarzeń, ale nie oznacza, że jedna mała instancja bazy obsłuży 110 równoczesnych transakcji. Test kohorty został więc zdefiniowany jako 110 kont z jednego IP w 11 falach po 10 żądań; to nadal sprawdza poprawne przejście całej grupy, ale **nie jest dowodem obsługi 110 jednoczesnych aktywacji**. Niezależnie od CI należy monitorować czas odpowiedzi i liczbę timeoutów w dniu pilotażu, a przed większym ruchem rozważyć test wydajnościowy na zasobach o zatwierdzonym planie.

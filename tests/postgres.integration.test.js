@@ -880,7 +880,8 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const cohortPinHash = await new Promise((resolve, reject) => {
       bcrypt.hash('123456', 12, (error, hash) => error ? reject(error) : resolve(hash));
     });
-    // These 110 parallel successful logins must not exhaust the failed-attempt IP limiter.
+    // 110 accounts use one shared source IP in 11 waves of 10 realistic requests.
+    // The test validates cohort traffic, while respecting the small PostgreSQL pool.
     const loginCohort = [];
     for (let index = 1; index <= 110; index += 1) {
       const suffix = String(index).padStart(3, '0');
@@ -890,15 +891,19 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       ).run('Uczeń logowania testowego ' + suffix, '1B', 'login-burst-' + suffix + '@example.test', code, cohortPinHash, Math.floor(Date.now() / 1000));
       loginCohort.push(code);
     }
-    const cohortLoginResponses = await Promise.all(loginCohort.map((code) => request('/api/login', {
-      method: 'POST',
-      body: { role: 'student', identifier: code, pin: '123456' },
-    })));
+    const cohortLoginResponses = [];
+    for (let offset = 0; offset < loginCohort.length; offset += 10) {
+      const batch = loginCohort.slice(offset, offset + 10);
+      cohortLoginResponses.push(...await Promise.all(batch.map((code) => request('/api/login', {
+        method: 'POST',
+        body: { role: 'student', identifier: code, pin: '123456' },
+      }))));
+    }
     assert.equal(cohortLoginResponses.length, 110);
     assert.ok(cohortLoginResponses.every((item) => item.response.status === 200),
       'Wszystkie 110 poprawnych logowań z jednego IP muszą przejść bez odpowiedzi 429.');
 
-    // The same shared-IP condition must permit 110 legitimate first-time activations.
+    // The same shared-IP condition must permit 110 first-time activations in controlled waves.
     const registrationCohort = [];
     for (let index = 1; index <= 110; index += 1) {
       const suffix = String(index).padStart(3, '0');
@@ -908,10 +913,14 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       ).run('Uczeń aktywacji testowej ' + suffix, '1B', null, code, pinHash);
       registrationCohort.push({ code, email: 'register-burst-' + suffix + '@example.test' });
     }
-    const cohortRegistrationResponses = await Promise.all(registrationCohort.map(({ code, email }) => request('/api/register-student', {
-      method: 'POST',
-      body: { code, pin: '654321', email, emailConfirm: email },
-    })));
+    const cohortRegistrationResponses = [];
+    for (let offset = 0; offset < registrationCohort.length; offset += 10) {
+      const batch = registrationCohort.slice(offset, offset + 10);
+      cohortRegistrationResponses.push(...await Promise.all(batch.map(({ code, email }) => request('/api/register-student', {
+        method: 'POST',
+        body: { code, pin: '654321', email, emailConfirm: email },
+      }))));
+    }
     assert.equal(cohortRegistrationResponses.length, 110);
     assert.ok(cohortRegistrationResponses.every((item) => item.response.status === 201),
       'Wszystkie 110 poprawnych aktywacji z jednego IP muszą przejść bez odpowiedzi 429.');

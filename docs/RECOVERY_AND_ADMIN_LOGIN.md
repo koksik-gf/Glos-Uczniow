@@ -59,7 +59,7 @@ Na gałęzi `feat/postgres-backend-migration` limiter logowania i aktywacji uczn
 
 Limit IP korzysta obecnie z pamięci procesu Express. Resetuje się po restarcie i nie współdzieli stanu pomiędzy wieloma instancjami. Przed skalowaniem lub uruchomieniem wielu instancji potrzebny będzie współdzielony magazyn limitów (np. Redis/Valkey). Obecnie usługa ma jedną instancję.
 
-W gałęzi dodano test integracyjny, w którym 110 kont testowych wykonuje równoległe logowania oraz 110 innych kont przechodzi aktywację z jednego adresu IP. Test musi przejść w CI przed wdrożeniem tej zmiany na staging.
+W gałęzi dodano test integracyjny, w którym 110 kont testowych wykonuje logowania, a 110 innych kont przechodzi aktywację z jednego adresu IP — w 11 kontrolowanych falach po 10 żądań. Dzięki temu test obejmuje całą szkolną kohortę i współdzielony adres sieciowy, nie zakładając 110 równoczesnych transakcji przy puli PostgreSQL ograniczonej do 5 połączeń. Test musi przejść w CI przed wdrożeniem tej zmiany na staging.
 
 ## 5. Status odzyskiwania e-mail na stagingu
 
