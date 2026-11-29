@@ -430,16 +430,18 @@ async function surveyForClient(survey, userId, viewerRole) {
   const questions = jparse(survey.questions_json, []);
   const aggregate = await listSurveyAnswers(survey.id, questions, admin);
   const aggregateAvailable = !council || aggregate.total >= 5;
-  const firstQuestionIsFreeText = questions[0]?.type === 'text';
+  // Do not expose response aggregates to council when any free-text question can identify a respondent.
+  const hasFreeTextQuestion = questions.some(question => question.type === 'text');
+  const councilAggregateAvailable = aggregateAvailable && !(council && hasFreeTextQuestion);
   const voted = !!await db.prepare('SELECT 1 FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(survey.id, userId);
   return {
     id: survey.id, title: survey.title, desc: survey.description, type: survey.anonymous ? 'OGRANICZONE POWIĄZANIE' : 'ZWYKŁA',
     anonymous: !!survey.anonymous, points: survey.anonymous ? 0 : survey.points, questions: questions.length, questionSet: questions,
     status: survey.status === 'active' ? 'Aktywna' : 'Zamknięta', done: voted,
-    votes: aggregateAvailable && !(council && firstQuestionIsFreeText) ? aggregate.totals : {},
+    votes: councilAggregateAvailable ? aggregate.totals : {},
     classVotes: (!admin || survey.anonymous) ? {} : aggregate.classVotes,
     voters: (!admin || survey.anonymous) ? [] : aggregate.voters,
-    voteCount: aggregateAvailable ? aggregate.total : 0, archived: Number(survey.archived) === 1,
+    voteCount: councilAggregateAvailable ? aggregate.total : 0, archived: Number(survey.archived) === 1,
   };
 }
 async function buildFeedbackResults(form) {
