@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const configureIsolatedTestDatabase = require('./test-database-guard');
+const { generateTotp } = require('../lib/admin-mfa');
 const testDatabaseUrl = configureIsolatedTestDatabase();
 
 const root = path.join(__dirname, '..');
@@ -47,14 +48,52 @@ async function stopApp(child) {
   if (child.exitCode === null) child.kill('SIGKILL');
 }
 
+let adminRecoveryCodes = [];
+
 async function login(port, email, password) {
-  return fetch(`http://127.0.0.1:${port}/api/login`, {
+  const base = `http://127.0.0.1:${port}`;
+  const headers = {
+    'content-type': 'application/json',
+    origin: 'https://glos-test.example',
+  };
+  const initial = await fetch(base + '/api/login', {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      origin: 'https://glos-test.example',
-    },
+    headers,
     body: JSON.stringify({ role: 'admin', email, password }),
+  });
+  const initialPayload = await initial.json();
+  if (initial.status !== 200) return initial;
+
+  assert.equal(initial.headers.get('set-cookie'), null,
+    'Hasło administratora nie może samo tworzyć sesji przed drugim składnikiem.');
+
+  if (initialPayload.mfaSetupRequired) {
+    assert.ok(initialPayload.challengeToken);
+    assert.match(initialPayload.totpSecret, /^[A-Z2-7]{32}$/);
+    const confirmation = await fetch(base + '/api/login/mfa/setup/confirm', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        challengeToken: initialPayload.challengeToken,
+        code: generateTotp(initialPayload.totpSecret),
+      }),
+    });
+    const payload = await confirmation.json();
+    if (confirmation.status === 200) {
+      adminRecoveryCodes = payload.recoveryCodes || [];
+      assert.equal(adminRecoveryCodes.length, 10, 'Pierwszy enrolment powinien wydać 10 jednorazowych kodów awaryjnych.');
+    }
+    return confirmation;
+  }
+
+  assert.equal(initialPayload.mfaRequired, true,
+    'Po enrolmencie hasło administratora musi prowadzić do weryfikacji TOTP/kodu awaryjnego.');
+  const recoveryCode = adminRecoveryCodes.shift();
+  assert.ok(recoveryCode, 'Test musi zachować niewykorzystany kod awaryjny do kolejnego logowania.');
+  return fetch(base + '/api/login/mfa', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ challengeToken: initialPayload.challengeToken, code: recoveryCode }),
   });
 }
 async function loginWithLegacyCode(port, code, pin) {
@@ -93,13 +132,9 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     const firstLogin = await login(port, 'ADMIN@EXAMPLE.COM', 'Correct Horse Battery 2026!');
     const legacyCodeLogin = await loginWithLegacyCode(port, 'ADM-TEST-2026', '583104');
     assert.equal(legacyCodeLogin.status, 400, 'legacy administrator login code input must be rejected');
-    assert.equal(firstLogin.status, 200, 'the configured e-mail and password should authenticate directly');
-    const firstLoginPayload = await firstLogin.json();
-    assert.equal(firstLoginPayload.user.role, 'admin');
-    assert.equal(firstLoginPayload.mfaSetupRequired, undefined, 'first admin login must not require TOTP enrollment');
-    assert.equal(firstLoginPayload.mfaRequired, undefined, 'admin login must not require a second-factor challenge');
+    assert.equal(firstLogin.status, 200, 'the configured e-mail and password followed by MFA should authenticate');
     const sessionCookie = firstLogin.headers.get('set-cookie')?.split(';')[0];
-    assert.ok(sessionCookie, 'direct admin login should create a session cookie');
+    assert.ok(sessionCookie, 'the admin session cookie must only appear after successful MFA enrollment/verification');
     const adminState = await fetch(`http://127.0.0.1:${port}/api/state`, {
       headers: { cookie: sessionCookie, origin: 'https://glos-test.example' },
     });
