@@ -876,6 +876,10 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       'Konto nieaktywowane i nieistniejące muszą zwracać identyczną odpowiedź.');
 
     // A real school network can put the whole cohort behind one IP.
+    // Use the production bcrypt cost to keep this a meaningful capacity test.
+    const cohortPinHash = await new Promise((resolve, reject) => {
+      bcrypt.hash('123456', 12, (error, hash) => error ? reject(error) : resolve(hash));
+    });
     // These 110 parallel successful logins must not exhaust the failed-attempt IP limiter.
     const loginCohort = [];
     for (let index = 1; index <= 110; index += 1) {
@@ -883,7 +887,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       const code = 'STU-LOGIN-BURST-' + suffix;
       await db.prepare(
         "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
-      ).run('Uczeń logowania testowego ' + suffix, '1B', 'login-burst-' + suffix + '@example.test', code, pinHash, Math.floor(Date.now() / 1000));
+      ).run('Uczeń logowania testowego ' + suffix, '1B', 'login-burst-' + suffix + '@example.test', code, cohortPinHash, Math.floor(Date.now() / 1000));
       loginCohort.push(code);
     }
     const cohortLoginResponses = await Promise.all(loginCohort.map((code) => request('/api/login', {

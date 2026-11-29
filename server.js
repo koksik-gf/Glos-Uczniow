@@ -10,6 +10,26 @@ const nodemailer = require('nodemailer');
 const { createBrevoMailer } = require('./lib/brevo-mailer');
 const db = require('./db');
 
+// Use bcryptjs' asynchronous APIs for request-time work so a cohort of students
+// cannot block the Express event loop while passwords/PINs are being checked or hashed.
+function hashCredential(value, rounds = 12) {
+  return new Promise((resolve, reject) => {
+    bcrypt.hash(String(value), rounds, (error, hash) => {
+      if (error) return reject(error);
+      resolve(hash);
+    });
+  });
+}
+
+function compareCredential(value, hash) {
+  return new Promise((resolve, reject) => {
+    bcrypt.compare(String(value), hash, (error, matched) => {
+      if (error) return reject(error);
+      resolve(matched);
+    });
+  });
+}
+
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const SESSION_MS = 12 * 60 * 60 * 1000; // 12 h for a non-persistent browser session
@@ -549,7 +569,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     return res.status(401).json({ message: loginFailureMessage });
   }
   const suppliedCredential = roleIn === 'admin' ? adminPassword : studentPin;
-  if (!bcrypt.compareSync(suppliedCredential, user.pin_hash)) {
+  if (!(await compareCredential(suppliedCredential, user.pin_hash))) {
     console.warn(roleIn === 'admin' ? '[auth.login] rejected: invalid_password' : '[auth.login] rejected: invalid_pin');
     // Increment atomically: concurrent failed logins must not overwrite each other's counter.
     const failedLogin = await db.prepare(
@@ -591,7 +611,7 @@ app.post('/api/register-student', registrationLimiter, sameOrigin, async (req, r
   const user = await db.prepare("SELECT * FROM users WHERE login_code=? AND role='student' AND active=1 AND registration_completed_at IS NULL").get(code);
   if (!user) return res.status(400).json({ message: GENERIC_REGISTRATION_ERROR });
   const now = Math.floor(Date.now() / 1000);
-  const pinHash = bcrypt.hashSync(pin, 12);
+  const pinHash = await hashCredential(pin, 12);
   let result;
   try {
     result = await db.transaction(async () => {
@@ -699,12 +719,13 @@ app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (
   if (!isAdmin && !/^\d{6,12}$/.test(credential)) {
     return res.status(400).json({ message: 'PIN ucznia musi zawierać od 6 do 12 cyfr.' });
   }
+  const resetCredentialHash = await hashCredential(credential, 12);
   try { await db.transaction(async () => {
       // The conditional UPDATE is the single-use claim. Concurrent requests serialize on this row.
       const consumed = await db.prepare("UPDATE recovery_tokens SET used_at=? WHERE token_hash=? AND purpose='pin_reset' AND used_at IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=recovery_tokens.user_id AND u.active=1) RETURNING user_id").get(now, sha256(token), now);
       if (!consumed) throw new Error('RESET_TOKEN_USED');
       const userId = consumed.user_id;
-      await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(credential, 12), userId);
+      await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(resetCredentialHash, userId);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
       await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset' AND token_hash!=?").run(userId, sha256(token));
       await logAudit(userId, isAdmin ? 'admin_password_reset_by_email' : 'pin_reset_by_email', 'account', userId);
@@ -727,7 +748,7 @@ app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, a
   }
   if (!code) return res.status(500).json({ message: 'Nie udało się wygenerować unikalnego kodu. Spróbuj ponownie.' });
   // Until claimed, the random unknown hash prevents use of any predictable starter PIN.
-  const placeholderPinHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 12);
+  const placeholderPinHash = await hashCredential(crypto.randomBytes(24).toString('hex'), 12);
   const info = await db.prepare(`INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)`).run(name, cls, email || null, code, placeholderPinHash);
   await logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid);
   res.status(201).json({ id: Number(info.lastInsertRowid), name, class: cls, loginCode: code, message: 'Konto utworzono. Przekaż uczniowi kod rejestracji; uczeń sam ustawi PIN i e-mail.' });
@@ -736,8 +757,9 @@ app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, w
   const id = Number(req.params.id), student = await db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
   const pin = randomPin();
+  const pinHash = await hashCredential(pin, 12);
   await db.transaction(async () => {
-    await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin,12),id);
+    await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(pinHash,id);
     // Credential resets must revoke existing sessions and any still-valid email reset links.
     await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
     await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
@@ -1016,7 +1038,7 @@ async function rotateAdministratorCredentialsOnce() {
     console.error('[admin.credentials] Do jednorazowego resetu wymagane są BOOTSTRAP_ADMIN_PASSWORD (12–128 znaków) lub zgodny wstecz BOOTSTRAP_ADMIN_PIN (6–12 cyfr) oraz BOOTSTRAP_ADMIN_EMAIL; nie zmieniono konta.');
     return false;
   }
-  const credentialHash = bcrypt.hashSync(credential, 12);
+  const credentialHash = await hashCredential(credential, 12);
   try {
     await db.transaction(async () => {
       await db.prepare("UPDATE users SET email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role='admin'")
@@ -1047,13 +1069,13 @@ async function ensureBootstrapAdministrator() {
       console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PASSWORD musi mieć 12–128 znaków.');
       return false;
     }
-    credentialHash = bcrypt.hashSync(configuredPassword, 12);
+    credentialHash = await hashCredential(configuredPassword, 12);
   } else if (legacyPin) {
     if (!/^\d{6,12}$/.test(legacyPin)) {
       console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PIN musi mieć 6–12 cyfr.');
       return false;
     }
-    credentialHash = bcrypt.hashSync(legacyPin, 12);
+    credentialHash = await hashCredential(legacyPin, 12);
   }
   if (!/^ADM-[A-F0-9]{24}$/.test(code) || !/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(credentialHash) || !validEmail(email)) {
     console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_PASSWORD (12–128 znaków) i BOOTSTRAP_ADMIN_EMAIL.');
