@@ -406,6 +406,8 @@ async function createAuthenticatedSession(user, rememberMe = false, sessionOptio
   const ttlMs = persistent ? REMEMBER_SESSION_MS : SESSION_MS;
   const token = crypto.randomBytes(32).toString('hex');
   const now = Math.floor(Date.now() / 1000);
+  // Reset the durable failure counter only after the complete authentication flow succeeds.
+  await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
   await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
     .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000));
   await logAudit(user.id, 'login', 'account', user.id, {
@@ -439,12 +441,18 @@ async function createAdminMfaChallenge(userId, challengeType, encryptedSecret = 
 }
 
 async function recordAdminMfaFailure(challenge) {
+  const now = Math.floor(Date.now() / 1000);
   const attempts = Number(challenge.attempts || 0) + 1;
-  if (attempts >= ADMIN_MFA_MAX_ATTEMPTS) {
-    await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(challenge.token_hash);
+  const failedLogin = await db.prepare(
+    'UPDATE users SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=5 THEN CAST(? AS INTEGER) ELSE locked_until END WHERE id=? RETURNING failed_attempts'
+  ).get(now + 15 * 60, challenge.user_id);
+  const accountAttempts = Number(failedLogin?.failed_attempts || 1);
+  if (attempts >= ADMIN_MFA_MAX_ATTEMPTS || accountAttempts >= 5) {
+    await db.prepare('DELETE FROM admin_mfa_challenges WHERE user_id=?').run(challenge.user_id);
   } else {
     await db.prepare('UPDATE admin_mfa_challenges SET attempts=? WHERE token_hash=?').run(attempts, challenge.token_hash);
   }
+  if (accountAttempts >= 5) console.warn('[auth.mfa] rejected: account_lockout_threshold');
   return { ok: false };
 }
 
@@ -703,8 +711,6 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     // Keep the external response identical for unknown, invalid, locked and not-yet-activated accounts.
     return res.status(401).json({ message: loginFailureMessage });
   }
-  await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
-
   if (roleIn === 'admin') {
     const enrolled = await db.prepare('SELECT enabled FROM admin_mfa WHERE user_id=?').get(user.id);
     if (enrolled && Number(enrolled.enabled) === 1) {
@@ -838,7 +844,11 @@ app.post('/api/login/mfa', adminMfaLimiter, sameOrigin, async (req, res) => {
     const user = await db.prepare(
       "SELECT * FROM users WHERE id=? AND role='admin' AND active=1" + lockSuffix
     ).get(challenge.user_id);
-    const mfa = user ? await db.prepare(
+    if (!user || (user.locked_until && Number(user.locked_until) > now)) {
+      await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(challenge.token_hash);
+      return { ok: false };
+    }
+    const mfa = await db.prepare(
       'SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1' + lockSuffix
     ).get(user.id) : null;
     if (!user || !mfa) {
