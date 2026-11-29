@@ -162,12 +162,35 @@ function sameOrigin(req, res, next) {
   }
   next();
 }
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Za dużo prób logowania. Spróbuj ponownie za kilkanaście minut.' } });
+// A school may have 110+ students behind one public IP. Count only failed network attempts;
+// successful logins are excluded; durable per-account lockout remains in the users table.
+const SHARED_NETWORK_AUTH_FAILURE_LIMIT = 150;
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: SHARED_NETWORK_AUTH_FAILURE_LIMIT,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    console.warn('[auth.login] rejected: network_rate_limit');
+    return res.status(429).json({ message: 'Za dużo nieudanych prób logowania z tej sieci. Spróbuj ponownie za kilkanaście minut.' });
+  },
+});
 const writeLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele żądań. Spróbuj ponownie za chwilę.' } });
 const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób odzyskiwania z tej sieci. Spróbuj ponownie później.' } });
 const recoveryRequestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 250, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele próśb o wysłanie linku z tej sieci. Spróbuj ponownie później.' } });
 const recoveryCompleteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 350, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób zatwierdzenia resetu z tej sieci. Spróbuj ponownie później.' } });
-const registrationLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób rejestracji z tej sieci. Spróbuj ponownie za 15 minut.' } });
+const registrationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: SHARED_NETWORK_AUTH_FAILURE_LIMIT,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    console.warn('[auth.registration] rejected: network_rate_limit');
+    return res.status(429).json({ message: 'Za dużo nieudanych prób aktywacji z tej sieci. Spróbuj ponownie za 15 minut.' });
+  },
+});
 const isConstraintError = (err) => Boolean(err && (String(err.code || '').startsWith('23') || String(err.code || '').includes('SQLITE_CONSTRAINT')));
 const jparse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const bodyText = (v, max = 2000) => typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -521,7 +544,10 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     console.warn('[auth.login] rejected: account_locked');
     return res.status(401).json({ message: loginFailureMessage });
   }
-  if (user.role === 'student' && !user.registration_completed_at) return res.status(409).json({ message: 'To konto nie zostało jeszcze aktywowane. Wybierz „Zarejestruj się” i użyj przydzielonego kodu ucznia.' });
+  if (user.role === 'student' && !user.registration_completed_at) {
+    console.warn('[auth.login] rejected: account_not_activated');
+    return res.status(401).json({ message: loginFailureMessage });
+  }
   const suppliedCredential = roleIn === 'admin' ? adminPassword : studentPin;
   if (!bcrypt.compareSync(suppliedCredential, user.pin_hash)) {
     console.warn(roleIn === 'admin' ? '[auth.login] rejected: invalid_password' : '[auth.login] rejected: invalid_pin');
@@ -530,7 +556,9 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
       'UPDATE users SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=5 THEN CAST(? AS INTEGER) ELSE NULL END WHERE id=? RETURNING failed_attempts'
     ).get(now + 15 * 60, user.id);
     const attempts = Number(failedLogin?.failed_attempts || 1);
-    return res.status(401).json({ message: attempts >= 5 ? 'Zbyt wiele prób. Konto zablokowano na 15 minut.' : loginFailureMessage });
+    if (attempts >= 5) console.warn('[auth.login] rejected: account_lockout_threshold');
+    // Keep the external response identical for unknown, invalid, locked and not-yet-activated accounts.
+    return res.status(401).json({ message: loginFailureMessage });
   }
   await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
 

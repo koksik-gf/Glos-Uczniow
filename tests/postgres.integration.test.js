@@ -857,6 +857,61 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.ok(restoredStudentState.data.events.some(item => Number(item.id) === Number(archiveEventId)),
       'Przywrócone wydarzenie powinno wrócić do widoku ucznia.');
 
+    // Account existence must not be disclosed by the login response.
+    const pendingStudentCode = 'STU-PENDING-CHECK-001';
+    await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)"
+    ).run('Uczeń nieaktywny test', '1C', null, pendingStudentCode, pinHash);
+    const pendingAccountLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: pendingStudentCode, pin: '123456' },
+    });
+    const unknownAccountLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: 'STU-DOES-NOT-EXIST-001', pin: '123456' },
+    });
+    assert.equal(pendingAccountLogin.response.status, 401);
+    assert.equal(unknownAccountLogin.response.status, 401);
+    assert.deepEqual(pendingAccountLogin.data, unknownAccountLogin.data,
+      'Konto nieaktywowane i nieistniejące muszą zwracać identyczną odpowiedź.');
+
+    // A real school network can put the whole cohort behind one IP.
+    // These 110 parallel successful logins must not exhaust the failed-attempt IP limiter.
+    const loginCohort = [];
+    for (let index = 1; index <= 110; index += 1) {
+      const suffix = String(index).padStart(3, '0');
+      const code = 'STU-LOGIN-BURST-' + suffix;
+      await db.prepare(
+        "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+      ).run('Uczeń logowania testowego ' + suffix, '1B', 'login-burst-' + suffix + '@example.test', code, pinHash, Math.floor(Date.now() / 1000));
+      loginCohort.push(code);
+    }
+    const cohortLoginResponses = await Promise.all(loginCohort.map((code) => request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: code, pin: '123456' },
+    })));
+    assert.equal(cohortLoginResponses.length, 110);
+    assert.ok(cohortLoginResponses.every((item) => item.response.status === 200),
+      'Wszystkie 110 poprawnych logowań z jednego IP muszą przejść bez odpowiedzi 429.');
+
+    // The same shared-IP condition must permit 110 legitimate first-time activations.
+    const registrationCohort = [];
+    for (let index = 1; index <= 110; index += 1) {
+      const suffix = String(index).padStart(3, '0');
+      const code = 'STU-REGISTER-BURST-' + suffix;
+      await db.prepare(
+        "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)"
+      ).run('Uczeń aktywacji testowej ' + suffix, '1B', null, code, pinHash);
+      registrationCohort.push({ code, email: 'register-burst-' + suffix + '@example.test' });
+    }
+    const cohortRegistrationResponses = await Promise.all(registrationCohort.map(({ code, email }) => request('/api/register-student', {
+      method: 'POST',
+      body: { code, pin: '654321', email, emailConfirm: email },
+    })));
+    assert.equal(cohortRegistrationResponses.length, 110);
+    assert.ok(cohortRegistrationResponses.every((item) => item.response.status === 201),
+      'Wszystkie 110 poprawnych aktywacji z jednego IP muszą przejść bez odpowiedzi 429.');
+
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();

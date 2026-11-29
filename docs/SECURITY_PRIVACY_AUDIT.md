@@ -166,3 +166,58 @@ Po zatwierdzeniu i wdrożeniu wymagane jest sprawdzenie na stagingu:
 5. Po poprawnym logowaniu administratora nie pojawia się ponownie żaden monit TOTP, a przypisane stare rekordy MFA zostały usunięte.
 
 Testy CI nie zastępują ręcznego odbioru w przeglądarce oraz na telefonach.
+
+
+## 9. Aktualizacja audytu — 29.11.2026
+
+Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują stan sprawdzony na stagingu, a nie produkcyjną zgodę na uruchomienie.
+
+### 9.1. Identyfikacja wersji
+
+- Repozytorium: `koksik-gf/Glos-Uczniow`.
+- Gałąź staging: `feat/postgres-backend-migration`.
+- Commit bazowy sprawdzony podczas audytu: `95ca005fad3fa5388647c0b43f4bc602948dfef3`.
+- Usługa: `glos-uczniow-staging`, ID `srv-dbrj47t6e07s73bsl96g`.
+- Ostatni potwierdzony deploy bazowy: `dep-dc5kdpd6e07s73b3tq6g`, status `live`.
+- Auto-deploy stagingu jest wyłączony; zmiany na branchu nie są publikowane automatycznie.
+- Baza `dpg-dbrj0mtbedkc73dopnk0-a`: PostgreSQL 16, status `available`, plan `0.1c-256mb`, 1 GB dysku, allowlista IP pusta.
+
+### 9.2. Uwierzytelnianie i limity
+
+- Bieżący staging używa logowania administratora e-mailem i hasłem bez drugiego składnika TOTP/MFA. Zmiana z 28.11. zastąpiła wcześniejszy przepływ TOTP; wzmianki w sekcjach 1 i 2 o wdrożonym pakiecie MFA z 26.11 opisują stan historyczny, nie obecny.
+- Uczniowie logują się kodem lub przypisanym adresem e-mail oraz PIN-em.
+- Backend utrzymuje blokadę konta po 5 błędnych próbach na 15 minut.
+- W bazowym commicie `95ca005` ograniczenia IP wynosiły 30 logowań i 8 aktywacji na 15 minut i liczyły również prawidłowe próby. To nie spełniało wymagań sieci szkolnej z jednym publicznym IP. W kolejnej zmianie gałęzi przewidziano 150 nieudanych żądań na 15 minut, z wyłączeniem sukcesów oraz testem 110 logowań i 110 aktywacji z jednego IP. Zmiana wymaga zielonego CI i osobnego deployu stagingu.
+- Limiter IP pozostaje pamięciowy i nie współdzieli stanu pomiędzy instancjami; przed skalowaniem potrzebny będzie wspólny store.
+- Logowanie e-mail + hasło nie jest MFA i wymaga świadomej akceptacji szkoły.
+
+### 9.3. Hosting, health check i poczta
+
+- Usługa web staging ma plan obliczeniowy `free`, jedną instancję i automatyczne usypianie. Nie jest odpowiednia do publicznego działania dla całej szkoły.
+- PostgreSQL ma osobny plan płatny `0.1c-256mb`; nie należy mylić go z planem usługi web. Nie zmieniano planów ani kosztów.
+- W sprawdzonym zakresie logów Render nie znaleziono żądań HTTP 500/502/503. Powtarzające się wpisy `npm error signal SIGTERM` występowały przy zakończeniu instancji po deployach/bezczynności; sam wpis nie dowodzi błędu aplikacji.
+- Bezpośredni GET `/api/health` nie został potwierdzony podczas tego audytu z powodu problemu z dostępem DNS z użytego środowiska. Konfiguracja ścieżki health check i status deployu `live` nie zastępują ręcznego smoke testu.
+- Najnowszy sprawdzony log z 28.11.2026 nadal zgłasza `[recovery.mail] configured: no`. Brevo HTTPS transport jest zaimplementowany, ale klucz API i nadawca nie zostały skonfigurowane; rzeczywista dostawa e-mail i reset PIN-u/hasła nie są potwierdzone.
+
+### 9.4. Kopia zapasowa
+
+- 22.11.2026 zaliczono lokalne odtworzenie archiwum `pg_dump` do osobnej, pustej bazy PostgreSQL 16: suma SHA-256 poprawna, `pg_restore` zakończony kodem 0, 19/19 tabel.
+- W trakcie audytu 29.11.2026 nie wykonano nowej kopii z Render ani świeżego odtworzenia; test z 22.11. jest dowodem historycznym, nie świeżym backupem.
+- Nie otwierano allowlisty bazy do `0.0.0.0/0`; baza pozostała niepubliczna.
+
+### 9.5. PWA, CSP i prywatność
+
+- Manifest, ikony, service worker i test automatyczny PWA istnieją w repozytorium. Service worker nie cache'uje API, sesji ani danych uczniów; moduły wymagają internetu.
+- CI nie zastępuje testu instalacji na fizycznym iPhonie ani Androidzie. Takiego testu nie wykonano podczas audytu.
+- CSP w aktualnej gałęzi pozostaje `Report-Only` i nadal dopuszcza `'unsafe-inline'`; nie jest egzekwowaną ochroną przed XSS. PR #9 z odbiornikiem raportów CSP pozostaje oddzielnym Draft PR i nie jest częścią potwierdzonego stagingu.
+- Projekt retencji i model ograniczonego powiązania ankiet nadal nie są zatwierdzone przez szkołę/IOD. Treść odpowiedzi i osobny znacznik udziału mogą umożliwić wnioskowanie o autorze; nie wolno obiecywać pełnej anonimowości.
+
+### 9.6. Testy na commit bazowy
+
+Dla dokładnego commitu bazowego `95ca005fad3fa5388647c0b43f4bc602948dfef3` GitHub Actions zakończyło się sukcesem:
+- PostgreSQL backend workflow #407, run `46191549691`;
+- admin bootstrap workflow #369, run `46191549704`.
+
+Test PostgreSQL obejmuje PostgreSQL 16, `npm test`, raport/progowanie podatności i budowę obrazu Docker. Te wyniki dotyczą commitu bazowego, nie zmian z limiterami opisanych powyżej. Testy CI nie potwierdzają działania poczty Brevo, ręcznego logowania, urządzeń mobilnych, świeżego backupu ani aktualnego health check Render.
+
+**Wniosek aktualny:** staging pozostaje środowiskiem testowym. Brak gotowości do szerokiego pilotażu i do danych prawdziwych do czasu zamknięcia limiterów na nowym commicie, bezpośredniego smoke testu, konfiguracji recovery, świeżego backupu oraz formalnej akceptacji szkoły/IOD. Nie scalać Draft PR #7 ani #9 automatycznie i nie wdrażać do `main`.

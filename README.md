@@ -1,6 +1,6 @@
 # Głos Uczniów SLO7 — wersja webowa 1.3.0
 
-**To jest strona internetowa, nie program do pobrania.** Uczeń otwiera jeden adres w przeglądarce na telefonie, tablecie lub komputerze. Nie ma pliku instalacyjnego, sklepu z aplikacjami ani konieczności instalowania czegokolwiek. Widok dostosowuje się do szerokości ekranu.
+**To instalowalna aplikacja internetowa PWA, a nie natywny program ze sklepu.** Uczeń otwiera jeden adres w przeglądarce na telefonie, tablecie lub komputerze. Na obsługiwanych urządzeniach może dodać ją do ekranu początkowego i uruchamiać w trybie aplikacji; nie potrzeba pliku APK ani instalacji ze sklepu. Widok dostosowuje się do szerokości ekranu.
 
 ## Co jest w paczce
 
@@ -38,7 +38,7 @@ Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi 
 
 ### Aktualizacja lokalnej bazy SQLite (development)
 
-Ten opis dotyczy wyłącznie lokalnego środowiska developerskiego, które nadal może używać SQLite. Aktualna gałąź migracyjna tworzy schemat PostgreSQL bez importu danych, ale nie oznacza to decyzji o porzuceniu istniejących rekordów. Przed przełączeniem należy wykonać kopię starej bazy, sprawdzić metadane tabel i ustalić zakres przenoszonych danych. Do czasu zatwierdzenia tej decyzji oraz przetestowania importu nie wolno uruchamiać produkcji na pustej bazie.
+Ten opis dotyczy wyłącznie lokalnego środowiska developerskiego, które nadal może używać SQLite. Stara usługa demo zawierała wyłącznie wpisy testowe/demo i nigdy nie była źródłem prawdziwych danych uczniów (potwierdzenie właściciela projektu z 26.11.2026, opisane w `docs/POSTGRES_BACKUP_RUNBOOK.md`). Nie należy importować jej testowych rekordów do szkolnej bazy. Bieżący staging korzysta z PostgreSQL 16; nowa instalacja produkcyjna nadal wymaga oddzielnej zgody, backupu, testu odtworzenia i odbioru szkoły.
 
 Aby sprawdzić składnię projektu przed uruchomieniem:
 
@@ -76,7 +76,7 @@ Rezygnacja z MFA oznacza słabszą ochronę niż logowanie dwuskładnikowe. Nale
 
 Szczegóły Brevo, odzyskiwania dostępu, aktualnego logowania i granicy wdrożenia: [docs/RECOVERY_AND_ADMIN_LOGIN.md](docs/RECOVERY_AND_ADMIN_LOGIN.md). Dawna instrukcja TOTP została zachowana wyłącznie jako dokument archiwalny: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
 
-**Ważne:** konfiguracja zmiennych Brevo nie dowodzi jeszcze, że e-mail został dostarczony. Funkcję uznajemy za działającą dopiero po wysłaniu prawdziwej wiadomości testowej i sprawdzeniu jednorazowego resetu hasła administratora oraz PIN-u ucznia na kontrolowanych kontach.
+**Stan stagingu sprawdzony 29.11.2026:** log startowy nadal pokazuje `[recovery.mail] configured: no`. Odzyskiwanie przez e-mail jest więc obecnie wyłączone. Upoważniona osoba musi ustawić wymagane zmienne w Render i wykonać rzeczywisty test skrzynki kontrolnej; sama konfiguracja Brevo nie dowodzi dostarczenia wiadomości. Funkcję uznajemy za działającą dopiero po wysłaniu wiadomości testowej i sprawdzeniu jednorazowego resetu hasła administratora oraz PIN-u ucznia.
 
   ## 3. Publiczny serwer
 
@@ -151,4 +151,13 @@ Baza zawiera dane osobowe kont i historię działań. Ogranicz dostęp do panelu
 - health check sprawdza dostępność bazy;
 - brak importu ze starej bazy SQLite oraz brak zmian w produkcyjnym Render.
 
-Testy CI nie są jeszcze testem wdrożenia na Render. Nie utworzono jeszcze produkcyjnej instancji PostgreSQL, nie ustawiono `DATABASE_URL` w usłudze, nie wykonano testu kopii i odtworzenia na Render ani przełączenia produkcji. Wymagane są również przegląd techniczny PR oraz zgoda szkoły na zasady prywatności i retencji danych.
+### Stan środowiska staging — 29.11.2026
+
+- Staging działa w Render na planie web `free`, jednej instancji, z automatycznym wdrażaniem wyłączonym. Usługi Free usypiają się po okresie bezczynności; nie należy traktować tego planu jako gotowego hostingu dla całej szkoły.
+- Usługa staging ma PostgreSQL 16 w statusie `available`; baza ma plan `0.1c-256mb` i prywatną, pustą allowlistę IP. Nie otwieraj jej publicznie.
+- Ostatni potwierdzony deploy bazowy: `dep-dc5kdpd6e07s73b3tq6g`, commit `95ca005fad3fa5388647c0b43f4bc602948dfef3`, status `live`. Auto-deploy stagingu jest wyłączony, więc commit w GitHub sam nie publikuje zmian.
+- Bezpośrednie sprawdzenie `/api/health` i ręczny test przeglądarkowy nie zostały potwierdzone w przeglądarce podczas audytu. Status deployu `live` nie zastępuje testu HTTP.
+- W tym stagingu odzyskiwanie e-mail nadal ma status `configured: no`; reset PIN-u i hasła linkiem nie jest obecnie gotowy.
+- Interfejs PWA i ikony są obecne, a test automatyczny sprawdza manifest, service worker i zasady niecache'owania API. Nie oznacza to ręcznego testu instalacji na prawdziwym iPhonie i Androidzie.
+
+Nie udostępniaj prawdziwych danych uczniów przed spełnieniem blokad z raportu odbiorowego oraz uzyskaniem decyzji szkoły/IOD.
