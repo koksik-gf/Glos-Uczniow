@@ -17,7 +17,7 @@ const bcrypt = require('bcryptjs');
 const { test } = require('node:test');
 const db = require('../db');
 const { app, processRecoveryMailQueue } = require('../server');
-const { decryptSecret, generateTotp } = require('../lib/admin-mfa');
+const { decryptSecret, generateTotp, hashRecoveryCode } = require('../lib/admin-mfa');
 
 test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapisy', async () => {
   assert.equal(db.isPostgres, true, 'Test musi działać na PostgreSQL, a nie na lokalnym SQLite.');
@@ -102,6 +102,11 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
           assert.equal(confirmation.response.status, 200, `Pierwsze enrolment MFA powinno się udać: ${JSON.stringify(confirmation.data)}`);
           adminRecoveryCodes = confirmation.data.recoveryCodes;
           assert.equal(adminRecoveryCodes.length, 10, 'Enrolment powinien wydać 10 kodów awaryjnych tylko raz.');
+          const storedRecoveryCodes = await db.prepare('SELECT code_hash FROM admin_mfa_recovery_codes WHERE user_id=?').all(adminId);
+          assert.equal(storedRecoveryCodes.length, 10);
+          assert.ok(storedRecoveryCodes.every(row => /^[a-f0-9]{64}$/.test(row.code_hash)));
+          assert.equal(storedRecoveryCodes.some(row => adminRecoveryCodes.includes(row.code_hash)), false,
+            'Baza nie może przechowywać kodów awaryjnych w postaci jawnej.');
         } else {
           assert.equal(initial.data.mfaRequired, true);
           const mfa = await db.prepare('SELECT * FROM admin_mfa WHERE user_id=?').get(adminId);
@@ -204,8 +209,8 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     });
     assert.equal(recoveryLogin.response.status, 200, `Kod awaryjny powinien działać jednokrotnie: ${JSON.stringify(recoveryLogin.data)}`);
     adminCookie = recoveryLogin.response.headers.get('set-cookie').split(';', 1)[0];
-    const usedRecovery = await db.prepare('SELECT used_at FROM admin_mfa_recovery_codes WHERE user_id=? AND code_hash=(SELECT code_hash FROM admin_mfa_recovery_codes WHERE user_id=? ORDER BY id LIMIT 1)')
-      .get(adminId, adminId);
+    const usedRecovery = await db.prepare('SELECT used_at FROM admin_mfa_recovery_codes WHERE user_id=? AND code_hash=?')
+      .get(adminId, hashRecoveryCode(adminRecoveryCodes[0], process.env.APP_SECRET));
     assert.ok(usedRecovery?.used_at, 'Po użyciu kod awaryjny musi zostać unieważniony.');
 
     await request('/api/logout', { method: 'POST', cookie: adminCookie, body: {} });
