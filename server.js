@@ -461,12 +461,13 @@ async function buildFeedbackResults(form) {
   return { responses: rows.length, avg: ratingCount ? Math.round(totalRating / ratingCount * 10) / 10 : 0, classBreakdown: form.anonymous ? {} : classBreakdown, answers, responseRows: form.anonymous ? [] : rows.map(row => ({ name: row.displayName, class: row.className, rating: row.rating, createdAt: row.created_at })) };
 }
 async function buildCouncilFeedbackSummary(form) {
-  const aggregate = await db.prepare('SELECT COUNT(*) AS responses, AVG(rating) AS avg FROM feedback_responses WHERE form_id=?').get(form.id);
+  const aggregate = await db.prepare('SELECT COUNT(*) AS responses, COUNT(rating) AS ratings, AVG(rating) AS avg FROM feedback_responses WHERE form_id=?').get(form.id);
   const count = Number(aggregate.responses || 0);
+  const ratings = Number(aggregate.ratings || 0);
   // Suppress small groups and never return answer text, respondent rows, or class data to council members.
   return {
     responses: count >= 5 ? count : 0,
-    avg: count >= 5 && aggregate.avg != null ? Math.round(Number(aggregate.avg) * 10) / 10 : 0,
+    avg: count >= 5 && ratings >= 5 && aggregate.avg != null ? Math.round(Number(aggregate.avg) * 10) / 10 : 0,
     classBreakdown: {},
     answers: {},
     responseRows: [],
