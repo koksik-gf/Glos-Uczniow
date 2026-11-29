@@ -902,7 +902,7 @@ app.post('/api/login/mfa', adminMfaLimiter, sameOrigin, async (req, res) => {
     }
     const mfa = await db.prepare(
       'SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1' + lockSuffix
-    ).get(user.id) : null;
+    ).get(user.id);
     if (!user || !mfa) {
       await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(challenge.token_hash);
       return { ok: false };
