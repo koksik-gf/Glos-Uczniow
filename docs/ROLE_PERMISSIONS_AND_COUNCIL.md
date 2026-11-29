@@ -86,6 +86,10 @@ Wartość 5 jest wyłącznie minimalnym progiem ograniczającym proste ujawnieni
 
 Treść pomysłów jest widoczna osobom obsługującym pomysły, ponieważ jest niezbędna do ich oceny i odpowiedzi. Uczniowie powinni otrzymać jasną informację, aby nie umieszczać w zgłoszeniach cudzych danych osobowych ani danych szczególnie wrażliwych. Szkoła powinna ustalić, kto w samorządzie ma prawo przeglądać te treści.
 
+### Dodatkowa reguła dla ankiet z pytaniami tekstowymi
+
+Samorząd nie otrzymuje żadnych agregatów ani liczby głosów dla ankiety, która zawiera co najmniej jedno pytanie tekstowe — niezależnie od kolejności pytań i wielkości grupy. W szczególności nie wystarczy, że pierwsze pytanie ma zamknięty zestaw odpowiedzi. Wyniki zbiorcze dla ankiet bez pytań otwartych są udostępniane dopiero po osiągnięciu progu pięciu odpowiedzi.
+
 ## 5. Testy dodane do CI
 
 - testy jednostkowe mapy uprawnień: administrator, samorząd, uczeń, nieznana rola;
