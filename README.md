@@ -155,11 +155,11 @@ Baza zawiera dane osobowe kont i historię działań. Ogranicz dostęp do panelu
 
 - Staging: Render web `free`, jedna instancja, auto-deploy wyłączony. Usługa Free usypia się po 15 minutach bez ruchu; nie jest odpowiednim planem do całodziennej dostępności dla szkoły.
 - Baza: PostgreSQL 16, status `available`, plan `0.1c-256mb`, dysk 1 GB, prywatna pusta allowlista IP. Nie otwieraj jej publicznie.
-- Najnowszy deploy stagingu: `dep-dc62b2ou01pc73b0d0m0`, commit `340bf0b25dafd28d5ac169a9ae86992412cb05b0`, status `live`. Gałąź: `feat/postgres-backend-migration`; auto-deploy jest wyłączony.
+- Najnowszy deploy stagingu: `dep-dc62pgd6e07s73ckgm40`, commit `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`, status `live` (29.11.2026, 13:47 UTC). Gałąź: `feat/postgres-backend-migration`; auto-deploy jest wyłączony.
 - Po starcie log potwierdził `db.init()` i rozpoczęcie nasłuchu na porcie 10000. `db.init()` wykonuje inicjalizację schematu oraz `SELECT 1`, więc wewnętrzna inicjalizacja połączenia z bazą zakończyła się przed startem serwera. Bezpośrednia odpowiedź JSON z `/api/health` nie została pobrana przez narzędzie audytowe; nie należy twierdzić, że ręczny GET został wykonany.
 - Próba zewnętrznego połączenia kontrolnego do PostgreSQL została odrzucona, ponieważ allowlista IP jest pusta. To prawidłowe ustawienie ochronne; nie należy dodawać `0.0.0.0/0`.
 - Log startowy z 29.11 nadal pokazuje `[recovery.mail] configured: no`; linkowe odzyskiwanie PIN-u i hasła pozostaje wyłączone.
-- Na commicie `340bf0b` CI potwierdziło `npm run check`, `npm test` (20/20 testów), `npm audit` (0 wykrytych podatności w raporcie) oraz build obrazu Docker. Test kohorty obejmuje 110 logowań i 110 aktywacji w 11 falach po 10 żądań z tego samego IP. Nie jest to test 110 równoczesnych transakcji.
+- Dla aktualnego HEAD `fd4cc7b` GitHub Actions potwierdził: `npm test` — 20/20 testów, 0 błędów; `npm audit` — 0 wykrytych podatności; build produkcyjnego obrazu Docker — sukces; test bootstrapu administratora — 1/1. Test 110 logowań i 110 aktywacji jest wykonywany w 11 falach po 10 żądań z jednego IP, a nie jako 110 równoczesnych transakcji.
 - Manifest, ikony, service worker i automatyczny test PWA istnieją. Ręczna instalacja i testy na fizycznym iPhonie oraz Androidzie nadal nie zostały wykonane.
 
 Nie udostępniaj prawdziwych danych uczniów przed spełnieniem blokad z raportu odbiorowego oraz uzyskaniem decyzji szkoły/IOD.

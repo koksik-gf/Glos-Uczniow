@@ -37,7 +37,7 @@
 
 ## 4. Logowanie administratora — e-mail + hasło
 
-Poniższe testy dotyczą wersji z gałęzi `feat/pwa-installability`. Wykonaj je dopiero po wdrożeniu aktualnego PR na stagingu, wyłącznie na kontrolowanym koncie administratora.
+Poniższe testy dotyczą aktualnie wdrożonej wersji gałęzi `feat/postgres-backend-migration` (deploy `dep-dc62pgd6e07s73ckgm40`, commit `fd4cc7b`). Wykonaj je wyłącznie na kontrolowanym koncie administratora.
 
 - [ ] Administrator otwiera staging, wybiera rolę Administrator i loguje się przypisanym adresem e-mail oraz hasłem (zalecane co najmniej 12 znaków).
 - [ ] Po poprawnym e-mailu i haśle panel otwiera się bez ekranu konfiguracji TOTP, kodu z aplikacji uwierzytelniającej ani kodów awaryjnych.
@@ -93,4 +93,22 @@ Używać tylko testowego konta i przykładowych, nieosobowych treści.
 
 ## 8. Aktualizacja zakresu — 28.11.2026
 
-W gałęzi `feat/pwa-installability` zastąpiono obowiązkowe MFA administratora logowaniem e-mail + hasło. Uczniowie nadal używają kodu / e-maila oraz PIN-u. Powyższa sekcja 4 zastępuje wcześniejsze kroki enrolmentu TOTP i kodów awaryjnych. PR #10 pozostaje Draft; do czasu zatwierdzenia i wdrożenia staging może nadal zachowywać poprzednie zachowanie. Zmiana obniża poziom ochrony w porównaniu z MFA, dlatego wymaga akceptacji osoby odpowiedzialnej za bezpieczeństwo w szkole.
+Od 28.11.2026 bieżący przepływ administratora to e-mail + hasło (bez TOTP/MFA), a ucznia — kod lub przypisany e-mail oraz PIN. Ta ścieżka jest już wdrożona na stagingu wskazanym w sekcji 9; nie należy stosować archiwalnych instrukcji TOTP. Logowanie e-mail + hasło jest jednym składnikiem, dlatego szkoła powinna świadomie zaakceptować to ryzyko.
+
+
+## 9. Aktualizacja stanu po deployu — 29.11.2026
+
+- [x] Aktualny HEAD gałęzi `feat/postgres-backend-migration`: `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`.
+- [x] Wdrożenie stagingu `dep-dc62pgd6e07s73ckgm40` zakończone statusem `live`; Render potwierdził sukces builda i deployu.
+- [x] Logi potwierdzają start serwera na porcie 10000 po inicjalizacji bazy.
+- [x] GitHub Actions: PostgreSQL integration `46267240386` — `npm test` 20/20, `npm audit` 0 podatności, build Docker sukces; admin bootstrap `46267240395` — 1/1 test zaliczony.
+- [ ] Bezpośredni GET `/api/health` i odczyt JSON HTTP 200 nie zostały potwierdzone z narzędzi audytowych; wymagają sprawdzenia w przeglądarce.
+- [ ] Log startowy nadal pokazuje `[recovery.mail] configured: no`; wymagana jest konfiguracja Brevo przez upoważnioną osobę oraz rzeczywisty test dostarczenia i użycia linku.
+- [ ] Ręczne logowanie konta administratora i test całego przepływu ucznia nie zostały jeszcze wykonane w tej rundzie odbiorowej.
+- [ ] Smoke test ankiet, wydarzeń, zapisów, pomysłów, opinii, punktów, ról i wylogowania wymaga wykonania na kontrolowanych kontach testowych.
+- [ ] Instalacja PWA na fizycznym iPhonie i Androidzie oraz testy szerokości ekranu wymagają ręcznego odbioru.
+- [ ] Nie wykonano świeżego eksportu Render i odtworzenia z aktualnej bazy; test z 22.11.2026 pozostaje historycznym dowodem.
+- [ ] Test kohortowy obejmuje 110 logowań i 110 aktywacji w 11 falach po 10; nie potwierdza 110 jednoczesnych transakcji ani p95 dla pełnego obciążenia.
+- [ ] CSP pozostaje w trybie `Report-Only`; projekt retencji i ograniczonego powiązania nadal wymagają zatwierdzenia szkoły/IOD.
+
+**Decyzja na podstawie obecnych dowodów: NIEZALICZONY odbiór produkcyjny.** Staging jest wdrożony i testy CI są zielone, ale powyższe punkty pozostają warunkami przed użyciem prawdziwych danych uczniów.

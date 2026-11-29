@@ -1,6 +1,6 @@
 # Logowanie administratora i odzyskiwanie dostępu
 
-**Zakres:** aktualny staging `glos-uczniow-staging`, branch `feat/postgres-backend-migration`. Deploy `dep-dc62b2ou01pc73b0d0m0` (29.11.2026) jest `live` na commicie `340bf0b25dafd28d5ac169a9ae86992412cb05b0`. Administrator loguje się e-mailem i hasłem; uczniowie kodem lub przypisanym e-mailem i PIN-em.
+**Zakres:** aktualny staging `glos-uczniow-staging`, branch `feat/postgres-backend-migration`. Deploy `dep-dc62pgd6e07s73ckgm40` (29.11.2026, 13:47 UTC) jest `live` na commicie `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`. Administrator loguje się e-mailem i hasłem; uczniowie kodem lub przypisanym e-mailem i PIN-em.
 
 ## 1. Logowanie administratora — e-mail i hasło
 

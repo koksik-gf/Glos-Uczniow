@@ -176,9 +176,9 @@ Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują st
 
 - Repozytorium: `koksik-gf/Glos-Uczniow`.
 - Gałąź staging: `feat/postgres-backend-migration`.
-- Commit bazowy audytu: `95ca005fad3fa5388647c0b43f4bc602948dfef3`; aktualny kodowy HEAD i wdrożony staging: `340bf0b25dafd28d5ac169a9ae86992412cb05b0`.
+- Commit bazowy audytu: `95ca005fad3fa5388647c0b43f4bc602948dfef3`; aktualny kodowy HEAD i wdrożony staging: `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`.
 - Usługa: `glos-uczniow-staging`, ID `srv-dbrj47t6e07s73bsl96g`.
-- Aktualny deploy: `dep-dc62b2ou01pc73b0d0m0`, status `live`, uruchomiony 29.11.2026.
+- Aktualny deploy: `dep-dc62pgd6e07s73ckgm40`, status `live`, uruchomiony 29.11.2026 o 13:47 UTC na commicie `fd4cc7b`.
 - Auto-deploy stagingu jest wyłączony; zmiany na branchu nie są publikowane automatycznie.
 - Baza `dpg-dbrj0mtbedkc73dopnk0-a`: PostgreSQL 16, status `available`, plan `0.1c-256mb`, 1 GB dysku, allowlista IP pusta. Nie została otwarta na publiczne połączenia.
 
@@ -187,7 +187,7 @@ Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują st
 - Bieżący staging używa logowania administratora e-mailem i hasłem bez drugiego składnika TOTP/MFA. Zmiana z 28.11. zastąpiła wcześniejszy przepływ TOTP; wzmianki w sekcjach 1 i 2 o wdrożonym pakiecie MFA z 26.11 opisują stan historyczny, nie obecny.
 - Uczniowie logują się kodem lub przypisanym adresem e-mail oraz PIN-em.
 - Backend utrzymuje blokadę konta po 5 błędnych próbach na 15 minut.
-- W bazowym commicie `95ca005` limity IP wynosiły 30 logowań i 8 aktywacji na 15 minut i liczyły również sukcesy. W commicie `340bf0b` działającym na stagingu limity wynoszą 150 nieudanych żądań na 15 minut; prawidłowe próby są pomijane przez `skipSuccessfulRequests`.
+- W bazowym commicie `95ca005` limity IP wynosiły 30 logowań i 8 aktywacji na 15 minut i liczyły również sukcesy. W aktualnym stagingu (commit `fd4cc7b`; limit wprowadzono w commicie `340bf0b`) limity wynoszą 150 nieudanych żądań na 15 minut; prawidłowe próby są pomijane przez `skipSuccessfulRequests`.
 - Ochrona konta nadal blokuje po 5 błędach na 15 minut. Odpowiedzi dla nieznanego, nieaktywowanego, zablokowanego i błędnego poświadczenia są ujednolicone; dla odrzuconych kont wykonywany jest dummy bcrypt compare o tym samym koszcie, aby ograniczyć timing-based enumeration.
 - Limiter IP jest pamięciowy i nie współdzieli stanu pomiędzy instancjami; przed skalowaniem potrzebny będzie wspólny store (np. Redis/Valkey). Obecnie usługa ma jedną instancję.
 - Test 110 kont logujących się i 110 kont aktywowanych z jednego IP przeszedł w 11 falach po 10. Nie potwierdza 110 jednoczesnych transakcji.
@@ -198,7 +198,7 @@ Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują st
 - Usługa web staging ma plan obliczeniowy `free`, jedną instancję i automatyczne usypianie. Nie jest odpowiednia do publicznego działania dla całej szkoły.
 - PostgreSQL ma osobny plan płatny `0.1c-256mb`; nie należy mylić go z planem usługi web. Nie zmieniano planów ani kosztów.
 - W sprawdzonym zakresie logów Render nie znaleziono żądań HTTP 500/502/503. Powtarzające się wpisy `npm error signal SIGTERM` występowały przy zakończeniu instancji po deployach/bezczynności; sam wpis nie dowodzi błędu aplikacji.
-- Po deployu `dep-dc62b2ou01pc73b0d0m0` Render potwierdził `deploy_ended: succeeded`, a log aplikacji potwierdził inicjalizację bazy i nasłuch na porcie 10000. Kod `db.init()` wykonuje inicjalizację schematu i `SELECT 1` przed nasłuchem serwera; to potwierdza udany startup z bazą, ale nie jest tym samym co ręczne pobranie odpowiedzi JSON z `/api/health`.
+- Po deployu `dep-dc62pgd6e07s73ckgm40` Render potwierdził `deploy_ended: succeeded`, a log aplikacji potwierdził udany start po inicjalizacji bazy i nasłuch na porcie 10000. Kod `db.init()` wykonuje inicjalizację schematu i `SELECT 1` przed nasłuchem serwera; to potwierdza udany startup z bazą, ale nie jest tym samym co ręczne pobranie odpowiedzi JSON z `/api/health`.
 - Bezpośredni GET `/api/health` nie został potwierdzony przez narzędzia audytowe (publiczny URL nie był osiągalny w podglądzie web); brak request-logu dla tego endpointu. W dniu odbioru należy wykonać ręczny smoke test.
 - Zewnętrzny read-only query do PostgreSQL został zablokowany przez pustą allowlistę IP. To bezpieczne ustawienie; nie otwierać bazy do `0.0.0.0/0`.
 - Log startowy z 29.11.2026 nadal zgłasza `[recovery.mail] configured: no`. Brevo HTTPS transport jest zaimplementowany, ale klucz API i nadawca nie zostały skonfigurowane; rzeczywista dostawa e-mail i reset PIN-u/hasła nie są potwierdzone.
@@ -216,17 +216,17 @@ Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują st
 - CSP w aktualnej gałęzi pozostaje `Report-Only` i nadal dopuszcza `'unsafe-inline'`; nie jest egzekwowaną ochroną przed XSS. PR #9 z odbiornikiem raportów CSP pozostaje oddzielnym Draft PR i nie jest częścią potwierdzonego stagingu.
 - Projekt retencji i model ograniczonego powiązania ankiet nadal nie są zatwierdzone przez szkołę/IOD. Treść odpowiedzi i osobny znacznik udziału mogą umożliwić wnioskowanie o autorze; nie wolno obiecywać pełnej anonimowości.
 
-### 9.6. Testy na commit bazowy
+### 9.6. Testy na aktualnym HEAD
 
-Dla aktualnego kodowego commitu `340bf0b25dafd28d5ac169a9ae86992412cb05b0` oba workflow GitHub Actions zakończyły się sukcesem 29.11.2026:
-- PostgreSQL backend workflow run `46266299827`: `npm run check`, `npm test`, raport i próg podatności, testy integracyjne na PostgreSQL 16, build produkcyjnego obrazu Docker.
-- Admin bootstrap workflow run `46266299664`: kontrola składni i test utworzenia administratora oraz ochrony istniejącego konta.
+Dla aktualnego kodowego commitu `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e` oba workflow GitHub Actions zakończyły się sukcesem 29.11.2026:
+- PostgreSQL backend workflow run `46267240386`: kontrola składni, `npm test` na PostgreSQL 16, raport i próg podatności oraz build produkcyjnego obrazu Docker.
+- Admin bootstrap workflow run `46267240395`: kontrola składni i test utworzenia administratora oraz ochrony istniejącego konta.
 - W `npm test` zaliczono 20/20 testów (0 nieudanych), w tym integrację PostgreSQL, backup utilities, admin bootstrap, Brevo mailer, testy MFA library i PWA.
 - `npm audit` w tym uruchomieniu wykazał 0 znanych podatności w zależnościach.
 
 Wyniki CI nie potwierdzają rzeczywistej dostawy Brevo, ręcznego logowania w przeglądarce, instalacji na urządzeniach, świeżego backupu Render ani bezpośredniego GET `/api/health`.
 
-**Wniosek aktualny:** staging pozostaje środowiskiem testowym. Brak gotowości do szerokiego pilotażu i do danych prawdziwych do czasu zamknięcia limiterów na nowym commicie, bezpośredniego smoke testu, konfiguracji recovery, świeżego backupu oraz formalnej akceptacji szkoły/IOD. Nie scalać Draft PR #7 ani #9 automatycznie i nie wdrażać do `main`.
+**Wniosek aktualny:** staging pozostaje środowiskiem testowym. Limiter kohortowy i aktualne testy automatyczne są już zaliczone na HEAD. Brak gotowości do danych prawdziwych do czasu bezpośredniego smoke testu, konfiguracji recovery, świeżego backupu oraz formalnej akceptacji szkoły/IOD. Nie scalać Draft PR #7 ani #9 automatycznie i nie wdrażać do `main`.
 
 
 ### 9.7. Uwagi do próby 110 jednoczesnych aktywacji
