@@ -52,6 +52,9 @@ const SESSION_MS = 12 * 60 * 60 * 1000; // 12 h for a non-persistent browser ses
 const REMEMBER_SESSION_MS = 30 * 24 * 60 * 60 * 1000; // explicit Remember me: 30 days
 const APP_SECRET = process.env.APP_SECRET || 'development-only-change-me';
 const isProd = process.env.NODE_ENV === 'production';
+if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32)) {
+  throw new Error('Production configuration error: APP_SECRET must be explicitly configured and contain at least 32 characters.');
+}
 const ADMIN_MFA_LOGIN_TTL_SECONDS = 5 * 60;
 const ADMIN_MFA_SETUP_TTL_SECONDS = 10 * 60;
 const ADMIN_MFA_MAX_ATTEMPTS = 5;
