@@ -872,7 +872,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     });
     const lockedStudentCode = 'STU-LOCKED-CHECK-001';
     await db.prepare(
-      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?)"
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
     ).run('Uczeń zablokowany test', '1C', null, lockedStudentCode, pinHash, Math.floor(Date.now() / 1000));
     await db.prepare('UPDATE users SET locked_until=? WHERE login_code=?')
       .run(Math.floor(Date.now() / 1000) + 600, lockedStudentCode);
