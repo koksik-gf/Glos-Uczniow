@@ -481,13 +481,21 @@ async function feedbackForClient(form, userId, viewerRole) {
     category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.anonymous ? 0 : form.points, archived: Number(form.archived) === 1,
     anonymous: !!form.anonymous, questions, done, results };
 }
-async function eventForClient(event, userId, admin) {
-  const registrations = await db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
-    FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id);
+async function eventForClient(event, userId, viewerRole) {
+  const admin = viewerRole === 'admin';
+  const council = viewerRole === 'council';
+  // Read registration identities only for the administrator; council receives aggregate counts only.
+  const registrations = admin ? await db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
+    FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id) : [];
   const joined = !!await db.prepare('SELECT 1 FROM event_registrations WHERE event_id=? AND user_id=?').get(event.id, userId);
-  const registrationCount = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id)).n);
+  const rawRegistrationCount = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id)).n);
+  const registrationCount = council && rawRegistrationCount < 5 ? 0 : rawRegistrationCount;
   const feedbackAgg = await db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg FROM event_feedback WHERE event_id=?').get(event.id);
-  const feedback = event.feedback_enabled ? { avg: feedbackAgg.count ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0, count: Number(feedbackAgg.count) } : null;
+  const feedbackCount = Number(feedbackAgg.count || 0);
+  const feedback = event.feedback_enabled ? {
+    avg: (!council || feedbackCount >= 5) && feedbackCount ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0,
+    count: council && feedbackCount < 5 ? 0 : feedbackCount,
+  } : null;
   return { id: event.id, title: event.title, date: event.date, time: event.time, place: event.place, desc: event.description,
     capacity: event.capacity, joined, status: event.status === 'open' ? 'Otwarte' : 'Zamknięte', archived: Number(event.archived) === 1, feedback,
     registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : Array.from({length: registrationCount}, () => ({ name: '', class: '' })) };
@@ -509,7 +517,7 @@ async function buildWorkspace(user) {
   const submittedIds = (await db.prepare('SELECT form_id FROM feedback_submission_marks WHERE user_id=?').all(user.id)).map(x => x.form_id);
   const myIdeaIds = (await db.prepare('SELECT id FROM ideas WHERE user_id=?').all(user.id)).map(x => x.id);
   const myEventIds = (await db.prepare('SELECT event_id FROM event_registrations WHERE user_id=?').all(user.id)).map(x => x.event_id);
-  const events = await Promise.all(eventRows.map(e => eventForClient(e, user.id, admin)));
+  const events = await Promise.all(eventRows.map(e => eventForClient(e, user.id, user.role)));
   const surveys = await Promise.all(surveysRows.map(s => surveyForClient(s, user.id, user.role)));
   const feedbackForms = await Promise.all(feedbackRows.map(f => feedbackForClient(f, user.id, user.role)));
   // Public workspace data must not expose stable author IDs. The UI only needs
