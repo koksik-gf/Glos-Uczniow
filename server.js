@@ -544,7 +544,7 @@ async function buildWorkspace(user) {
       (SELECT COUNT(*) FROM event_registrations er WHERE er.user_id=u.id) AS registrations,
       (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks,
       u.registration_completed_at AS registrationCompletedAt,
-      COALESCE((SELECT cm.active FROM council_memberships cm WHERE cm.user_id=u.id),0) AS councilMember
+      COALESCE((SELECT cm.active FROM council_memberships cm WHERE cm.user_id=u.id),0) AS "councilMember"
       FROM users u WHERE u.role='student' ORDER BY u.class_name,u.display_name`).all() : [];
   const pointLog = admin ? await db.prepare('SELECT p.*,u.display_name AS name,u.class_name AS class FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200').all() : await db.prepare('SELECT * FROM points_log WHERE user_id=? ORDER BY created_at DESC').all(user.id);
   const audit = admin ? await db.prepare('SELECT a.id,a.user_id,a.action,a.entity_type,a.entity_id,a.created_at,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
