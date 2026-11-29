@@ -634,9 +634,38 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const ordinaryFeedbackMark = await db.prepare('SELECT created_at FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(ordinaryFeedbackForm.data.id, studentB);
     assert.ok(Number(ordinaryFeedbackMark.created_at) > 0, 'Nieanonimowy formularz zachowuje znacznik czasu.');
 
+    // A survey with any free-text question must not expose aggregates to council,
+    // even when a choice question appears first and the response cohort reaches five.
+    const mixedFreeTextSurvey = await db.prepare(
+      "INSERT INTO surveys(title,description,anonymous,points,status,questions_json,created_by) VALUES(?,?,1,0,'active',?,?)"
+    ).run(
+      'Ankieta mieszana — test prywatności',
+      'Fikcyjna ankieta z pytaniem wyboru i tekstowym.',
+      JSON.stringify([
+        { id: 'q-choice-first', type: 'single', label: 'Wybór', required: true, options: ['A', 'B'] },
+        { id: 'q-free-text-second', type: 'text', label: 'Dodatkowa wypowiedź', required: false },
+      ]),
+      adminId
+    );
+    for (let responseIndex = 0; responseIndex < 5; responseIndex += 1) {
+      await db.prepare(
+        'INSERT INTO survey_votes(survey_id,user_id,answers_json,created_at) VALUES(?,NULL,?,?)'
+      ).run(
+        mixedFreeTextSurvey.lastInsertRowid,
+        JSON.stringify([
+          { questionId: 'q-choice-first', answer: 'A' },
+          { questionId: 'q-free-text-second', answer: 'FIKCYJNA-ODPOWIEDZ-' + responseIndex },
+        ]),
+        Math.floor(Date.now() / 1000)
+      );
+    }
+
     // Council data is pseudonymized/minimized: no voter lists, respondent text, names, classes, or small-group counts.
     const councilPrivacyState = await request('/api/state', { cookie: councilCookie });
     assert.equal(councilPrivacyState.response.status, 200);
+    const councilMixedSurvey = councilPrivacyState.data.surveys.find(item => Number(item.id) === Number(mixedFreeTextSurvey.lastInsertRowid));
+    assert.deepEqual(councilMixedSurvey?.votes, {}, 'Samorząd nie może otrzymywać agregatów ankiety zawierającej pytanie otwarte.');
+    assert.equal(councilMixedSurvey?.voteCount, 0, 'Samorząd nie może otrzymywać liczby odpowiedzi ankiety z pytaniem otwartym.');
     const councilOrdinarySurvey = councilPrivacyState.data.surveys.find(item => Number(item.id) === Number(ordinarySurvey.data.id));
     assert.deepEqual(councilOrdinarySurvey?.votes, {}, 'Samorząd nie powinien otrzymać wyników ankiety przy grupie mniejszej niż pięć osób.');
     assert.deepEqual(councilOrdinarySurvey?.voters, [], 'Samorząd nie może otrzymywać listy głosujących.');
