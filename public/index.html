@@ -941,11 +941,11 @@ function toggleMobileMore(){
 }
 function mobileAccountPanel(){
  const preview=state.mode==='preview';
- const accountName=preview?(state.student.name||'Uczeń'):state.role==='admin'?'Panel samorządu':(state.student.name||'Uczeń');
- const accountMeta=preview?'PODGLĄD UCZNIA':state.role==='admin'?'KONTO ADMINISTRATORA':'UCZEŃ • KLASA '+(state.student.class||'—');
+ const accountName=preview?(state.student.name||'Uczeń'):state.role==='admin'?'Administrator':state.role==='council'?'Samorząd':(state.student.name||'Uczeń');
+ const accountMeta=preview?'PODGLĄD UCZNIA':state.role==='admin'?'KONTO ADMINISTRATORA':state.role==='council'?'KONTO SAMORZĄDU':'UCZEŃ • KLASA '+(state.student.class||'—');
  const action=preview?'exitStudentPreview()':'logout()';
  const actionLabel=preview?'Zakończ podgląd':'Wyloguj';
- const initial=preview?'U':state.role==='admin'?'S':String(accountName||'U').trim().charAt(0).toUpperCase();
+ const initial=preview?'U':(state.role==='admin'||state.role==='council')?'S':String(accountName||'U').trim().charAt(0).toUpperCase();
  const previewButton=state.role==='admin'&&!preview?'<button class="mobile-preview-button" type="button" onclick="previewStudent()">Podgląd ucznia</button>':'';
  return `<section class="mobile-account-panel" aria-label="Panel konta"><div class="mobile-account-identity"><div class="mobile-account-avatar">${esc(initial)}</div><div class="mobile-account-copy"><span>${accountMeta}</span><b>${esc(accountName)}</b><small>Głos Uczniów • SLO7</small></div></div><div class="mobile-account-actions">${previewButton}<button class="btn logout-button" type="button" onclick="${action}" aria-label="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 17l5-5-5-5M15 12H3M12 3h7v18h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${actionLabel}</span></button>${pwaInstallButton(true)}</div></section>`;
 }
@@ -995,7 +995,7 @@ function surveysPage(){
  });
  return layout(`<div class="card"><div class="row"><div><b>Centrum ankiet</b><p class="muted">${admin?(rootAdmin?'Administrator ma pełny podgląd ankiet. Samorząd widzi wyłącznie wyniki zbiorcze.':'Panel Samorządu: wyniki zbiorcze bez list osób i danych klasowych.'):'Tu znajdziesz aktywne ankiety Samorządu Uczniowskiego.'}</p></div>${rootAdmin?'<span class="tag green">PANEL ADMINISTRATORA</span>':state.role==='council'?'<span class="tag green">PANEL SAMORZĄDU</span>':''}</div></div>
  <div class="section-head"><h2>${admin?'Wszystkie ankiety':'Aktywne ankiety'}</h2>${admin?'<button class="btn red" onclick="newSurvey()">＋ Nowa ankieta</button>':''}</div>
- <div class="grid grid2">${cards.join('')}</div>`, 'Ankiety', admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
+ <div class="grid grid2">${cards.join('')}</div>`, 'Ankiety', rootAdmin?'PANEL ADMINISTRATORA':admin?'PANEL SAMORZĄDU':'GŁOS UCZNIÓW');
 }
 
 
@@ -1145,7 +1145,7 @@ function feedbackPage(){
  <div class="section-head"><h2>${admin?'Formularze w systemie':'Formularze dla uczniów'}</h2>${admin?'<button class="btn red" onclick="newFeedback()">＋ Utwórz odpowiedź zwrotną</button>':''}</div>
  <div class="grid grid2">${filtered.map(f=>rootAdmin?feedbackCardAdmin(f):state.role==='council'?feedbackCardCouncil(f):feedbackCardStudent(f)).join('')||'<div class="card"><b>Brak formularzy w tym widoku.</b><p class="muted">Zmień filtr albo poczekaj, aż Samorząd opublikuje nowy formularz.</p></div>'}</div>
  ${admin?'<div class="notice" style="margin-top:15px">W tym module umieszczaj większe ankiety opinii, konsultacje i formularze po wydarzeniach. Zwykłe szybkie głosowania pozostają w „Ankietach”.</div>':'<div class="notice" style="margin-top:15px">Duże konsultacje i opinie po wydarzeniach znajdziesz właśnie tutaj.</div>'}
- `,'Odpowiedzi zwrotne',admin?'PANEL ADMINISTRATORA':'GŁOS UCZNIÓW');
+ `,'Odpowiedzi zwrotne',rootAdmin?'PANEL ADMINISTRATORA':admin?'PANEL SAMORZĄDU':'GŁOS UCZNIÓW');
 }
 
 
