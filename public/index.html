@@ -1112,6 +1112,7 @@ function feedbackCardAdmin(f){
 function registrationsPage(){eventFilter=isCouncilManager()?'with-signups':'mine';state.page='events';return eventsPage();}
 
 function eventRegistrants(id){
+ if(state.role!=='admin'){toast('Lista uczestników jest dostępna wyłącznie administratorowi.');return;}
  const e=state.events.find(x=>x.id===id); if(!e)return;
  const regs=e.registrations||[];
  const byClass={};
@@ -1377,6 +1378,7 @@ function adminSurveyStats(id){
  `);
 }
 function adminSurveyVoters(id){
+ if(state.role!=='admin'){toast('Lista głosujących jest dostępna wyłącznie administratorowi.');return;}
  const s=state.surveys.find(x=>x.id===id);
  if(s.anonymous){adminAnonymousInfo(id);return;}
  openModal('Kto oddał głos — ankieta zwykła',`
@@ -1399,8 +1401,9 @@ function adminAnonymousInfo(id){
  `);
 }
 function adminEventView(id){
+ const rootAdmin=state.role==='admin';
  const e=state.events.find(x=>x.id===id);
- openModal('Podgląd wydarzenia — administrator',`
+ openModal('Podgląd wydarzenia',`
    <div class="notice">TRYB PODGLĄDU • To jest dokładny widok informacji, które widzi uczeń, uzupełniony o narzędzia administracyjne.</div>
    <h3>${esc(e.title)}</h3>
    <p>${esc(e.desc)}</p>
@@ -1410,7 +1413,7 @@ function adminEventView(id){
     <div class="mini-stat"><span class="muted">Miejsce</span><b style="font-size:14px">${esc(e.place)}</b></div>
     <div class="mini-stat"><span class="muted">Zapisy</span><b style="font-size:14px">${(e.registrations||[]).length}/${e.capacity||'∞'}</b></div>
    </div>
-   <div class="admin-tools"><button class="btn red" onclick="adminFeedbackView(${id})">⭐ Otwórz feedback</button><button class="btn ghost" onclick="eventAttendees(${id})">👤 Zobacz zapisy</button></div>
+   <div class="admin-tools"><button class="btn red" onclick="adminFeedbackView(${id})">⭐ Otwórz feedback</button>${rootAdmin?`<button class="btn ghost" onclick="eventAttendees(${id})">👤 Zobacz zapisy</button>`:''}</div>
  `);
 }
 function eventAttendees(id){eventRegistrants(id)}
@@ -1458,7 +1461,7 @@ function questionPreview(q,idx){
 }
 function adminFeedbackFormView(id){
  const f=state.feedbackForms.find(x=>x.id===id);if(!f)return;
- openModal('Podgląd formularza — administrator',`<div class="notice">TRYB PODGLĄDU • Tak wygląda formularz dla ucznia.</div><div class="row"><span class="tag red">${esc(f.category||'Konsultacje')}</span><span class="tag ${f.status==='Aktywna'?'green':'red'}">${esc(f.status)}</span></div><h3>${esc(f.title)}</h3><p class="muted">${esc(f.description)}</p><div class="feedback-meta">${f.questions.length} pytań • +${f.points} pkt${f.relatedEvent?` • wydarzenie: ${esc(f.relatedEvent)}`:''}</div><div class="question-list">${f.questions.map(questionPreview).join('')}</div><div class="admin-tools"><button class="btn red" onclick="adminFeedbackStats(${id})">📊 Otwórz wyniki</button><button class="btn ghost" onclick="editFeedback(${id})">✏️ Edytuj</button></div>`);
+ openModal('Podgląd formularza',`<div class="notice">TRYB PODGLĄDU • Tak wygląda formularz dla ucznia.</div><div class="row"><span class="tag red">${esc(f.category||'Konsultacje')}</span><span class="tag ${f.status==='Aktywna'?'green':'red'}">${esc(f.status)}</span></div><h3>${esc(f.title)}</h3><p class="muted">${esc(f.description)}</p><div class="feedback-meta">${f.questions.length} pytań • +${f.points} pkt${f.relatedEvent?` • wydarzenie: ${esc(f.relatedEvent)}`:''}</div><div class="question-list">${f.questions.map(questionPreview).join('')}</div><div class="admin-tools"><button class="btn red" onclick="adminFeedbackStats(${id})">📊 Otwórz wyniki</button><button class="btn ghost" onclick="editFeedback(${id})">✏️ Edytuj</button></div>`);
 }
 function adminFeedbackStats(id){
  const f=state.feedbackForms.find(x=>x.id===id),r=f?.results||{responses:0,avg:0,classBreakdown:{},answers:{}};if(!f)return;
