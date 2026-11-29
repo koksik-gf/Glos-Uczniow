@@ -1194,6 +1194,7 @@ function renderPinResetView(token){document.getElementById('root').innerHTML=`<d
 
 let loginRole='student';
 let loginPending=false;
+let adminMfaPending=null;
 
 function togglePinVisibility(){
  const input=document.getElementById('pin');
@@ -1287,6 +1288,81 @@ function renderLogin(){
  </div>`;
 }
 
+function showAdminMfaMessage(message,type='error'){
+ const box=document.getElementById('adminMfaMessage');
+ if(!box)return;
+ box.textContent=message||'Nie udało się potwierdzić logowania.';
+ box.hidden=false;
+ box.className='auth-message '+(type==='info'?'is-info':'is-error');
+}
+
+function renderAdminMfa(){
+ const setup=adminMfaPending&&adminMfaPending.mfaSetupRequired===true;
+ const secret=setup?String(adminMfaPending.totpSecret||''):'';
+ const stepTitle=setup?'Skonfiguruj dodatkowe zabezpieczenie':'Potwierdź logowanie administratora';
+ const intro=setup
+  ?'To pierwsze logowanie po włączeniu obowiązkowego MFA. Dodaj konto do aplikacji uwierzytelniającej, a następnie wpisz aktualny kod.'
+  :'Wpisz sześciocyfrowy kod z aplikacji uwierzytelniającej. Możesz też użyć jednorazowego kodu awaryjnego.';
+ const setupPanel=setup
+  ? '<div class="notice" style="margin:16px 0"><b>Dodaj konto do aplikacji uwierzytelniającej</b><p class="muted" style="margin:8px 0">W aplikacji wybierz ręczne dodanie konta (TOTP), nazwę „Głos Uczniów SLO7” i wprowadź ten klucz:</p><p style="font-size:17px;letter-spacing:.12em;word-break:break-all"><code id="adminMfaSecret">'+esc(secret)+'</code></p><button class="btn ghost" type="button" onclick="copyText(document.getElementById(\\'adminMfaSecret\\').textContent)">Kopiuj klucz konfiguracji</button><p class="muted" style="margin-top:10px">Typ: TOTP · 6 cyfr · zmiana kodu co 30 sekund · SHA-1</p></div>'
+  : '';
+ document.getElementById('root').innerHTML='<div class="login auth-page"><div class="auth-layout"><aside class="auth-story" aria-label="Głos Uczniów SLO7"><div class="auth-brand"><div class="logo-mark" aria-hidden="true">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 · szkolna platforma</small></div></div><div class="auth-story-main"><span class="auth-kicker">BEZPIECZNY DOSTĘP</span><h1>Chronimy <em>konto administratora.</em></h1><p>Drugi składnik zabezpiecza konto nawet wtedy, gdy hasło zostanie ujawnione.</p><div class="auth-feature-list"><div class="auth-feature"><span>01</span><b>Hasło administratora</b></div><div class="auth-feature"><span>02</span><b>Kod jednorazowy TOTP</b></div><div class="auth-feature"><span>03</span><b>Sesja po weryfikacji</b></div></div></div><div class="auth-story-footer"><span>GŁOS UCZNIÓW · SLO7</span><span class="auth-story-orbit" aria-hidden="true">7</span></div></aside><main class="auth-content"><div class="auth-intro"><span class="auth-kicker">WERYFIKACJA DWUETAPOWA</span><h2>'+stepTitle+'</h2><p>'+intro+'</p></div>'+setupPanel+'<form class="form auth-form" onsubmit="completeAdminMfa(event)" novalidate><label for="adminMfaCode">'+(setup?'Kod potwierdzający z aplikacji':'Kod z aplikacji lub kod awaryjny')+'<input class="auth-control" id="adminMfaCode" name="code" type="text" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="39" placeholder="'+(setup?'Wpisz 6 cyfr':'6 cyfr lub kod awaryjny')+'" required></label><button class="btn red auth-submit" id="adminMfaSubmitButton" type="submit"><span id="adminMfaSubmitLabel">'+(setup?'Włącz MFA i zakończ logowanie':'Potwierdź i zaloguj się')+'</span><span aria-hidden="true">→</span></button><div id="adminMfaMessage" class="auth-message is-error" role="alert" aria-live="assertive" hidden></div></form><div class="auth-links"><span class="muted">'+(setup?'Klucz jest wyświetlany tylko podczas tej konfiguracji.':'Kody awaryjne można wykorzystać tylko jeden raz.')+'</span></div><button class="auth-register" type="button" onclick="cancelAdminMfa()">Wróć do logowania</button><div class="auth-footer"><span>Głos Uczniów · SLO7</span><span>Nie udostępniaj kodów nikomu.</span></div></main></div></div>';
+}
+
+async function completeAdminMfa(e){
+ e.preventDefault();
+ if(loginPending||!adminMfaPending)return;
+ const code=document.getElementById('adminMfaCode')?.value.trim()||'';
+ if(!code)return;
+ const setup=adminMfaPending.mfaSetupRequired===true;
+ const challengeToken=adminMfaPending.challengeToken;
+ const button=document.getElementById('adminMfaSubmitButton');
+ const label=document.getElementById('adminMfaSubmitLabel');
+ const message=document.getElementById('adminMfaMessage');
+ loginPending=true;
+ if(button)button.disabled=true;
+ if(button)button.setAttribute('aria-busy','true');
+ if(label)label.textContent='Weryfikowanie kodu…';
+ if(message)message.hidden=true;
+ try{
+  const result=await api(setup?'/api/login/mfa/setup/confirm':'/api/login/mfa',{method:'POST',body:{challengeToken:challengeToken,code:code}});
+  adminMfaPending=null;
+  if(setup){
+   const codes=Array.isArray(result.recoveryCodes)?result.recoveryCodes:[];
+   const list=codes.map((item,index)=>'<div class="item"><span>'+(index+1)+'.</span><code>'+esc(item)+'</code></div>').join('');
+   document.getElementById('root').innerHTML='<div class="login auth-page"><div class="auth-layout"><aside class="auth-story"><div class="auth-brand"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 · szkolna platforma</small></div></div><div class="auth-story-main"><span class="auth-kicker">KONFIGURACJA ZAKOŃCZONA</span><h1>Konto jest <em>zabezpieczone.</em></h1><p>Drugi składnik został potwierdzony. Zachowaj kody awaryjne na wypadek utraty dostępu do aplikacji uwierzytelniającej.</p></div></aside><main class="auth-content"><div class="auth-intro"><span class="auth-kicker">KODY AWARYJNE</span><h2>Zapisz je teraz</h2><p>Każdy kod można wykorzystać tylko raz. Kody nie będą ponownie wyświetlane po opuszczeniu tego ekranu.</p></div><div class="notice" style="margin:16px 0"><b>Przechowuj je w bezpiecznym miejscu.</b><div class="muted" style="margin-top:6px">Nie wysyłaj ich w wiadomości, nie zapisuj w publicznym dokumencie i nie udostępniaj innym osobom.</div></div><div class="list" id="adminRecoveryCodeList">'+list+'</div><button class="btn ghost" type="button" style="width:100%;margin-top:14px" onclick="copyText(Array.from(document.querySelectorAll(\\'#adminRecoveryCodeList code\\')).map(node=>node.textContent).join(\\'\\n\\'))">Kopiuj wszystkie kody</button><button class="btn red" type="button" style="width:100%;margin-top:12px" onclick="finishAdminMfa()">Otwórz panel administratora</button></main></div></div>';
+   return;
+  }
+  await finishAdminMfa();
+ }catch(err){
+  showAdminMfaMessage(err.message||'Nie udało się potwierdzić kodu. Spróbuj ponownie.');
+ }finally{
+  loginPending=false;
+  const currentButton=document.getElementById('adminMfaSubmitButton');
+  const currentLabel=document.getElementById('adminMfaSubmitLabel');
+  if(currentButton){currentButton.disabled=false;currentButton.removeAttribute('aria-busy')}
+  if(currentLabel)currentLabel.textContent=setup?'Włącz MFA i zakończ logowanie':'Potwierdź i zaloguj się';
+ }
+}
+
+async function finishAdminMfa(){
+ try{
+  serverAvailable=true;
+  await refreshWorkspace(false);
+  state.page='dash';
+  state.mode='normal';
+  render();
+ }catch(err){
+  document.getElementById('root').innerHTML='<div class="login auth-page"><main class="auth-content"><div class="auth-intro"><h2>Weryfikacja zakończona</h2><p>Sesja administratora została utworzona, ale nie udało się pobrać panelu.</p></div><div class="auth-message is-error">'+esc(err.message||'Nie udało się odczytać danych panelu.')+'</div><button class="btn red" type="button" onclick="finishAdminMfa()">Ponów otwarcie panelu</button></main></div>';
+ }
+}
+
+function cancelAdminMfa(){
+ adminMfaPending=null;
+ loginRole='admin';
+ renderLogin();
+}
+
 function openStudentRegistration(){if(loginRole!=='student'){toast('Rejestracja jest dostępna dla uczniów.');return}openModal('Zarejestruj konto ucznia',`<p class="muted">Użyj kodu przydzielonego przez szkołę. Ustaw własny PIN i podaj e-mail, do którego masz dostęp — na ten adres będziesz otrzymywać przypomnienie kodu i link do zmiany PIN-u.</p><form class="form" onsubmit="registerStudent(event)"><label for="regCode">Kod ucznia<input id="regCode" autocomplete="one-time-code" required minlength="6" maxlength="48" placeholder="Kod otrzymany od szkoły"></label><label for="regPin">Utwórz PIN (6–12 cyfr)<input id="regPin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wybierz własny PIN"></label><label for="regPinConfirm">Powtórz PIN<input id="regPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz ten sam PIN ponownie"></label><label for="regEmail">Twój e-mail<input id="regEmail" type="email" autocomplete="email" required maxlength="254" placeholder="Adres, do którego masz dostęp"></label><label for="regEmailConfirm">Powtórz e-mail<input id="regEmailConfirm" type="email" autocomplete="email" required maxlength="254" placeholder="Wpisz ten sam adres ponownie"></label><button class="btn red" type="submit">Aktywuj konto</button></form><div id="registrationMessage" role="status" aria-live="polite"></div><div class="notice">Nie udostępniaj kodu ucznia innym osobom. Po aktywacji możesz logować się przydzielonym kodem albo e-mailem przypisanym do konta — zawsze z tym samym PIN-em.</div>`)}
 async function registerStudent(e){e.preventDefault();const box=document.getElementById('registrationMessage');const code=document.getElementById('regCode').value.trim(),pin=document.getElementById('regPin').value.trim(),pinConfirm=document.getElementById('regPinConfirm').value.trim(),email=document.getElementById('regEmail').value.trim(),emailConfirm=document.getElementById('regEmailConfirm').value.trim();if(pin!==pinConfirm){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">PIN-y nie są identyczne.</div>';return}if(email.toLowerCase()!==emailConfirm.toLowerCase()){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Adresy e-mail nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Aktywowanie konta…</p>';try{const r=await api('/api/register-student',{method:'POST',body:{code,pin,email,emailConfirm}});closeModal();renderLogin();const codeInput=document.getElementById('code');if(codeInput)codeInput.value=code;openModal('Konto aktywowane',`<div class="success">${esc(r.message)}</div><p class="muted">Twój kod ucznia wpisaliśmy w formularzu logowania. Możesz też użyć e-maila przypisanego do konta. W obu przypadkach zalogujesz się tym samym PIN-em.</p><button class="btn red" style="width:100%" onclick="closeModal();document.getElementById('pin')?.focus()">Przejdź do logowania</button>`)}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
 function forgotPin(){const admin=loginRole==='admin';openModal('Odzyskaj dostęp',`<p class="muted">${admin?'Podaj e-mail administratora przypisany do konta. Na ten adres wyślemy jednorazowy link do ustawienia nowego hasła.':'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.'}</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpEmail">${admin?'E-mail administratora':'E-mail przypisany do konta'}<input id="rpEmail" type="email" autocomplete="email" required maxlength="254" placeholder="${admin?'Adres e-mail administratora':'Adres użyty podczas rejestracji'}"></label><button class="btn red" type="submit">Wyślij link resetujący</button></form><div id="recoveryPinMessage" role="status" aria-live="polite"></div><div class="notice">Link będzie jednorazowy i wygaśnie po 30 minutach. Administrator ustawia nowe hasło, a uczeń PIN. Nie wysyłamy danych logowania w wiadomości e-mail.</div>`)}
@@ -1308,7 +1384,12 @@ async function login(e){
   const message=document.getElementById('loginMessage');
   if(message)message.hidden=true;
   try {
-   await api('/api/login',{method:'POST',body});
+   const result=await api('/api/login',{method:'POST',body});
+   if(loginRole==='admin'&&(result.mfaSetupRequired||result.mfaRequired)){
+    adminMfaPending=result;
+    renderAdminMfa();
+    return;
+   }
    serverAvailable=true;
    await refreshWorkspace(false);
    state.page=state.role==='admin'?'dash':'start';
