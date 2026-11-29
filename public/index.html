@@ -1171,7 +1171,7 @@ async function regenerateAdminMfaCodes(e){
  try{
   const result=await api('/api/admin/mfa/recovery-codes/regenerate',{method:'POST',body:{code:input.value.trim()}});
   const list=result.recoveryCodes.map((code)=>'<div class="item"><code>'+esc(code)+'</code></div>').join('');
-  box.innerHTML='<div class="success">'+esc(result.message)+'</div><div class="notice" style="margin-top:12px">Zapisz ten zestaw teraz. Kody nie będą ponownie wyświetlane.</div><div class="list" id="adminMfaRegeneratedCodes">'+list+'</div><button class="btn ghost" type="button" style="width:100%;margin-top:12px" onclick="copyText(Array.from(document.getElementById(\\'adminMfaRegeneratedCodes\\').querySelectorAll(\\'code\\')).map(node=>node.textContent).join(String.fromCharCode(10)))">Kopiuj nowe kody</button>';
+  box.innerHTML='<div class="success">'+esc(result.message)+'</div><div class="notice" style="margin-top:12px">Zapisz ten zestaw teraz. Kody nie będą ponownie wyświetlane.</div><div class="list" id="adminMfaRegeneratedCodes">'+list+'</div><button class="btn ghost" type="button" style="width:100%;margin-top:12px" onclick="copyText(Array.from(document.getElementById(\'adminMfaRegeneratedCodes\').querySelectorAll(\'code\')).map(node=>node.textContent).join(String.fromCharCode(10)))">Kopiuj nowe kody</button>';
   if(input)input.disabled=true;
  }catch(err){
   box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">'+esc(err.message)+'</div>';
