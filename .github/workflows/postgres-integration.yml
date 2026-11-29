@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - feat/postgres-backend-migration
+      - feat/council-role-permissions
 
 permissions:
   contents: read
