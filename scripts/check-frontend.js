@@ -182,8 +182,9 @@ if (!server.includes("if (roleIn === 'admin')") ||
     !server.includes("DELETE FROM admin_mfa WHERE user_id=?")) {
   throw new Error('Backend login simplification check failed: old administrator MFA material must be cleaned after a successful PIN login.');
 }
-if (!server.includes("const persistent = user.role === 'student' && rememberMe === true")) {
-  throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
+if (!server.includes("const persistent = effectiveRole === 'student' && rememberMe === true") ||
+    !server.includes("const { effectiveRole = user.role, ...auditDetails } = sessionOptions")) {
+  throw new Error('Backend session check failed: Remember me must be restricted to effective student accounts; administrator and council sessions must remain short-lived.');
 }
 if (!server.includes("recoveryEmailProvider === 'brevo'") ||
     !recoveryMailer.includes("https://api.brevo.com/v3/smtp/email")) {
