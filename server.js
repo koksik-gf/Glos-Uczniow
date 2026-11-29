@@ -368,16 +368,18 @@ async function logAudit(userId, action, entityType, entityId, details = {}) {
   await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
 }
 
-async function createAuthenticatedSession(user, rememberMe = false, auditDetails = {}) {
-  // Administrator sessions always expire within 12 hours; long-lived sessions are students-only.
-  const persistent = user.role === 'student' && rememberMe === true;
+async function createAuthenticatedSession(user, rememberMe = false, sessionOptions = {}) {
+  const { effectiveRole = user.role, ...auditDetails } = sessionOptions;
+  // Only ordinary student accounts may opt into a longer remembered session.
+  // Council members have management permissions and must use the administrator-length session.
+  const persistent = effectiveRole === 'student' && rememberMe === true;
   const ttlMs = persistent ? REMEMBER_SESSION_MS : SESSION_MS;
   const token = crypto.randomBytes(32).toString('hex');
   const now = Math.floor(Date.now() / 1000);
   await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
     .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000));
   await logAudit(user.id, 'login', 'account', user.id, {
-    role: user.role,
+    role: effectiveRole,
     rememberMe: persistent,
     ...auditDetails,
   });
