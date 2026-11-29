@@ -826,6 +826,58 @@ app.post('/api/login/mfa/setup/confirm', adminMfaLimiter, sameOrigin, async (req
   });
 });
 
+app.post('/api/admin/mfa/recovery-codes/regenerate',
+  auth, requirePermission('accounts:manage'), sameOrigin, adminMfaLimiter,
+  async (req, res) => {
+    const submittedCode = bodyText(req.body?.code, 6);
+    if (!/^\\d{6}$/.test(submittedCode)) {
+      return res.status(400).json({ message: 'Wpisz aktualny sześciocyfrowy kod TOTP.' });
+    }
+
+    const recoveryCodes = generateRecoveryCodes(10);
+    const result = await db.transaction(async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const lockSuffix = db.isPostgres ? ' FOR UPDATE' : '';
+      const mfa = await db.prepare(
+        'SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1' + lockSuffix
+      ).get(req.user.id);
+      if (!mfa) return { ok: false };
+
+      let matchedStep = null;
+      try {
+        matchedStep = verifyTotp(decryptSecret(mfa, APP_SECRET), submittedCode);
+      } catch (error) {
+        console.error('[auth.mfa] recovery-code rotation could not verify secret:', error.message);
+      }
+      if (matchedStep === null || matchedStep <= Number(mfa.last_used_step || 0)) {
+        return { ok: false };
+      }
+
+      await db.prepare('UPDATE admin_mfa SET last_used_step=? WHERE user_id=?')
+        .run(matchedStep, req.user.id);
+      await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(req.user.id);
+      for (const recoveryCode of recoveryCodes) {
+        await db.prepare('INSERT INTO admin_mfa_recovery_codes(user_id,code_hash) VALUES(?,?)')
+          .run(req.user.id, hashRecoveryCode(recoveryCode, APP_SECRET));
+      }
+      await logAudit(req.user.id, 'admin_mfa_recovery_codes_regenerated', 'account', req.user.id, {
+        method: 'totp',
+        recoveryCodeCount: recoveryCodes.length,
+      });
+      return { ok: true, recoveryCodes };
+    }).immediate();
+
+    if (!result.ok) {
+      return res.status(401).json({ message: 'Kod TOTP jest nieprawidłowy lub został już użyty. Nie zmieniono kodów awaryjnych.' });
+    }
+    return res.json({
+      ok: true,
+      recoveryCodes: result.recoveryCodes,
+      message: 'Wydano nowy zestaw kodów. Wszystkie poprzednie kody awaryjne zostały unieważnione.',
+    });
+  }
+);
+
 app.post('/api/login/mfa', adminMfaLimiter, sameOrigin, async (req, res) => {
   const challengeToken = adminMfaChallengeToken(req.body?.challengeToken);
   const submitted = bodyText(req.body?.code, 64);
