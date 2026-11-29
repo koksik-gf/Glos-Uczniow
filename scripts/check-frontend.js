@@ -53,8 +53,8 @@ if (!html.includes('OGRANICZONE POWIĄZANIE')) {
 if (!html.includes('nie jest gwarancją pełnej anonimowości') && !html.includes('nie gwarantuje pełnej anonimowości')) {
   throw new Error('Frontend privacy check failed: limits of anonymity must be disclosed.');
 }
-if (!html.includes("state.role==='admin'?'Panel samorządu':esc(state.student.name)")) {
-  throw new Error('Frontend security check failed: student name in the layout must be HTML-escaped.');
+if (!html.includes("state.role==='admin'?'Administrator':state.role==='council'?'Samorząd':esc(state.student.name)")) {
+  throw new Error('Frontend security check failed: student account name must remain HTML-escaped for every role.');
 }
 if (!html.includes('<b>${esc(k)}</b>')) {
   throw new Error('Frontend security check failed: feedback class names must be HTML-escaped.');
@@ -113,20 +113,37 @@ if (!server.includes('configuredPassword.length < 12') || !server.includes('BOOT
   throw new Error('Backend security check failed: bootstrap administrator password must require 12–128 characters.');
 }
 const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
+const adminPermissionForRoute = (route) => {
+  if (route.startsWith('/api/admin/students')) return 'accounts:manage';
+  if (route.startsWith('/api/admin/surveys')) return 'surveys:manage';
+  if (route.startsWith('/api/admin/events')) return 'events:manage';
+  if (route.startsWith('/api/admin/feedback')) return 'feedback:manage';
+  if (route.startsWith('/api/admin/archive')) return 'content:archive';
+  if (route.startsWith('/api/admin/ideas')) return 'ideas:manage';
+  if (route.startsWith('/api/admin/impact')) return 'impact:manage';
+  return null;
+};
 for (const [, method, route, middleware] of mutatingRoutes) {
   if (route.startsWith('/api/admin/')) {
-    for (const required of ['auth', "role('admin')", 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} must include ${required}.`);
+    const permission = adminPermissionForRoute(route);
+    if (!permission) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' has no declared permission mapping.');
+    const permissionGuard = "requirePermission('" + permission + "')";
+    for (const required of ['auth', permissionGuard, 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' must include ' + required + '.');
     }
   } else if (route.startsWith('/api/student/')) {
-    for (const required of ['auth', "role('student')", 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} must include ${required}.`);
+    for (const required of ['auth', "requirePermission('student:participate')", 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' must include ' + required + '.');
     }
   } else if (route === '/api/logout') {
     for (const required of ['auth', 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: POST ${route} must include ${required}.`);
+      if (!middleware.includes(required)) throw new Error('Security check failed: POST ' + route + ' must include ' + required + '.');
     }
   }
+}
+const permissionModule = fs.readFileSync(path.join(__dirname, '..', 'lib', 'permissions.js'), 'utf8');
+for (const required of ["admin: Object.freeze(['*'])", "'events:manage'", "'surveys:manage'", "'feedback:manage'", "'ideas:manage'", "'impact:manage'", "'student:participate'"]) {
+  if (!permissionModule.includes(required)) throw new Error('RBAC check failed: missing permission declaration ' + required);
 }
 const dockerIgnore = fs.readFileSync(path.join(__dirname, '..', '.dockerignore'), 'utf8');
 for (const required of ['.env', '.env.*', '!.env.example', 'data/', 'backups/', '*.dump', '*.sqlite', '.git/', 'node_modules/']) {
@@ -165,8 +182,9 @@ if (!server.includes("if (roleIn === 'admin')") ||
     !server.includes("DELETE FROM admin_mfa WHERE user_id=?")) {
   throw new Error('Backend login simplification check failed: old administrator MFA material must be cleaned after a successful PIN login.');
 }
-if (!server.includes("const persistent = user.role === 'student' && rememberMe === true")) {
-  throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
+if (!server.includes("const persistent = effectiveRole === 'student' && rememberMe === true") ||
+    !server.includes("const { effectiveRole = user.role, ...auditDetails } = sessionOptions")) {
+  throw new Error('Backend session check failed: Remember me must be restricted to effective student accounts; administrator and council sessions must remain short-lived.');
 }
 if (!server.includes("recoveryEmailProvider === 'brevo'") ||
     !recoveryMailer.includes("https://api.brevo.com/v3/smtp/email")) {
