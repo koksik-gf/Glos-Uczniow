@@ -830,7 +830,7 @@ app.post('/api/admin/mfa/recovery-codes/regenerate',
   auth, requirePermission('accounts:manage'), sameOrigin, adminMfaLimiter,
   async (req, res) => {
     const submittedCode = bodyText(req.body?.code, 6);
-    if (!/^\\d{6}$/.test(submittedCode)) {
+    if (!/^\d{6}$/.test(submittedCode)) {
       return res.status(400).json({ message: 'Wpisz aktualny sześciocyfrowy kod TOTP.' });
     }
 
