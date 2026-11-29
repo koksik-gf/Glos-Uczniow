@@ -126,17 +126,18 @@ const adminPermissionForRoute = (route) => {
 for (const [, method, route, middleware] of mutatingRoutes) {
   if (route.startsWith('/api/admin/')) {
     const permission = adminPermissionForRoute(route);
-    if (!permission) throw new Error(\`Security check failed: \${method.toUpperCase()} \${route} has no declared permission mapping.\`);
-    for (const required of ['auth', \`requirePermission('\${permission}')\`, 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(\`Security check failed: \${method.toUpperCase()} \${route} must include \${required}.\`);
+    if (!permission) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' has no declared permission mapping.');
+    const permissionGuard = "requirePermission('" + permission + "')";
+    for (const required of ['auth', permissionGuard, 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' must include ' + required + '.');
     }
   } else if (route.startsWith('/api/student/')) {
     for (const required of ['auth', "requirePermission('student:participate')", 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(\`Security check failed: \${method.toUpperCase()} \${route} must include \${required}.\`);
+      if (!middleware.includes(required)) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' must include ' + required + '.');
     }
   } else if (route === '/api/logout') {
     for (const required of ['auth', 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(\`Security check failed: POST \${route} must include \${required}.\`);
+      if (!middleware.includes(required)) throw new Error('Security check failed: POST ' + route + ' must include ' + required + '.');
     }
   }
 }
