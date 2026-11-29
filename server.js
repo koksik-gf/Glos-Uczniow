@@ -744,7 +744,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
 app.post('/api/login/mfa/setup/confirm', adminMfaLimiter, sameOrigin, async (req, res) => {
   const challengeToken = adminMfaChallengeToken(req.body?.challengeToken);
   const submittedCode = bodyText(req.body?.code, 6);
-  if (!challengeToken || !/^\\d{6}$/.test(submittedCode)) {
+  if (!challengeToken || !/^\d{6}$/.test(submittedCode)) {
     return res.status(400).json({ message: 'Wpisz sześciocyfrowy kod z aplikacji uwierzytelniającej.' });
   }
 
@@ -847,7 +847,7 @@ app.post('/api/login/mfa', adminMfaLimiter, sameOrigin, async (req, res) => {
     }
 
     let method = null;
-    if (/^\\d{6}$/.test(submitted)) {
+    if (/^\d{6}$/.test(submitted)) {
       let matchedStep = null;
       try {
         const secret = decryptSecret(mfa, APP_SECRET);
