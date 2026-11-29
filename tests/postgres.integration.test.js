@@ -218,7 +218,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       method: 'POST', cookie: councilCookie,
       body: { title: 'Rezultat samorządu', description: 'Opis testowy', status: 'W TRAKCIE' },
     });
-    assert.equal(councilImpact.response.status, 200, 'Samorząd powinien móc publikować rezultaty.');
+    assert.equal(councilImpact.response.status, 201, 'Samorząd powinien móc publikować rezultaty.');
     const manageableIdeaId = (await db.prepare(
       'INSERT INTO ideas(title,description,category,user_id) VALUES(?,?,?,?)'
     ).run('Pomysł do zarządzania', 'Pomysł testowy ucznia', 'Kluby', studentA)).lastInsertRowid;
