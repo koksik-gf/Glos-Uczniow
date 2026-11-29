@@ -213,16 +213,32 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       .get(adminId, hashRecoveryCode(adminRecoveryCodes[0], process.env.APP_SECRET));
     assert.ok(usedRecovery?.used_at, 'Po użyciu kod awaryjny musi zostać unieważniony.');
 
-    await request('/api/logout', { method: 'POST', cookie: adminCookie, body: {} });
-    const reusedCodeChallenge = await request('/api/login', {
+    // Recovery-code rotation requires an authenticated admin session and a fresh TOTP step.
+    const rotationTotp = generateTotp(totpSecret, (Math.floor(Date.now() / 30000) + 1) * 30000);
+    const rotation = await request('/api/admin/mfa/recovery-codes/regenerate', {
+      method: 'POST', cookie: adminCookie, body: { code: rotationTotp },
+    });
+    assert.equal(rotation.response.status, 200, `Rotacja kodów wymaga świeżego TOTP: ${JSON.stringify(rotation.data)}`);
+    const rotatedRecoveryCodes = rotation.data.recoveryCodes;
+    assert.equal(rotatedRecoveryCodes.length, 10);
+    assert.notDeepEqual(rotatedRecoveryCodes, adminRecoveryCodes, 'Rotacja powinna wydać nowy zestaw kodów.');
+
+    // Every code from the previous set is invalid after rotation; a new code is still one-use.
+    const rotatedChallenge = await request('/api/login', {
       method: 'POST',
       body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456' },
     });
-    const reusedRecovery = await request('/api/login/mfa', {
+    const oldSetCode = await request('/api/login/mfa', {
       method: 'POST',
-      body: { challengeToken: reusedCodeChallenge.data.challengeToken, code: adminRecoveryCodes[0] },
+      body: { challengeToken: rotatedChallenge.data.challengeToken, code: adminRecoveryCodes[1] },
     });
-    assert.equal(reusedRecovery.response.status, 401, 'Kod awaryjny po użyciu musi być odrzucany.');
+    assert.equal(oldSetCode.response.status, 401, 'Rotacja musi unieważnić także niewykorzystane kody z poprzedniego zestawu.');
+    const newSetCode = await request('/api/login/mfa', {
+      method: 'POST',
+      body: { challengeToken: rotatedChallenge.data.challengeToken, code: rotatedRecoveryCodes[0] },
+    });
+    assert.equal(newSetCode.response.status, 200, 'Nowy kod awaryjny powinien działać po rotacji.');
+    adminCookie = newSetCode.response.headers.get('set-cookie').split(';', 1)[0];
 
     const legacyAdminLogin = await request('/api/login', {
       method: 'POST',
