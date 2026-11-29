@@ -112,7 +112,7 @@ if (!server.includes('adminPassword.length < 6') || !server.includes('!/^\\d{6,1
 if (!server.includes('configuredPassword.length < 12') || !server.includes('BOOTSTRAP_ADMIN_PASSWORD')) {
   throw new Error('Backend security check failed: bootstrap administrator password must require 12–128 characters.');
 }
-const mutatingRoutes = [...server.matchAll(/app\\.(post|put|patch|delete)\\(['"](\\/api\\/[^'"]+)['"],([\\s\\S]*?)=>\\s*\\{/g)];
+const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
 const adminPermissionForRoute = (route) => {
   if (route.startsWith('/api/admin/students')) return 'accounts:manage';
   if (route.startsWith('/api/admin/surveys')) return 'surveys:manage';
@@ -126,17 +126,17 @@ const adminPermissionForRoute = (route) => {
 for (const [, method, route, middleware] of mutatingRoutes) {
   if (route.startsWith('/api/admin/')) {
     const permission = adminPermissionForRoute(route);
-    if (!permission) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} has no declared permission mapping.`);
-    for (const required of ['auth', `requirePermission('${permission}')`, 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} must include ${required}.`);
+    if (!permission) throw new Error(\`Security check failed: \${method.toUpperCase()} \${route} has no declared permission mapping.\`);
+    for (const required of ['auth', \`requirePermission('\${permission}')\`, 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error(\`Security check failed: \${method.toUpperCase()} \${route} must include \${required}.\`);
     }
   } else if (route.startsWith('/api/student/')) {
     for (const required of ['auth', "requirePermission('student:participate')", 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} must include ${required}.`);
+      if (!middleware.includes(required)) throw new Error(\`Security check failed: \${method.toUpperCase()} \${route} must include \${required}.\`);
     }
   } else if (route === '/api/logout') {
     for (const required of ['auth', 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: POST ${route} must include ${required}.`);
+      if (!middleware.includes(required)) throw new Error(\`Security check failed: POST \${route} must include \${required}.\`);
     }
   }
 }
