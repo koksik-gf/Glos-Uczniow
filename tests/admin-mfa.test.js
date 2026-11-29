@@ -52,7 +52,8 @@ test('sekret TOTP jest szyfrowany AES-256-GCM i wykrywa modyfikację', () => {
     secret_tag: encrypted.secretTag,
   }, APP_SECRET), secret);
 
-  const tampered = { ...encrypted, secretCiphertext: encrypted.secretCiphertext.slice(0, -1) + 'A' };
+  const changedFirstCharacter = encrypted.secretCiphertext[0] === 'A' ? 'B' : 'A';
+  const tampered = { ...encrypted, secretCiphertext: changedFirstCharacter + encrypted.secretCiphertext.slice(1) };
   assert.throws(() => decryptSecret({
     secret_ciphertext: tampered.secretCiphertext,
     secret_iv: tampered.secretIv,

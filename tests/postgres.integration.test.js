@@ -393,6 +393,20 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const ordinaryVoteMark = await db.prepare('SELECT created_at FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(ordinarySurvey.data.id, studentB);
     assert.ok(Number(ordinaryVoteMark.created_at) > 0, 'Ankieta zwykła zachowuje znacznik czasu udziału.');
 
+    const invalidCalendarDate = await request('/api/admin/events', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { title: 'Nieprawidłowa data', date: '2026-02-30', time: '15:00', place: 'Aula' },
+    });
+    assert.equal(invalidCalendarDate.response.status, 400, 'Nieistniejąca data kalendarzowa musi zostać odrzucona.');
+
+    const invalidClockTime = await request('/api/admin/events', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { title: 'Nieprawidłowa godzina', date: '2026-11-20', time: '24:00', place: 'Aula' },
+    });
+    assert.equal(invalidClockTime.response.status, 400, 'Godzina spoza zakresu 00:00–23:59 musi zostać odrzucona.');
+
     const event = await request('/api/admin/events', {
       method: 'POST',
       cookie: adminCookie,
