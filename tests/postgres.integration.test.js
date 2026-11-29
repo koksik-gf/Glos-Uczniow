@@ -1093,6 +1093,41 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const revokedStudent = finalAdminStateForRoles.data.students.find(item => Number(item.id) === Number(councilStudent));
     assert.equal(Number(revokedStudent?.councilMember), 0, 'Administrator powinien widzieć odebraną rolę.');
     
+
+    // Pending accounts cannot be promoted; disabling an account revokes council membership permanently.
+    const pendingCouncilGrant = await request('/api/admin/students/' + studentC + '/council-role', {
+      method: 'PATCH', cookie: adminCookie, body: { enabled: true },
+    });
+    assert.equal(pendingCouncilGrant.response.status, 409, 'Nieaktywowane konto nie może otrzymać roli samorządu.');
+
+    const councilRegrant = await request('/api/admin/students/' + councilStudent + '/council-role', {
+      method: 'PATCH', cookie: adminCookie, body: { enabled: true },
+    });
+    assert.equal(councilRegrant.response.status, 200);
+    const councilBeforeDeactivation = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-TEST-004', pin: '123456' },
+    });
+    assert.equal(councilBeforeDeactivation.data.user.role, 'council');
+    const councilCookieBeforeDeactivation = councilBeforeDeactivation.response.headers.get('set-cookie').split(';', 1)[0];
+    const deactivateCouncilAccount = await request('/api/admin/students/' + councilStudent + '/active', {
+      method: 'PATCH', cookie: adminCookie, body: { active: false },
+    });
+    assert.equal(deactivateCouncilAccount.response.status, 200);
+    const inactiveMembership = await db.prepare('SELECT active,revoked_at FROM council_memberships WHERE user_id=?').get(councilStudent);
+    assert.equal(Number(inactiveMembership.active), 0, 'Dezaktywacja konta musi automatycznie odebrać członkostwo samorządu.');
+    assert.ok(Number(inactiveMembership.revoked_at) > 0);
+    const inactiveCouncilSession = await request('/api/state', { cookie: councilCookieBeforeDeactivation });
+    assert.equal(inactiveCouncilSession.response.status, 401, 'Dezaktywacja musi unieważnić sesję członka samorządu.');
+    const reactivateCouncilAccount = await request('/api/admin/students/' + councilStudent + '/active', {
+      method: 'PATCH', cookie: adminCookie, body: { active: true },
+    });
+    assert.equal(reactivateCouncilAccount.response.status, 200);
+    const ordinaryAfterReactivation = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-TEST-004', pin: '123456' },
+    });
+    assert.equal(ordinaryAfterReactivation.data.user.role, 'student',
+      'Ponowna aktywacja konta nie może samoczynnie przywrócić odebranych uprawnień samorządu.');
+
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
