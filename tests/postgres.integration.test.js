@@ -179,7 +179,11 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(mfaChallenge.response.headers.get('set-cookie'), null, 'Przed MFA serwer nie może wydać cookie sesyjnego.');
     const mfaRecord = await db.prepare('SELECT * FROM admin_mfa WHERE user_id=?').get(adminId);
     const totpSecret = decryptSecret(mfaRecord, process.env.APP_SECRET);
-    const firstTotp = generateTotp(totpSecret);
+    const firstStep = Math.max(
+      Math.floor(Date.now() / 30000),
+      Number(mfaRecord.last_used_step || 0) + 1
+    );
+    const firstTotp = generateTotp(totpSecret, firstStep * 30000);
     const totpLogin = await request('/api/login/mfa', {
       method: 'POST',
       body: { challengeToken: mfaChallenge.data.challengeToken, code: firstTotp },
@@ -213,8 +217,13 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       .get(adminId, hashRecoveryCode(adminRecoveryCodes[0], process.env.APP_SECRET));
     assert.ok(usedRecovery?.used_at, 'Po użyciu kod awaryjny musi zostać unieważniony.');
 
-    // Recovery-code rotation requires an authenticated admin session and a fresh TOTP step.
-    const rotationTotp = generateTotp(totpSecret, (Math.floor(Date.now() / 30000) + 1) * 30000);
+    // Recovery-code rotation requires an authenticated admin session and a step newer than the last accepted TOTP.
+    const latestMfaRecord = await db.prepare('SELECT last_used_step FROM admin_mfa WHERE user_id=?').get(adminId);
+    const rotationStep = Math.max(
+      Math.floor(Date.now() / 30000),
+      Number(latestMfaRecord.last_used_step || 0) + 1
+    );
+    const rotationTotp = generateTotp(totpSecret, rotationStep * 30000);
     const rotation = await request('/api/admin/mfa/recovery-codes/regenerate', {
       method: 'POST', cookie: adminCookie, body: { code: rotationTotp },
     });
@@ -1277,6 +1286,30 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     });
     assert.equal(ordinaryAfterReactivation.data.user.role, 'student',
       'Ponowna aktywacja konta nie może samoczynnie przywrócić odebranych uprawnień samorządu.');
+
+    // Five incorrect second-factor submissions must trigger the durable 15-minute account lockout.
+    await request('/api/logout', { method: 'POST', cookie: adminCookie, body: {} });
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      const failedFactorChallenge = await request('/api/login', {
+        method: 'POST',
+        body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456' },
+      });
+      assert.equal(failedFactorChallenge.response.status, 200);
+      assert.equal(failedFactorChallenge.data.mfaRequired, true);
+      const invalidFactor = await request('/api/login/mfa', {
+        method: 'POST',
+        body: { challengeToken: failedFactorChallenge.data.challengeToken, code: 'NOT-A-VALID-CODE' },
+      });
+      assert.equal(invalidFactor.response.status, 401);
+    }
+    const lockedAdmin = await db.prepare('SELECT failed_attempts,locked_until FROM users WHERE id=?').get(adminId);
+    assert.ok(Number(lockedAdmin.failed_attempts) >= 5, 'Nieudane MFA musi zwiększać trwały licznik blokady konta.');
+    assert.ok(Number(lockedAdmin.locked_until) > Math.floor(Date.now() / 1000), 'Po pięciu błędach MFA konto powinno zostać czasowo zablokowane.');
+    const passwordCannotBypassMfaLock = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456' },
+    });
+    assert.equal(passwordCannotBypassMfaLock.response.status, 401, 'Samo poprawne hasło nie może ominąć blokady po błędnych próbach MFA.');
 
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
