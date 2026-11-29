@@ -38,8 +38,10 @@ Zmiana nie zmienia hasła administratora, nie resetuje konta i nie modyfikuje se
 ## 4. Utrata aplikacji uwierzytelniającej
 
 1. Użyj jednego niewykorzystanego kodu awaryjnego.
-2. Po zalogowaniu administrator powinien przeprowadzić zatwierdzoną procedurę odnowienia kodów awaryjnych, jeżeli odpowiedni ekran/API zostanie udostępniony w zatwierdzonej wersji.
-3. Jeżeli nie ma dostępu ani do aplikacji, ani do kodów awaryjnych, nie należy ręcznie kasować rekordów MFA w bazie bez formalnej autoryzacji i udokumentowania operacji. Należy przygotować kontrolowaną procedurę odzyskiwania przez uprawnionego operatora.
+2. Po zalogowaniu przejdź do **Bezpieczeństwo → Odnów kody awaryjne**.
+3. Wpisz świeży, niewykorzystany kod TOTP. Serwer odrzuci kod powtórzony lub nieaktualny.
+4. Po potwierdzeniu wszystkie dotychczasowe kody zostaną unieważnione, a nowy zestaw 10 kodów zostanie pokazany tylko raz. Zapisz go w bezpiecznym miejscu.
+5. Jeżeli nie ma dostępu ani do aplikacji, ani do kodów awaryjnych, nie należy ręcznie kasować rekordów MFA w bazie bez formalnej autoryzacji i udokumentowania operacji. Należy przeprowadzić kontrolowaną procedurę odzyskiwania przez uprawnionego operatora.
 
 Nie należy wyłączać MFA ani tworzyć sesji przez bezpośrednią edycję bazy.
 
@@ -54,7 +56,9 @@ Testy integracyjne PostgreSQL obejmują:
 - odrzucenie ponownego użycia kroku TOTP;
 - poprawny kod awaryjny tylko raz;
 - odrzucenie ponownego użycia kodu awaryjnego;
-- maksymalnie 12-godzinną sesję niezależnie od `rememberMe`.
+- maksymalnie 12-godzinną sesję niezależnie od `rememberMe`;
+- chronioną rotację kodów awaryjnych świeżym TOTP;
+- unieważnienie całego poprzedniego zestawu po rotacji i działanie nowego zestawu.
 
 Dodatkowo biblioteka `lib/admin-mfa.js` ma testy Base32, wektorów RFC 6238, generowania TOTP, szyfrowania AES-256-GCM i HMAC kodów awaryjnych.
 
