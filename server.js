@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const { createBrevoMailer } = require('./lib/brevo-mailer');
 const db = require('./db');
+const { isValidEventDateTime } = require('./lib/event-validation');
 
 // Use bcryptjs' asynchronous APIs for request-time work so a cohort of students
 // cannot block the Express event loop while passwords/PINs are being checked or hashed.
@@ -826,6 +827,7 @@ app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, writ
 app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), date=bodyText(req.body?.date,80), time=bodyText(req.body?.time,20), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
   if(title.length<2||!date||!time||place.length<2)return res.status(400).json({message:'Uzupełnij nazwę, datę, godzinę i miejsce.'});
+  if (!isValidEventDateTime(date, time)) return res.status(400).json({ message: 'Podaj prawidłową datę w formacie RRRR-MM-DD i godzinę w formacie HH:MM.' });
   try {
     // Zapis wydarzenia i wpisu w dzienniku muszą się udać razem albo zostać wycofane razem.
     const saveEvent=db.transaction(async () =>{
