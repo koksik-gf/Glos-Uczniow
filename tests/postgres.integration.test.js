@@ -666,6 +666,8 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const councilMixedSurvey = councilPrivacyState.data.surveys.find(item => Number(item.id) === Number(mixedFreeTextSurvey.lastInsertRowid));
     assert.deepEqual(councilMixedSurvey?.votes, {}, 'Samorząd nie może otrzymywać agregatów ankiety zawierającej pytanie otwarte.');
     assert.equal(councilMixedSurvey?.voteCount, 0, 'Samorząd nie może otrzymywać liczby odpowiedzi ankiety z pytaniem otwartym.');
+    assert.equal(JSON.stringify(councilPrivacyState.data).includes('FIKCYJNA-ODPOWIEDZ-'), false,
+      'Treści odpowiedzi otwartych nie mogą trafić do stanu samorządu.');
     const councilOrdinarySurvey = councilPrivacyState.data.surveys.find(item => Number(item.id) === Number(ordinarySurvey.data.id));
     assert.deepEqual(councilOrdinarySurvey?.votes, {}, 'Samorząd nie powinien otrzymać wyników ankiety przy grupie mniejszej niż pięć osób.');
     assert.deepEqual(councilOrdinarySurvey?.voters, [], 'Samorząd nie może otrzymywać listy głosujących.');
