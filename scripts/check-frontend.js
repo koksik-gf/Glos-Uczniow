@@ -114,6 +114,7 @@ if (!server.includes('configuredPassword.length < 12') || !server.includes('BOOT
 }
 const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
 const adminPermissionForRoute = (route) => {
+  if (route.startsWith('/api/admin/mfa')) return 'accounts:manage';
   if (route.startsWith('/api/admin/students')) return 'accounts:manage';
   if (route.startsWith('/api/admin/surveys')) return 'surveys:manage';
   if (route.startsWith('/api/admin/events')) return 'events:manage';
