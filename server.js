@@ -766,7 +766,7 @@ app.post('/api/login/mfa/setup/confirm', adminMfaLimiter, sameOrigin, async (req
     const user = await db.prepare(
       "SELECT * FROM users WHERE id=? AND role='admin' AND active=1" + lockSuffix
     ).get(challenge.user_id);
-    if (!user) {
+    if (!user || (user.locked_until && Number(user.locked_until) > now)) {
       await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(challenge.token_hash);
       return { ok: false };
     }
