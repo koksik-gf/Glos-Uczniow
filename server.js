@@ -827,7 +827,7 @@ app.post('/api/login/mfa/setup/confirm', adminMfaLimiter, sameOrigin, async (req
 });
 
 app.post('/api/admin/mfa/recovery-codes/regenerate',
-  auth, requirePermission('accounts:manage'), sameOrigin, adminMfaLimiter,
+  auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, adminMfaLimiter,
   async (req, res) => {
     const submittedCode = bodyText(req.body?.code, 6);
     if (!/^\d{6}$/.test(submittedCode)) {
