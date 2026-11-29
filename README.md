@@ -153,11 +153,13 @@ Baza zawiera dane osobowe kont i historię działań. Ogranicz dostęp do panelu
 
 ### Stan środowiska staging — 29.11.2026
 
-- Staging działa w Render na planie web `free`, jednej instancji, z automatycznym wdrażaniem wyłączonym. Usługi Free usypiają się po okresie bezczynności; nie należy traktować tego planu jako gotowego hostingu dla całej szkoły.
-- Usługa staging ma PostgreSQL 16 w statusie `available`; baza ma plan `0.1c-256mb` i prywatną, pustą allowlistę IP. Nie otwieraj jej publicznie.
-- Ostatni potwierdzony deploy bazowy: `dep-dc5kdpd6e07s73b3tq6g`, commit `95ca005fad3fa5388647c0b43f4bc602948dfef3`, status `live`. Auto-deploy stagingu jest wyłączony, więc commit w GitHub sam nie publikuje zmian.
-- Bezpośrednie sprawdzenie `/api/health` i ręczny test przeglądarkowy nie zostały potwierdzone w przeglądarce podczas audytu. Status deployu `live` nie zastępuje testu HTTP.
-- W tym stagingu odzyskiwanie e-mail nadal ma status `configured: no`; reset PIN-u i hasła linkiem nie jest obecnie gotowy.
-- Interfejs PWA i ikony są obecne, a test automatyczny sprawdza manifest, service worker i zasady niecache'owania API. Nie oznacza to ręcznego testu instalacji na prawdziwym iPhonie i Androidzie.
+- Staging: Render web `free`, jedna instancja, auto-deploy wyłączony. Usługa Free usypia się po 15 minutach bez ruchu; nie jest odpowiednim planem do całodziennej dostępności dla szkoły.
+- Baza: PostgreSQL 16, status `available`, plan `0.1c-256mb`, dysk 1 GB, prywatna pusta allowlista IP. Nie otwieraj jej publicznie.
+- Najnowszy deploy stagingu: `dep-dc62b2ou01pc73b0d0m0`, commit `340bf0b25dafd28d5ac169a9ae86992412cb05b0`, status `live`. Gałąź: `feat/postgres-backend-migration`; auto-deploy jest wyłączony.
+- Po starcie log potwierdził `db.init()` i rozpoczęcie nasłuchu na porcie 10000. `db.init()` wykonuje inicjalizację schematu oraz `SELECT 1`, więc wewnętrzna inicjalizacja połączenia z bazą zakończyła się przed startem serwera. Bezpośrednia odpowiedź JSON z `/api/health` nie została pobrana przez narzędzie audytowe; nie należy twierdzić, że ręczny GET został wykonany.
+- Próba zewnętrznego połączenia kontrolnego do PostgreSQL została odrzucona, ponieważ allowlista IP jest pusta. To prawidłowe ustawienie ochronne; nie należy dodawać `0.0.0.0/0`.
+- Log startowy z 29.11 nadal pokazuje `[recovery.mail] configured: no`; linkowe odzyskiwanie PIN-u i hasła pozostaje wyłączone.
+- Na commicie `340bf0b` CI potwierdziło `npm run check`, `npm test` (20/20 testów), `npm audit` (0 wykrytych podatności w raporcie) oraz build obrazu Docker. Test kohorty obejmuje 110 logowań i 110 aktywacji w 11 falach po 10 żądań z tego samego IP. Nie jest to test 110 równoczesnych transakcji.
+- Manifest, ikony, service worker i automatyczny test PWA istnieją. Ręczna instalacja i testy na fizycznym iPhonie oraz Androidzie nadal nie zostały wykonane.
 
 Nie udostępniaj prawdziwych danych uczniów przed spełnieniem blokad z raportu odbiorowego oraz uzyskaniem decyzji szkoły/IOD.

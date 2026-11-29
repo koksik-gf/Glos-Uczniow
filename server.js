@@ -30,6 +30,10 @@ function compareCredential(value, hash) {
   });
 }
 
+// Random dummy hash equalizes bcrypt work for missing, inactive, locked and unactivated accounts.
+// It is created once at startup, never from a request, and is never used to authenticate a user.
+const DUMMY_CREDENTIAL_HASH = bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), 12);
+
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const SESSION_MS = 12 * 60 * 60 * 1000; // 12 h for a non-persistent browser session
@@ -522,6 +526,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   const studentEmail = studentUsesEmail ? normEmail(studentIdentifier) : '';
   const studentCode = roleIn === 'student' && !studentUsesEmail ? normCode(studentIdentifier) : '';
   const loginFailureMessage = roleIn === 'admin' ? 'Nieprawidłowy e-mail lub hasło.' : 'Nieprawidłowy identyfikator lub PIN.';
+  const suppliedCredential = roleIn === 'admin' ? adminPassword : studentPin;
 
   if (!roleIn) return res.status(400).json({ message: 'Wybierz prawidłowy typ konta.' });
   if (roleIn === 'admin' && (!validEmail(adminEmail) || adminPassword.length < 6 || adminPassword.length > 128)) {
@@ -540,6 +545,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     const matches = await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND lower(email)=? ORDER BY id LIMIT 2").all(studentEmail);
     if (matches.length > 1) {
       console.warn('[auth.login] rejected: ambiguous_student_email');
+      await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
       return res.status(401).json({ message: loginFailureMessage });
     }
     user = matches[0] || null;
@@ -550,25 +556,29 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   // Log only coarse failure reasons. Never write credentials or identifiers to logs.
   if (!user) {
     console.warn('[auth.login] rejected: account_not_found');
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
     return res.status(401).json({ message: loginFailureMessage });
   }
   if (!user.active) {
     console.warn('[auth.login] rejected: account_inactive');
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
     return res.status(401).json({ message: loginFailureMessage });
   }
   if (user.role !== roleIn) {
     console.warn('[auth.login] rejected: wrong_account_type');
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
     return res.status(401).json({ message: loginFailureMessage });
   }
   if (user.locked_until && user.locked_until > now) {
     console.warn('[auth.login] rejected: account_locked');
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
     return res.status(401).json({ message: loginFailureMessage });
   }
   if (user.role === 'student' && !user.registration_completed_at) {
     console.warn('[auth.login] rejected: account_not_activated');
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
     return res.status(401).json({ message: loginFailureMessage });
   }
-  const suppliedCredential = roleIn === 'admin' ? adminPassword : studentPin;
   if (!(await compareCredential(suppliedCredential, user.pin_hash))) {
     console.warn(roleIn === 'admin' ? '[auth.login] rejected: invalid_password' : '[auth.login] rejected: invalid_pin');
     // Increment atomically: concurrent failed logins must not overwrite each other's counter.

@@ -1,6 +1,6 @@
 # Logowanie administratora i odzyskiwanie dostępu
 
-**Zakres:** bieżący staging `glos-uczniow-staging`, branch `feat/postgres-backend-migration`. Jednoetapowe logowanie administratora e-mail + hasło jest już obecne w deployu `dep-dc5kdpd6e07s73b3tq6g` (commit bazowy `95ca005fad3fa5388647c0b43f4bc602948dfef3`); nie jest to już wyłącznie zmiana oczekująca na PR #10. Aktualizacja limiterów współdzielonej sieci opisana poniżej jest zmianą kodową na gałęzi i wymaga osobnego wdrożenia stagingu.
+**Zakres:** aktualny staging `glos-uczniow-staging`, branch `feat/postgres-backend-migration`. Deploy `dep-dc62b2ou01pc73b0d0m0` (29.11.2026) jest `live` na commicie `340bf0b25dafd28d5ac169a9ae86992412cb05b0`. Administrator loguje się e-mailem i hasłem; uczniowie kodem lub przypisanym e-mailem i PIN-em.
 
 ## 1. Logowanie administratora — e-mail i hasło
 
@@ -55,16 +55,16 @@ Nie wklejaj klucza API ani hasła do czatu, issue ani repozytorium. Sam stan `re
 
 ## 4. Limity prób z jednej sieci szkolnej
 
-Na gałęzi `feat/postgres-backend-migration` limiter logowania i aktywacji ucznia jest ustawiony na maksymalnie 150 nieudanych żądań w ciągu 15 minut z jednego IP. Poprawne logowania i aktywacje nie obciążają tego limitu (`skipSuccessfulRequests`). Dodatkowo każde konto jest blokowane po 5 błędnych próbach na 15 minut; licznik jest przechowywany w PostgreSQL. Odpowiedź dla konta nieistniejącego, nieaktywowanego, zablokowanego i z błędnym PIN-em jest ujednolicona, aby nie ujawniać, czy identyfikator istnieje.
+Na gałęzi `feat/postgres-backend-migration` limiter logowania i aktywacji ucznia jest ustawiony na maksymalnie 150 nieudanych żądań w ciągu 15 minut z jednego IP. Poprawne logowania i aktywacje nie obciążają tego limitu (`skipSuccessfulRequests`). Dodatkowo każde konto jest blokowane po 5 błędnych próbach na 15 minut; licznik jest przechowywany w PostgreSQL. Odpowiedź dla konta nieistniejącego, nieaktywowanego, zablokowanego i z błędnym PIN-em jest ujednolicona. Dodatkowo odrzucane konta używają porównania bcrypt z losowym hashem o tym samym koszcie, aby ograniczyć wyciek przez różnice czasu odpowiedzi.
 
 Limit IP korzysta obecnie z pamięci procesu Express. Resetuje się po restarcie i nie współdzieli stanu pomiędzy wieloma instancjami. Przed skalowaniem lub uruchomieniem wielu instancji potrzebny będzie współdzielony magazyn limitów (np. Redis/Valkey). Obecnie usługa ma jedną instancję.
 
-W gałęzi dodano test integracyjny, w którym 110 kont testowych wykonuje logowania, a 110 innych kont przechodzi aktywację z jednego adresu IP — w 11 kontrolowanych falach po 10 żądań. Dzięki temu test obejmuje całą szkolną kohortę i współdzielony adres sieciowy, nie zakładając 110 równoczesnych transakcji przy puli PostgreSQL ograniczonej do 5 połączeń. Test musi przejść w CI przed wdrożeniem tej zmiany na staging.
+Na commicie `340bf0b` workflow PostgreSQL na GitHub Actions zakończył się sukcesem: test integracyjny potwierdził 110 logowań i 110 aktywacji z jednego IP w 11 falach po 10 żądań. Nie jest to dowód obsługi 110 równoczesnych transakcji; ograniczenie puli PostgreSQL do 5 połączeń pozostaje istotne.
 
 ## 5. Status odzyskiwania e-mail na stagingu
 
-W logach uruchomionej usługi najnowszy sprawdzony wpis z 28.11.2026 nadal zawiera `[recovery.mail] configured: no`. Transport Brevo jest w kodzie, ale staging nie ma aktywnej konfiguracji poczty. Upoważniona osoba musi ustawić `RECOVERY_EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` oraz prawidłowy `APP_BASE_URL` w Render Environment. Nie przekazuj klucza API w czacie ani repozytorium. Po konfiguracji wymagany jest rzeczywisty test dostarczenia wiadomości i jednorazowego resetu na kontach testowych.
+W logach uruchomionej usługi 29.11.2026 po deployu `dep-dc62b2ou01pc73b0d0m0` nadal występuje `[recovery.mail] configured: no`. Transport Brevo jest w kodzie, ale staging nie ma aktywnej konfiguracji poczty. Upoważniona osoba musi ustawić `RECOVERY_EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` oraz prawidłowy `APP_BASE_URL` w Render Environment. Nie przekazuj klucza API w czacie ani repozytorium. Po konfiguracji wymagany jest rzeczywisty test dostarczenia wiadomości i jednorazowego resetu na kontach testowych.
 
 ## 6. Granica wdrożenia
 
-Staging jest usługą testową na gałęzi `feat/postgres-backend-migration`, z wyłączonym auto-deploy. Ostatni potwierdzony deploy bazowy to `dep-dc5kdpd6e07s73b3tq6g` (commit `95ca005fad3fa5388647c0b43f4bc602948dfef3`). Zmiana kodu w GitHub nie zmienia automatycznie działającego stagingu. Każdy nowy deploy wymaga osobnego sprawdzenia statusu `live`, odpowiedzi `/api/health` i smoke testu w przeglądarce.
+Staging działa na gałęzi `feat/postgres-backend-migration`, z wyłączonym auto-deploy. Aktualny deploy to `dep-dc62b2ou01pc73b0d0m0` (commit `340bf0b25dafd28d5ac169a9ae86992412cb05b0`), status `live`. Po starcie log potwierdził inicjalizację bazy i nasłuch serwera; bezpośrednia odpowiedź JSON z `/api/health` oraz ręczny smoke test w przeglądarce nadal wymagają wykonania.

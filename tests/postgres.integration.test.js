@@ -870,10 +870,23 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       method: 'POST',
       body: { role: 'student', identifier: 'STU-DOES-NOT-EXIST-001', pin: '123456' },
     });
+    const lockedStudentCode = 'STU-LOCKED-CHECK-001';
+    await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?)"
+    ).run('Uczeń zablokowany test', '1C', null, lockedStudentCode, pinHash, Math.floor(Date.now() / 1000));
+    await db.prepare('UPDATE users SET locked_until=? WHERE login_code=?')
+      .run(Math.floor(Date.now() / 1000) + 600, lockedStudentCode);
+    const lockedAccountLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: lockedStudentCode, pin: '123456' },
+    });
     assert.equal(pendingAccountLogin.response.status, 401);
     assert.equal(unknownAccountLogin.response.status, 401);
+    assert.equal(lockedAccountLogin.response.status, 401);
     assert.deepEqual(pendingAccountLogin.data, unknownAccountLogin.data,
       'Konto nieaktywowane i nieistniejące muszą zwracać identyczną odpowiedź.');
+    assert.deepEqual(lockedAccountLogin.data, unknownAccountLogin.data,
+      'Konto zablokowane i nieistniejące muszą zwracać identyczną odpowiedź.');
 
     // A real school network can put the whole cohort behind one IP.
     // Use the production bcrypt cost to keep this a meaningful capacity test.
