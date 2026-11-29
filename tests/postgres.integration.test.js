@@ -173,6 +173,13 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(councilLogin.data.user.loginCode, null, 'Odpowiedź logowania samorządu nie może ujawniać kodu aktywacyjnego.');
     assert.equal(councilLogin.data.rememberMe, false, 'Samorząd nie może otrzymać wydłużonej sesji Remember me.');
     assert.ok(councilLogin.data.user.permissions.includes('events:manage'));
+    const ordinaryStudentRememberLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-TEST-001', pin: '123456', rememberMe: true },
+    });
+    assert.equal(ordinaryStudentRememberLogin.response.status, 200);
+    assert.equal(ordinaryStudentRememberLogin.data.user.role, 'student');
+    assert.equal(ordinaryStudentRememberLogin.data.rememberMe, true, 'Zwykły uczeń powinien zachować dobrowolną opcję dłuższej sesji.');
+    assert.ok(ordinaryStudentRememberLogin.data.user.permissions.includes('student:participate'));
     const councilCookie = councilLogin.response.headers.get('set-cookie').split(';', 1)[0];
 
     const councilState = await request('/api/state', { cookie: councilCookie });
