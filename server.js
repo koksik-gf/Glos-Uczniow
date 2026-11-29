@@ -817,17 +817,22 @@ app.patch('/api/admin/students/:id/council-role', auth, requirePermission('accou
   if (!Number.isSafeInteger(id) || id < 1 || typeof enabled !== 'boolean') {
     return res.status(400).json({ message: 'Nieprawidłowe żądanie zmiany roli samorządu.' });
   }
-  const student = await db.prepare("SELECT id,role,active,registration_completed_at FROM users WHERE id=?").get(id);
-  if (!student || student.role !== 'student') {
-    return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
-  }
-  if (enabled && (Number(student.active) !== 1 || !student.registration_completed_at)) {
-    return res.status(409).json({ message: 'Rola samorządu może być przyznana wyłącznie aktywnemu, zarejestrowanemu uczniowi.' });
-  }
-
   let changed = false;
+  let validationError = null;
   const now = Math.floor(Date.now() / 1000);
   await db.transaction(async () => {
+    // Lock the account row in PostgreSQL so a concurrent deactivation cannot race with a role grant.
+    // SQLite uses BEGIN IMMEDIATE for this transaction and therefore serializes competing writes.
+    const student = await db.prepare(`SELECT id,role,active,registration_completed_at FROM users WHERE id=?${db.isPostgres ? ' FOR UPDATE' : ''}`).get(id);
+    if (!student || student.role !== 'student') {
+      validationError = 'NOT_FOUND';
+      return;
+    }
+    if (enabled && (Number(student.active) !== 1 || !student.registration_completed_at)) {
+      validationError = 'NOT_ELIGIBLE';
+      return;
+    }
+
     const current = await db.prepare('SELECT active FROM council_memberships WHERE user_id=?').get(id);
     const isActive = Number(current?.active) === 1;
     if (enabled && !isActive) {
@@ -847,6 +852,13 @@ app.patch('/api/admin/students/:id/council-role', auth, requirePermission('accou
         'student_account', id, { role: 'council', active: enabled });
     }
   }).immediate();
+
+  if (validationError === 'NOT_FOUND') {
+    return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
+  }
+  if (validationError === 'NOT_ELIGIBLE') {
+    return res.status(409).json({ message: 'Rola samorządu może być przyznana wyłącznie aktywnemu, zarejestrowanemu uczniowi.' });
+  }
 
   return res.json({
     ok: true,
