@@ -156,6 +156,10 @@ for (const expected of [
   'function renderAdminMfa()',
   'async function completeAdminMfa(e)',
   'function cancelAdminMfa()',
+  'function adminSecurityPage()',
+  'function openAdminRecoveryCodeRotation()',
+  'async function regenerateAdminMfaCodes(e)',
+  "api('/api/admin/mfa/recovery-codes/regenerate'",
   'adminMfaPending',
   'id="adminMfaCode"',
   'Kopiuj wszystkie kody',
@@ -166,6 +170,7 @@ for (const expected of [
 for (const expected of [
   "app.post('/api/login/mfa'",
   "app.post('/api/login/mfa/setup/confirm'",
+  "app.post('/api/admin/mfa/recovery-codes/regenerate'",
   'createAdminMfaChallenge(',
   'verifyTotp(',
   'hashRecoveryCode(',
