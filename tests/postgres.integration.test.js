@@ -17,6 +17,7 @@ const bcrypt = require('bcryptjs');
 const { test } = require('node:test');
 const db = require('../db');
 const { app, processRecoveryMailQueue } = require('../server');
+const { decryptSecret, generateTotp } = require('../lib/admin-mfa');
 
 test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapisy', async () => {
   assert.equal(db.isPostgres, true, 'Test musi działać na PostgreSQL, a nie na lokalnym SQLite.');
@@ -80,6 +81,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       return { response, data };
     }
 
+    let adminRecoveryCodes = [];
     async function login(role, identifier) {
       const body = role === 'admin'
         ? { role, email: identifier, pin: '123456' }
@@ -88,13 +90,36 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       assert.equal(initial.response.status, 200, `Logowanie ${role} powinno się udać: ${JSON.stringify(initial.data)}`);
 
       if (role === 'admin') {
-        assert.equal(initial.data.mfaSetupRequired, undefined, 'pierwsze logowanie administratora nie może wymagać konfiguracji TOTP');
-        assert.equal(initial.data.mfaRequired, undefined, 'logowanie administratora nie może wymagać drugiego składnika');
-        assert.equal(initial.data.user.role, 'admin');
+        assert.equal(initial.response.headers.get('set-cookie'), null, 'Hasło administratora nie może samo utworzyć sesji.');
+        let confirmation;
+        if (initial.data.mfaSetupRequired) {
+          assert.ok(initial.data.challengeToken);
+          assert.match(initial.data.totpSecret, /^[A-Z2-7]{32}$/);
+          confirmation = await request('/api/login/mfa/setup/confirm', {
+            method: 'POST',
+            body: { challengeToken: initial.data.challengeToken, code: generateTotp(initial.data.totpSecret) },
+          });
+          assert.equal(confirmation.response.status, 200, `Pierwsze enrolment MFA powinno się udać: ${JSON.stringify(confirmation.data)}`);
+          adminRecoveryCodes = confirmation.data.recoveryCodes;
+          assert.equal(adminRecoveryCodes.length, 10, 'Enrolment powinien wydać 10 kodów awaryjnych tylko raz.');
+        } else {
+          assert.equal(initial.data.mfaRequired, true);
+          const mfa = await db.prepare('SELECT * FROM admin_mfa WHERE user_id=?').get(adminId);
+          const secret = decryptSecret(mfa, process.env.APP_SECRET);
+          confirmation = await request('/api/login/mfa', {
+            method: 'POST',
+            body: { challengeToken: initial.data.challengeToken, code: generateTotp(secret) },
+          });
+          assert.equal(confirmation.response.status, 200, `Drugi składnik powinien potwierdzić logowanie: ${JSON.stringify(confirmation.data)}`);
+        }
+        const setCookie = confirmation.response.headers.get('set-cookie');
+        assert.ok(setCookie, 'Cookie sesyjne powinno pojawić się dopiero po poprawnym MFA.');
+        assert.equal(setCookie.includes('Max-Age='), false, 'Sesja administratora nie może być utrwalona.');
+        return setCookie.split(';', 1)[0];
       }
 
       const setCookie = initial.response.headers.get('set-cookie');
-      assert.ok(setCookie, 'Serwer powinien wystawić cookie sesyjne bez dodatkowego etapu.');
+      assert.ok(setCookie, 'Logowanie ucznia powinno od razu utworzyć sesję.');
       return setCookie.split(';', 1)[0];
     }
 
@@ -120,29 +145,80 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       return { jobId: Number(info.id), rawToken };
     }
 
+    // Existing administrator sessions without an enrolled MFA factor are rejected after the rollout.
+    const legacySessionToken = crypto.randomBytes(32).toString('hex');
+    const legacySessionHash = crypto.createHash('sha256').update(legacySessionToken).digest('hex');
+    const legacySessionSignature = crypto.createHmac('sha256', process.env.APP_SECRET).update(legacySessionToken).digest('hex');
+    await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
+      .run(legacySessionHash, adminId, Math.floor(Date.now() / 1000) + 3600);
+    const legacySession = await request('/api/state', {
+      cookie: 'glos_session=' + legacySessionToken + '.' + legacySessionSignature,
+    });
+    assert.equal(legacySession.response.status, 401, 'Stara sesja administratora bez MFA nie może ominąć nowego wymogu.');
+
     let adminCookie = await login('admin', 'ADMIN@EXAMPLE.TEST');
     const adminState = await request('/api/state', { cookie: adminCookie });
-    assert.equal(adminState.response.status, 200, 'administrator should access the workspace immediately after e-mail and PIN');
+    assert.equal(adminState.response.status, 200, 'administrator should access the workspace only after TOTP enrolment.');
 
-    // Previous MFA endpoints are retired; administrator login is intentionally one step.
-    const retiredMfaStatus = await request('/api/admin/mfa/status', { cookie: adminCookie });
-    assert.equal(retiredMfaStatus.response.status, 404, 'admin MFA management endpoint must be retired');
-    const retiredMfaLogin = await request('/api/login/mfa', { method: 'POST', body: {} });
-    assert.equal(retiredMfaLogin.response.status, 404, 'admin second-factor login endpoint must be retired');
-
-    // Administrator sessions remain short-lived even if a client submits the student-only rememberMe flag.
     const adminLogout = await request('/api/logout', { method: 'POST', cookie: adminCookie, body: {} });
     assert.equal(adminLogout.response.status, 200);
-    const directAdminLogin = await request('/api/login', {
+
+    // Password success alone creates an MFA challenge, never a session; TOTP is one-time per time step.
+    const mfaChallenge = await request('/api/login', {
       method: 'POST',
       body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456', rememberMe: true },
     });
-    assert.equal(directAdminLogin.response.status, 200);
-    assert.equal(directAdminLogin.data.mfaSetupRequired, undefined);
-    assert.equal(directAdminLogin.data.mfaRequired, undefined);
-    assert.equal(directAdminLogin.response.headers.get('set-cookie').includes('Max-Age='), false,
+    assert.equal(mfaChallenge.response.status, 200);
+    assert.equal(mfaChallenge.data.mfaRequired, true);
+    assert.ok(mfaChallenge.data.challengeToken);
+    assert.equal(mfaChallenge.response.headers.get('set-cookie'), null, 'Przed MFA serwer nie może wydać cookie sesyjnego.');
+    const mfaRecord = await db.prepare('SELECT * FROM admin_mfa WHERE user_id=?').get(adminId);
+    const totpSecret = decryptSecret(mfaRecord, process.env.APP_SECRET);
+    const firstTotp = generateTotp(totpSecret);
+    const totpLogin = await request('/api/login/mfa', {
+      method: 'POST',
+      body: { challengeToken: mfaChallenge.data.challengeToken, code: firstTotp },
+    });
+    assert.equal(totpLogin.response.status, 200, `Poprawny TOTP powinien zalogować administratora: ${JSON.stringify(totpLogin.data)}`);
+    assert.equal(totpLogin.response.headers.get('set-cookie').includes('Max-Age='), false,
       'Sesja administratora nie może być utrwalona przez rememberMe.');
-    adminCookie = directAdminLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    adminCookie = totpLogin.response.headers.get('set-cookie').split(';', 1)[0];
+
+    // The just-used authenticator code must be rejected on a second challenge.
+    await request('/api/logout', { method: 'POST', cookie: adminCookie, body: {} });
+    const replayChallenge = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456' },
+    });
+    assert.equal(replayChallenge.data.mfaRequired, true);
+    const replayedTotp = await request('/api/login/mfa', {
+      method: 'POST',
+      body: { challengeToken: replayChallenge.data.challengeToken, code: firstTotp },
+    });
+    assert.equal(replayedTotp.response.status, 401, 'Ten sam krok TOTP nie może zostać użyty ponownie.');
+
+    // A recovery code succeeds once, then the same code is rejected on later challenges.
+    const recoveryLogin = await request('/api/login/mfa', {
+      method: 'POST',
+      body: { challengeToken: replayChallenge.data.challengeToken, code: adminRecoveryCodes[0] },
+    });
+    assert.equal(recoveryLogin.response.status, 200, `Kod awaryjny powinien działać jednokrotnie: ${JSON.stringify(recoveryLogin.data)}`);
+    adminCookie = recoveryLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    const usedRecovery = await db.prepare('SELECT used_at FROM admin_mfa_recovery_codes WHERE user_id=? AND code_hash=(SELECT code_hash FROM admin_mfa_recovery_codes WHERE user_id=? ORDER BY id LIMIT 1)')
+      .get(adminId, adminId);
+    assert.ok(usedRecovery?.used_at, 'Po użyciu kod awaryjny musi zostać unieważniony.');
+
+    await request('/api/logout', { method: 'POST', cookie: adminCookie, body: {} });
+    const reusedCodeChallenge = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456' },
+    });
+    const reusedRecovery = await request('/api/login/mfa', {
+      method: 'POST',
+      body: { challengeToken: reusedCodeChallenge.data.challengeToken, code: adminRecoveryCodes[0] },
+    });
+    assert.equal(reusedRecovery.response.status, 401, 'Kod awaryjny po użyciu musi być odrzucany.');
+
     const legacyAdminLogin = await request('/api/login', {
       method: 'POST',
       body: { role: 'admin', code: 'ADM-TEST-001', pin: '123456' },
