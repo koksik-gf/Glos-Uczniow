@@ -52,7 +52,7 @@ test('SQLite creates additive council memberships without widening or rebuilding
     assert.equal(Number(revoked.revoked_at), assignedAt + 1);
 
     // Keep the original account role constraint: council membership is a separate relation.
-    assert.throws(() => db.prepare(
+    await assert.rejects(db.prepare(
       "INSERT INTO users(display_name,role,login_code,pin_hash) VALUES(?,'council',?,?)"
     ).run('Nieprawidłowa rola', 'BAD-ROLE', 'fake-hash'), /CHECK constraint failed/);
 
