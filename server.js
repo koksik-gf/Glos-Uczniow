@@ -895,6 +895,11 @@ app.patch('/api/admin/students/:id/active', auth, requirePermission('accounts:ma
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
       await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
       await cancelPendingPinResetMessages(id, 'account_deactivated');
+       const membership = await db.prepare('SELECT active FROM council_memberships WHERE user_id=?').get(id);
+       if (Number(membership?.active) === 1) {
+         await db.prepare('UPDATE council_memberships SET active=0,revoked_at=? WHERE user_id=?').run(Math.floor(Date.now() / 1000), id);
+         await logAudit(req.user.id, 'revoked_council_role', 'student_account', id, { reason: 'account_deactivated' });
+       }
     }
     await logAudit(req.user.id,'updated','student_account',id,{active:!!active});
   }).immediate();
