@@ -154,58 +154,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 
-/* Mobile navigation drawer — desktop sidebar remains unchanged */
-.mobile-menu-toggle,.mobile-menu-close,.mobile-drawer-backdrop{display:none}
-.sidebar-logout{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));left:16px;right:16px}
-@media(max-width:900px){
-  html,body{max-width:100%;overflow-x:hidden}
-  .sidebar{
-    display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;
-    width:min(310px,86vw);height:100vh;height:100dvh;max-height:100dvh;
-    overflow-y:auto;overscroll-behavior:contain;
-    padding:calc(16px + env(safe-area-inset-top)) 16px calc(78px + env(safe-area-inset-bottom));
-    transform:translateX(-105%);transition:transform .22s ease;
-    z-index:61;box-shadow:0 12px 40px rgba(0,0,0,.18);border-right:1px solid var(--line);
-    visibility:hidden;pointer-events:none;
-  }
-  .sidebar.mobile-open{transform:translateX(0);visibility:visible;pointer-events:auto}
-  .sidebar .logo{padding:5px 0 22px;gap:10px}
-  .mobile-menu-close{
-    display:grid;place-items:center;flex:none;margin-left:auto;width:38px;height:38px;
-    border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);
-    font-size:25px;line-height:1;cursor:pointer
-  }
-  .sidebar-logout{bottom:calc(14px + env(safe-area-inset-bottom))}
-  .mobile-drawer-backdrop{
-    display:block;position:fixed;inset:0;width:100%;height:100%;padding:0;border:0;
-    background:rgba(20,20,20,.42);opacity:0;visibility:hidden;pointer-events:none;
-    z-index:60;transition:opacity .2s ease,visibility .2s ease
-  }
-  .mobile-drawer-backdrop.mobile-open{opacity:1;visibility:visible;pointer-events:auto}
-  .mobile-menu-toggle{
-    display:grid;place-items:center;flex:none;width:42px;height:42px;
-    border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);
-    font-size:20px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.035)
-  }
-  .top{align-items:center;flex-wrap:nowrap;gap:10px}
-  .top-heading{display:flex;align-items:center;gap:11px;min-width:0;flex:1 1 auto}
-  .top-heading>div{min-width:0}
-  .top>div:first-child{min-width:0;flex:1 1 auto}
-  .top-actions{flex:0 0 auto;min-width:0}
-  .mobile-nav{display:none!important}
-  .main{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
-  body.mobile-menu-open{overflow:hidden;touch-action:pan-y}
-}
-@media(max-width:480px){
-  .top{gap:8px}
-  .top-heading{gap:8px}
-  .mobile-menu-toggle{width:40px;height:40px}
-  .top-actions .pill{display:none}
-}
-@media(prefers-reduced-motion:reduce){
-  .sidebar,.mobile-drawer-backdrop{transition:none}
-}
-
 </style>
 </head>
 <body>
@@ -243,50 +191,10 @@ function sidebar(){
  const studentNav=`${navItem('start','Start')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('registrations','Zapisy na wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Wpływ</div>${navItem('impact','Tablica wpływu')}<div class="nav-section">Konto</div>${navItem('profile','Mój profil')}`;
  const adminNav=`${navItem('dash','Dashboard')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('registrations','Zapisy na wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Nadzór</div>${navItem('students','Uczniowie')}${navItem('points','Punkty i klasy')}${navItem('impact','Tablica wpływu')}${navItem('log','Dziennik zmian')}`;
  const nav=state.role==='admin'?adminNav:studentNav;
- return `<aside class="sidebar" id="mobileSidebar" aria-label="Menu główne"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div><button class="mobile-menu-close" type="button" onclick="closeMobileMenu()" aria-label="Zamknij menu">×</button></div><nav class="nav">${nav}</nav><div class="sidebar-logout"><button class="btn ghost" style="width:100%" onclick="logout()">Wyloguj</button></div></aside>`;
+ return `<aside class="sidebar"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div></div><nav class="nav">${nav}</nav><div style="position:absolute;bottom:20px;left:16px;right:16px"><button class="btn ghost" style="width:100%" onclick="logout()">Wyloguj</button></div></aside>`;
 }
 function mobileNav(){const ids=state.role==='admin'?['dash','surveys','ideas','registrations','feedback','impact']:['start','surveys','ideas','events','feedback','impact'];const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Odpowiedzi zwrotne',ideas:'Pomysły',impact:'Wpływ'};return `<nav class="mobile-nav" aria-label="Nawigacja mobilna">${ids.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${id==='feedback'?'Odpowiedzi<br>zwrotne':labels[id]}</span></button>`).join('')}</nav>`}
-function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<button class="mobile-drawer-backdrop" type="button" aria-label="Zamknij menu" onclick="closeMobileMenu()"></button><main class="main"><div class="top"><div class="top-heading"><button class="mobile-menu-toggle" type="button" onclick="toggleMobileMenu()" aria-label="Otwórz menu" aria-controls="mobileSidebar" aria-expanded="false"><span aria-hidden="true">☰</span></button><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div></div><div class="top-actions"><span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost preview-student-button" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':state.student.name}</span><button class="btn ghost logout-button" type="button" onclick="logout()" aria-label="Wyloguj z konta" title="Wyloguj z konta"><span class="logout-desktop-label">Wyloguj</span><span class="logout-mobile-label" aria-hidden="true">↪</span></button></div></div>${content}</main>${mobileNav()}</div>`}
-
-let mobileMenuHistoryEntry=false;
-function toggleMobileMenu(){
- const sidebarEl=document.getElementById('mobileSidebar');
- if(!sidebarEl)return;
- if(sidebarEl.classList.contains('mobile-open')){closeMobileMenu();return}
- sidebarEl.classList.add('mobile-open');
- document.querySelector('.mobile-drawer-backdrop')?.classList.add('mobile-open');
- document.body.classList.add('mobile-menu-open');
- document.querySelector('.mobile-menu-toggle')?.setAttribute('aria-expanded','true');
- document.querySelector('.mobile-menu-toggle')?.setAttribute('aria-label','Zamknij menu');
- if(!mobileMenuHistoryEntry){
-   history.pushState({...(history.state||{}),mobileDrawerOpen:true},'',location.href);
-   mobileMenuHistoryEntry=true;
- }
-}
-function closeMobileMenu(fromPopState=false){
- const sidebarEl=document.getElementById('mobileSidebar');
- const wasOpen=!!sidebarEl?.classList.contains('mobile-open');
- sidebarEl?.classList.remove('mobile-open');
- document.querySelector('.mobile-drawer-backdrop')?.classList.remove('mobile-open');
- document.body.classList.remove('mobile-menu-open');
- const toggle=document.querySelector('.mobile-menu-toggle');
- toggle?.setAttribute('aria-expanded','false');
- toggle?.setAttribute('aria-label','Otwórz menu');
- if(mobileMenuHistoryEntry){
-   mobileMenuHistoryEntry=false;
-   if(!fromPopState&&wasOpen)history.back();
- }
-}
-window.addEventListener('popstate',()=>{
- if(mobileMenuHistoryEntry)closeMobileMenu(true);
-});
-document.addEventListener('keydown',event=>{
- if(event.key==='Escape')closeMobileMenu();
-});
-window.addEventListener('resize',()=>{
- if(window.innerWidth>900)closeMobileMenu();
-});
-
+function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions"><span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost preview-student-button" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':state.student.name}</span><button class="btn ghost logout-button" type="button" onclick="logout()" aria-label="Wyloguj z konta" title="Wyloguj z konta"><span class="logout-desktop-label">Wyloguj</span><span class="logout-mobile-label" aria-hidden="true">↪</span></button></div></div>${content}</main>${mobileNav()}</div>`}
 function hasVotedSurvey(id){return Array.isArray(state.student.surveyVotes)&&state.student.surveyVotes.includes(id)}
 function cardSurvey(s){const voted=hasVotedSurvey(s.id);return `<div class="card survey-card ${voted?'is-done':''}"><div class="survey-topline"><div class="survey-icon">✓</div><div class="survey-labels"><span class="tag ${s.type==='ANONIMOWA'?'red':''}">${s.type}</span><span class="tag">${s.points?`+${s.points} pkt`:''}</span></div>${voted?'<span class="survey-done">ODDANO ✓</span>':''}</div><h3>${esc(s.title)}</h3><p class="muted survey-desc">${esc(s.desc)}</p><div class="survey-meta"><span>${s.questions} ${s.questions===1?'pytanie':'pytania'}</span><span>⏱ ${s.questions<=2?'1–2':'3–5'} min</span><span>•</span><span>${s.type==='ANONIMOWA'?'anonimowa':'udział zapisany'}</span></div><div class="survey-cta">${voted?'<span class="muted">Dziękujemy za udział w tej ankiecie.</span>':'<button class="btn red" onclick="openSurvey('+s.id+')">Otwórz ankietę <span aria-hidden="true">→</span></button>'}</div></div>`}
 function startPage(){let active=state.surveys.filter(s=>!hasVotedSurvey(s.id)).length;return layout(`
@@ -473,7 +381,7 @@ function setStudentEmail(id){const student=state.students.find(s=>Number(s.id)==
 async function saveStudentEmail(e,id){e.preventDefault();try{const email=document.getElementById('studentRecoveryEmail').value;const r=await api(`/api/admin/students/${id}/email`,{method:'PATCH',body:{email}});closeModal();await refreshWorkspace(false);toast(r.message)}catch(err){setUiError(err.message)}}
 async function setStudentActive(id,active){try{await api(`/api/admin/students/${id}/active`,{method:'PATCH',body:{active:active===true||active==='true'}});await refreshWorkspace();}catch(err){setUiError(err.message)}}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Skopiowano.')}catch{prompt('Skopiuj tekst:',text)}}
-function go(p){closeMobileMenu();state.page=p;render()}
+function go(p){state.page=p;render()}
 function render(){if(!state.role){renderLogin();return}let c=state.role==='admin'?(state.page==='dash'?adminDashboard():state.page==='students'?studentsPage():state.page==='points'?pointsPage():state.page==='log'?logPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():adminDashboard()):(state.page==='start'?startPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():state.page==='profile'?profilePage():startPage());document.getElementById('root').innerHTML=c}
 function renderPinResetView(token){document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • bezpieczna zmiana PIN-u</div></div></div><h2>Ustaw nowy PIN</h2><p class="muted">Link jest jednorazowy i ważny przez 30 minut. Nowy PIN będzie miał od 6 do 12 cyfr.</p><form id="resetPinForm" class="form" onsubmit="completePinReset(event)"><input id="resetToken" type="hidden" value="${esc(token)}"><label for="newPin">Nowy PIN<input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><label for="newPinConfirm">Powtórz nowy PIN<input id="newPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><button class="btn red" type="submit">Zmień PIN</button></form><div id="resetPinMessage" role="status" aria-live="polite"></div><button class="btn ghost" style="width:100%;margin-top:12px" onclick="history.replaceState({},'',location.pathname);renderLogin()">Wróć do logowania</button></div></div>`}
 function renderLogin(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){renderPinResetView(resetToken);return}document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • szkolna platforma online</div></div></div><h2 style="margin-bottom:7px">Witaj</h2><p class="muted">Zaloguj się osobistym kodem i PIN-em.</p><div class="switch" role="group" aria-label="Wybierz typ konta"><button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button><button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button></div><form class="form" onsubmit="login(event)"><label for="code">Kod logowania<input id="code" name="code" autocomplete="username" placeholder="Wpisz swój kod" required></label><label for="pin">PIN<input id="pin" name="pin" autocomplete="current-password" inputmode="numeric" type="password" placeholder="Wpisz PIN" required></label><label for="rememberMe" style="display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.45;cursor:pointer"><input id="rememberMe" type="checkbox" style="width:17px;height:17px;flex:0 0 auto;margin:1px 0 0;accent-color:#b5121b"><span><b>Pamiętaj mnie na tym urządzeniu</b><br><span class="muted">Pozostaniesz zalogowany/a do 30 dni. Na komputerze współdzielonym zostaw opcję odznaczoną.</span></span></label><button class="btn red" type="submit">Zaloguj się</button></form><div style="display:grid;gap:8px;margin-top:13px"><button type="button" class="btn ghost" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>${loginRole==='student'?`<button type="button" class="btn ghost" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button><button type="button" class="btn ghost" onclick="openStudentRegistration()">Zarejestruj się</button>`:''}</div><div class="notice">${loginRole==='student'?'Pierwsze logowanie? Wybierz „Zarejestruj się”, wpisz przydzielony kod ucznia, ustaw PIN i dodaj swój e-mail.':'Dostęp administratora jest tworzony przez konfigurator platformy.'}</div>${serverAvailable?'':`<div class="notice" role="status" style="background:#fdebec;color:#8f0d15"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Spróbuj ponownie po chwili.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}<div class="muted" style="text-align:center;margin-top:18px;font-size:11px">Głos Uczniów • SLO7</div></div></div>`}
