@@ -364,6 +364,152 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
   }
 }
 
+
+function temporaryPinEncryptionKey() {
+  return crypto.createHash('sha256').update('glos-uczniow:temporary-pin-mail:v1:' + APP_SECRET).digest();
+}
+function encryptTemporaryPin(pin) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', temporaryPinEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(pin, 'utf8'), cipher.final()]);
+  return {
+    pinCiphertext: encrypted.toString('base64url'),
+    pinIv: iv.toString('base64url'),
+    pinTag: cipher.getAuthTag().toString('base64url'),
+  };
+}
+function decryptTemporaryPin(job) {
+  const decipher = crypto.createDecipheriv('aes-256-gcm', temporaryPinEncryptionKey(), Buffer.from(job.pin_iv, 'base64url'));
+  decipher.setAuthTag(Buffer.from(job.pin_tag, 'base64url'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(job.pin_ciphertext, 'base64url')),
+    decipher.final(),
+  ]).toString('utf8');
+}
+function generateTemporaryPin() {
+  return String(crypto.randomInt(0, 1000000000000)).padStart(12, '0');
+}
+function smtpAccepted(info, recipient) {
+  const target = normEmail(recipient);
+  const accepted = Array.isArray(info && info.accepted) ? info.accepted.map(normEmail) : [];
+  const rejected = Array.isArray(info && info.rejected) ? info.rejected.map(normEmail) : [];
+  return accepted.includes(target) && !rejected.includes(target);
+}
+async function resolveRecoveryAdminEmail() {
+  if (recoveryAdminEmail && validEmail(recoveryAdminEmail)) return recoveryAdminEmail;
+  const admins = await db.prepare("SELECT email FROM users WHERE role='admin' AND active=1 AND email IS NOT NULL AND email<>'' ORDER BY id LIMIT 2").all();
+  return admins.length === 1 && validEmail(admins[0].email) ? normEmail(admins[0].email) : null;
+}
+async function claimPinRecoveryMailJob(nowMs = Date.now()) {
+  return db.transaction(async () => {
+    const sql = db.isPostgres
+      ? "SELECT * FROM pin_recovery_mail_queue WHERE expires_at_ms>? AND ((status='queued' AND available_at_ms<=?) OR (status='processing' AND locked_until_ms<=?)) ORDER BY available_at_ms,id LIMIT 1 FOR UPDATE SKIP LOCKED"
+      : "SELECT * FROM pin_recovery_mail_queue WHERE expires_at_ms>? AND ((status='queued' AND available_at_ms<=?) OR (status='processing' AND locked_until_ms<=?)) ORDER BY available_at_ms,id LIMIT 1";
+    const job = await db.prepare(sql).get(nowMs, nowMs, nowMs);
+    if (!job) return null;
+    await db.prepare("UPDATE pin_recovery_mail_queue SET status='processing',attempts=attempts+1,locked_until_ms=? WHERE id=?")
+      .run(nowMs + 90000, job.id);
+    return { ...job, attempts: Number(job.attempts) + 1 };
+  }).immediate();
+}
+let pinRecoveryMailWorkerBusy = false;
+async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryEmail(message)) {
+  if (!recoveryConfigured() || pinRecoveryMailWorkerBusy) return;
+  pinRecoveryMailWorkerBusy = true;
+  try {
+    const batchSize = Math.max(1, Math.min(10, Number(process.env.PIN_RECOVERY_MAIL_BATCH_SIZE) || 5));
+    for (let index = 0; index < batchSize; index += 1) {
+      const job = await claimPinRecoveryMailJob();
+      if (!job) break;
+      const nowMs = Date.now();
+      let rawPin = null;
+      try {
+        if (Number(job.expires_at_ms) <= nowMs) throw new Error('PIN_RECOVERY_MAIL_EXPIRED');
+        const request = await db.prepare('SELECT status,notification_status FROM pin_recovery_requests WHERE id=?').get(job.request_id);
+        if (!request) throw new Error('PIN_RECOVERY_REQUEST_MISSING');
+        let subject, text, html;
+        if (job.mail_type === 'student_temporary_pin') {
+          const user = await db.prepare("SELECT id,email,active,role FROM users WHERE id=? AND role='student'").get(job.user_id);
+          const credential = await db.prepare('SELECT status,request_id FROM pin_recovery_credentials WHERE user_id=?').get(job.user_id);
+          if (!user || !user.active || !validEmail(user.email) || normEmail(user.email) !== normEmail(job.recipient_email) ||
+              request.status !== 'queued' || !credential || credential.status !== 'pending_delivery' ||
+              Number(credential.request_id) !== Number(job.request_id)) {
+            throw new Error('PIN_RECOVERY_MAIL_INVALIDATED');
+          }
+          rawPin = decryptTemporaryPin(job);
+          subject = 'Odzyskiwanie dostępu – Głos Uczniów SLO7';
+          const appUrl = job.base_url;
+          text = 'Twoja prośba o odzyskanie dostępu do Głosu Uczniów SLO7 została zatwierdzona.\n\nTymczasowy PIN: ' + rawPin +
+            '\n\nPIN jest ważny dokładnie 72 godziny od chwili przekazania tej wiadomości do wysyłki. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.\nAdres aplikacji: ' + appUrl +
+            '\nNie przekazuj tego PIN-u innym osobom. Jeśli nie zgłaszałeś/zgłaszałaś prośby, skontaktuj się z administratorem szkoły.';
+          html = '<p>Twoja prośba o odzyskanie dostępu do Głosu Uczniów SLO7 została zatwierdzona.</p><p><strong>Tymczasowy PIN: ' + rawPin +
+            '</strong></p><p>PIN jest ważny dokładnie 72 godziny od chwili przekazania tej wiadomości do wysyłki. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.</p><p><a href="' + appUrl + '">Otwórz Głos Uczniów SLO7</a></p><p>Nie przekazuj tego PIN-u innym osobom.</p>';
+        } else {
+          if (request.status !== 'pending') throw new Error('PIN_RECOVERY_NOTICE_INVALIDATED');
+          subject = 'Nowe zgłoszenie odzyskiwania PIN-u – Głos Uczniów SLO7';
+          text = 'W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u. Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.\n\n' + job.base_url;
+          html = '<p>W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u.</p><p>Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.</p><p><a href="' + job.base_url + '">Otwórz aplikację</a></p>';
+        }
+        const info = await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
+        if (!smtpAccepted(info, job.recipient_email)) throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
+        const sentAtMs = Date.now();
+        await db.transaction(async () => {
+          const claimed = await db.prepare("UPDATE pin_recovery_mail_queue SET status='sent',sent_at_ms=?,locked_until_ms=NULL,pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,last_error=NULL WHERE id=? AND status='processing' RETURNING id")
+            .get(sentAtMs, job.id);
+          if (!claimed) return;
+          if (job.mail_type === 'student_temporary_pin') {
+            const credential = await db.prepare("SELECT request_id FROM pin_recovery_credentials WHERE user_id=? AND status='pending_delivery'").get(job.user_id);
+            const currentUser = await db.prepare("SELECT email,active FROM users WHERE id=? AND role='student'").get(job.user_id);
+            if (!credential || Number(credential.request_id) !== Number(job.request_id) ||
+                !currentUser || !currentUser.active || normEmail(currentUser.email) !== normEmail(job.recipient_email)) {
+              await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',last_error='invalidated_after_smtp_acceptance' WHERE id=?").run(job.id);
+              return;
+            }
+            const expiresAtMs = sentAtMs + 72 * 60 * 60 * 1000;
+            await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?')
+              .run(job.pin_hash, job.user_id);
+            await db.prepare("UPDATE pin_recovery_credentials SET status='active',prior_pin_was_temporary=1,sent_at_ms=?,expires_at_ms=?,updated_at_ms=? WHERE user_id=? AND request_id=?")
+              .run(sentAtMs, expiresAtMs, sentAtMs, job.user_id, job.request_id);
+            await db.prepare("UPDATE pin_recovery_requests SET status='sent' WHERE id=? AND status='queued'").run(job.request_id);
+            await db.prepare('DELETE FROM sessions WHERE user_id=?').run(job.user_id);
+            await logAudit(job.user_id, 'temporary_pin_issued', 'student_account', job.user_id, {
+              recoveryRequestId: Number(job.request_id),
+              expiresAtMs,
+              delivery: 'smtp_accepted',
+            });
+          } else {
+            await db.prepare("UPDATE pin_recovery_requests SET notification_status='sent' WHERE id=?").run(job.request_id);
+          }
+        }).immediate();
+        console.info('[pin-recovery.queue] SMTP accepted job ' + job.id + ' (' + job.mail_type + ').');
+      } catch (err) {
+        const terminal = Number(job.attempts) >= 6 || Number(job.expires_at_ms) <= nowMs ||
+          ['PIN_RECOVERY_MAIL_INVALIDATED', 'PIN_RECOVERY_REQUEST_MISSING', 'PIN_RECOVERY_NOTICE_INVALIDATED', 'PIN_RECOVERY_MAIL_EXPIRED'].includes(err && err.message);
+        const delayMs = Math.min(600000, 15000 * (2 ** Math.max(0, Number(job.attempts) - 1)));
+        const safeError = String(err && err.message ? err.message : 'SMTP_ERROR').replace(/[^A-Z0-9_:-]/gi, '_').slice(0, 80);
+        await db.transaction(async () => {
+          await db.prepare("UPDATE pin_recovery_mail_queue SET status=?,available_at_ms=?,locked_until_ms=NULL,pin_ciphertext=CASE WHEN ? THEN NULL ELSE pin_ciphertext END,pin_iv=CASE WHEN ? THEN NULL ELSE pin_iv END,pin_tag=CASE WHEN ? THEN NULL ELSE pin_tag END,pin_hash=CASE WHEN ? THEN NULL ELSE pin_hash END,last_error=? WHERE id=? AND status='processing'")
+            .run(terminal ? 'failed' : 'queued', nowMs + delayMs, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
+          if (terminal && job.mail_type === 'student_temporary_pin') {
+            await db.prepare("UPDATE pin_recovery_credentials SET status='failed',updated_at_ms=? WHERE user_id=? AND request_id=? AND status='pending_delivery'")
+              .run(nowMs, job.user_id, job.request_id);
+            await db.prepare("UPDATE pin_recovery_requests SET status='failed' WHERE id=? AND status='queued'").run(job.request_id);
+          } else if (terminal) {
+            await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(job.request_id);
+          }
+        }).immediate();
+        console.error('[pin-recovery.queue] job ' + job.id + (terminal ? ' permanently failed: ' : ' retry scheduled: ') + safeError);
+      } finally {
+        rawPin = null;
+      }
+    }
+  } catch (err) {
+    console.error('[pin-recovery.queue] worker error:', err && err.message ? String(err.message).slice(0, 100) : 'database error');
+  } finally {
+    pinRecoveryMailWorkerBusy = false;
+  }
+}
+
 async function logAudit(userId, action, entityType, entityId, details = {}) {
   await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
 }
