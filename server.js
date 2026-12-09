@@ -62,7 +62,6 @@ const smtpUser = String(process.env.SMTP_USER || '').trim();
 const smtpPass = String(process.env.SMTP_PASS || '').trim();
 const mailFrom = String(process.env.MAIL_FROM || '').trim();
 const mailFromEmail = normEmail(process.env.MAIL_FROM_EMAIL || ((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
-const mailFromName = String(process.env.MAIL_FROM_NAME || 'Głos Uczniów SLO7').trim();
 const smtpConfigured = Boolean(smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && !smtpUser.startsWith('replace-with-') && smtpPass && emailPattern.test((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
 const mailer = smtpConfigured ? nodemailer.createTransport({
   host: smtpHost, port: Number(process.env.SMTP_PORT || 587),
@@ -71,11 +70,11 @@ const mailer = smtpConfigured ? nodemailer.createTransport({
   connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
 }) : null;
 // Manual PIN recovery and existing recovery mail use SMTP only. Brevo is intentionally disabled.
-const recoveryEmailProvider = 'smtp';
+const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
 const recoveryAdminEmail = normEmail(process.env.RECOVERY_ADMIN_EMAIL || '');
-const recoveryConfigured = () => Boolean(mailer && mailFrom && (!isProd || configuredOrigin));
+const recoveryConfigured = () => recoveryEmailProvider === 'smtp' && Boolean(mailer && mailFrom && (!isProd || configuredOrigin));
 async function sendRecoveryEmail(message) {
-  if (!mailer) throw new Error('SMTP_NOT_CONFIGURED');
+  if (recoveryEmailProvider !== 'smtp' || !mailer) throw new Error('SMTP_NOT_CONFIGURED');
   const info = await mailer.sendMail(message);
   const recipient = normEmail(message.to);
   const accepted = Array.isArray(info && info.accepted) ? info.accepted.map(normEmail) : [];
