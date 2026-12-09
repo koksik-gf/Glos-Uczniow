@@ -1130,17 +1130,22 @@ app.post('/api/recovery/temporary-pin/change', auth, role('student'), sameOrigin
   const changed = await db.transaction(async () => {
     const sql = db.isPostgres ? "SELECT * FROM pin_recovery_credentials WHERE user_id=? FOR UPDATE" : 'SELECT * FROM pin_recovery_credentials WHERE user_id=?';
     const recovery = await db.prepare(sql).get(req.user.id);
-    if (!req.mustChangePin || !recovery || recovery.status !== 'active' || !recovery.expires_at_ms || Number(recovery.expires_at_ms) <= nowMs) return false;
+    if (!req.mustChangePin || !recovery || recovery.status !== 'active' || !recovery.expires_at_ms || Number(recovery.expires_at_ms) <= nowMs) return 'expired';
+    const userSql = db.isPostgres ? 'SELECT pin_hash FROM users WHERE id=? FOR UPDATE' : 'SELECT pin_hash FROM users WHERE id=?';
+    const currentUser = await db.prepare(userSql).get(req.user.id);
+    if (!currentUser) return 'expired';
+    if (await compareCredential(pin, currentUser.pin_hash)) return 'same';
     const updated = await db.prepare("UPDATE pin_recovery_credentials SET status='used',updated_at_ms=? WHERE user_id=? AND status='active' AND expires_at_ms>?")
       .run(nowMs, req.user.id, nowMs);
-    if (!updated.changes) return false;
+    if (!updated.changes) return 'expired';
     await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(newHash, req.user.id);
     await db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(req.user.id, req.sessionHash);
     await db.prepare('UPDATE sessions SET must_change_pin=0 WHERE token_hash=?').run(req.sessionHash);
     await logAudit(req.user.id, 'temporary_pin_changed', 'student_account', req.user.id);
-    return true;
+    return 'changed';
   }).immediate();
-  if (!changed) return res.status(409).json({ message: 'Tymczasowy PIN wygasł lub został unieważniony. Zgłoś odzyskanie dostępu ponownie.' });
+  if (changed === 'same') return res.status(400).json({ message: 'Nowy PIN musi być inny niż tymczasowy PIN.' });
+  if (changed !== 'changed') return res.status(409).json({ message: 'Tymczasowy PIN wygasł lub został unieważniony. Zgłoś odzyskanie dostępu ponownie.' });
   res.json({ ok: true, message: 'PIN został zmieniony. Możesz korzystać z aplikacji.' });
 });
 
