@@ -165,7 +165,7 @@ if (!server.includes("if (roleIn === 'admin')") ||
     !server.includes("DELETE FROM admin_mfa WHERE user_id=?")) {
   throw new Error('Backend login simplification check failed: old administrator MFA material must be cleaned after a successful PIN login.');
 }
-if (!server.includes("const persistent = user.role === 'student' && rememberMe === true")) {
+if (!server.includes('user.role === \'student\' && rememberMe === true') || !server.includes('!mustChangePin')) {
   throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
 }
 for (const expected of [
