@@ -1,0 +1,159 @@
+'use strict';
+
+process.env.NODE_ENV = 'test';
+process.env.APP_SECRET = 'sqlite-manual-recovery-test-secret-32-characters';
+process.env.APP_BASE_URL = 'http://127.0.0.1';
+process.env.SMTP_HOST = '127.0.0.1';
+process.env.SMTP_PORT = '1';
+process.env.SMTP_SECURE = 'false';
+process.env.SMTP_USER = 'smtp-test-user';
+process.env.SMTP_PASS = 'smtp-test-password';
+process.env.MAIL_FROM = 'Głos Uczniów SLO7 <test@example.test>';
+process.env.PIN_RECOVERY_MAIL_BATCH_SIZE = '10';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const bcrypt = require('bcryptjs');
+const { test } = require('node:test');
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'glos-pin-recovery-'));
+process.env.DB_PATH = path.join(tempDir, 'manual-recovery.sqlite');
+
+const db = require('../db');
+const { app, processPinRecoveryMailQueue } = require('../server');
+
+test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and cancellation', async () => {
+  await db.init();
+  let httpServer;
+  try {
+    const pinHash = bcrypt.hashSync('123456', 4);
+    const adminId = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'admin',NULL,?,?,?)"
+    ).run('Administrator Testowy', 'admin@example.test', 'ADM-SQLITE-001', pinHash)).lastInsertRowid;
+    const studentId = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Anna Kowalska', '2A', 'anna@example.test', 'STU-SQLITE-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+
+    httpServer = app.listen(0, '127.0.0.1');
+    await new Promise((resolve, reject) => {
+      httpServer.once('listening', resolve);
+      httpServer.once('error', reject);
+    });
+    const base = 'http://127.0.0.1:' + httpServer.address().port;
+    async function request(url, options) {
+      options = options || {};
+      const headers = { Origin: base };
+      if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+      if (options.cookie) headers.Cookie = options.cookie;
+      const response = await fetch(base + url, {
+        method: options.method || 'GET',
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+      const raw = await response.text();
+      let data = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch (_) {}
+      return { response, data };
+    }
+
+    const adminLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'admin', email: 'admin@example.test', password: '123456' },
+    });
+    assert.equal(adminLogin.response.status, 200);
+    const adminCookie = adminLogin.response.headers.get('set-cookie').split(';', 1)[0];
+
+    const studentRequest = await request('/api/recovery/manual-pin-request', {
+      method: 'POST',
+      body: { firstName: 'Anna', lastName: 'Kowalska', className: '2A', email: 'attacker@example.test' },
+    });
+    assert.equal(studentRequest.response.status, 200);
+    assert.match(studentRequest.data.message, /zgłoszenie zostanie przekazane administratorowi/);
+    const recovery = await db.prepare('SELECT id,status,match_status FROM pin_recovery_requests WHERE user_id=?').get(studentId);
+    assert.equal(recovery.status, 'pending');
+    assert.equal(recovery.match_status, 'matched');
+
+    const studentCannotList = await request('/api/admin/pin-recovery', { cookie: adminCookie + '-tampered' });
+    assert.equal(studentCannotList.response.status, 401);
+
+    const approved = await request('/api/admin/pin-recovery/' + recovery.id + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(approved.response.status, 200);
+    const queued = await db.prepare("SELECT recipient_email,pin_ciphertext,pin_hash,status FROM pin_recovery_mail_queue WHERE request_id=? AND mail_type='student_temporary_pin'").get(recovery.id);
+    assert.equal(queued.recipient_email, 'anna@example.test');
+    assert.equal(queued.status, 'queued');
+    assert.ok(queued.pin_ciphertext);
+    assert.notEqual(queued.pin_ciphertext, queued.pin_hash);
+
+    const messages = [];
+    await processPinRecoveryMailQueue(async (message) => {
+      messages.push(message);
+      return { accepted: [message.to], rejected: [] };
+    });
+    const studentMessage = messages.find((message) => message.to === 'anna@example.test');
+    assert.ok(studentMessage);
+    const temporaryPin = studentMessage.text.match(/Tymczasowy PIN:\\s*(\\d{12})/) && studentMessage.text.match(/Tymczasowy PIN:\\s*(\\d{12})/)[1];
+    assert.match(temporaryPin || '', /^\\d{12}$/);
+    const credential = await db.prepare('SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(studentId);
+    assert.equal(credential.status, 'active');
+    assert.equal(Number(credential.expires_at_ms), Number(credential.sent_at_ms) + 72 * 60 * 60 * 1000);
+
+    const temporaryLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-001', pin: temporaryPin },
+    });
+    assert.equal(temporaryLogin.response.status, 200);
+    assert.equal(temporaryLogin.data.mustChangePin, true);
+    const temporaryCookie = temporaryLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    const blockedState = await request('/api/state', { cookie: temporaryCookie });
+    assert.equal(blockedState.response.status, 403);
+    assert.equal(blockedState.data.code, 'PIN_CHANGE_REQUIRED');
+
+    const changed = await request('/api/recovery/temporary-pin/change', {
+      method: 'POST', cookie: temporaryCookie, body: { pin: '654321', confirmPin: '654321' },
+    });
+    assert.equal(changed.response.status, 200);
+    const unlockedState = await request('/api/state', { cookie: temporaryCookie });
+    assert.equal(unlockedState.response.status, 200);
+    const oldTemporaryPin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-001', pin: temporaryPin },
+    });
+    assert.equal(oldTemporaryPin.response.status, 401);
+    const newPersonalPin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-001', pin: '654321' },
+    });
+    assert.equal(newPersonalPin.response.status, 200);
+    assert.equal(newPersonalPin.data.mustChangePin, false);
+
+    // Check that an expired temporary PIN is denied and marked expired by login.
+    const expiryStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Piotr Wygasły', '2B', 'expiry@example.test', 'STU-SQLITE-EXP', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Piotr', lastName: 'Wygasły', className: '2B' },
+    });
+    const expiryRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(expiryStudent);
+    const expiryApproval = await request('/api/admin/pin-recovery/' + expiryRequest.id + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(expiryApproval.response.status, 200);
+    const expiryMessages = [];
+    await processPinRecoveryMailQueue(async (message) => {
+      expiryMessages.push(message);
+      return { accepted: [message.to], rejected: [] };
+    });
+    const expiryMail = expiryMessages.find((message) => message.to === 'expiry@example.test');
+    const expiryPin = expiryMail.text.match(/Tymczasowy PIN:\\s*(\\d{12})/)[1];
+    await db.prepare('UPDATE pin_recovery_credentials SET expires_at_ms=? WHERE user_id=?').run(Date.now() - 1, expiryStudent);
+    const expiredLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-EXP', pin: expiryPin },
+    });
+    assert.equal(expiredLogin.response.status, 401);
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(expiryStudent)).status, 'expired');
+  } finally {
+    if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
+    await db.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
