@@ -418,11 +418,34 @@ async function claimPinRecoveryMailJob(nowMs = Date.now()) {
     return { ...job, attempts: Number(job.attempts) + 1 };
   }).immediate();
 }
+async function expireStalePinRecoveryMailJobs(nowMs = Date.now()) {
+  const expired = await db.prepare("SELECT id,request_id,user_id,mail_type FROM pin_recovery_mail_queue WHERE status IN ('queued','processing') AND expires_at_ms<=? ORDER BY id LIMIT 200")
+    .all(nowMs);
+  if (!expired.length) return 0;
+  await db.transaction(async () => {
+    for (const job of expired) {
+      const updated = await db.prepare("UPDATE pin_recovery_mail_queue SET status='failed',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='mail_queue_expired' WHERE id=? AND status IN ('queued','processing') AND expires_at_ms<=?")
+        .run(job.id, nowMs);
+      if (!updated.changes) continue;
+      if (job.mail_type === 'student_temporary_pin') {
+        await db.prepare("UPDATE pin_recovery_credentials SET status='failed',updated_at_ms=? WHERE user_id=? AND request_id=? AND status='pending_delivery'")
+          .run(nowMs, job.user_id, job.request_id);
+        await db.prepare("UPDATE pin_recovery_requests SET status='failed' WHERE id=? AND status='queued'").run(job.request_id);
+      } else {
+        await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(job.request_id);
+      }
+    }
+  }).immediate();
+  return expired.length;
+}
+
 let pinRecoveryMailWorkerBusy = false;
 async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryEmail(message)) {
-  if (!recoveryConfigured() || pinRecoveryMailWorkerBusy) return;
+  if (pinRecoveryMailWorkerBusy) return;
   pinRecoveryMailWorkerBusy = true;
   try {
+    await expireStalePinRecoveryMailJobs();
+    if (!recoveryConfigured()) return;
     const batchSize = Math.max(1, Math.min(10, Number(process.env.PIN_RECOVERY_MAIL_BATCH_SIZE) || 5));
     for (let index = 0; index < batchSize; index += 1) {
       const job = await claimPinRecoveryMailJob();
@@ -1516,6 +1539,9 @@ async function startServer() {
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
   });
+  setImmediate(() => expireStalePinRecoveryMailJobs());
+  const pinRecoveryCleanupTimer = setInterval(() => expireStalePinRecoveryMailJobs(), 60000);
+  pinRecoveryCleanupTimer.unref?.();
   if (recoveryConfigured()) {
     setImmediate(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); });
     const recoveryWorkerTimer = setInterval(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); }, 2000);
@@ -1533,4 +1559,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, startServer, processRecoveryMailQueue, processPinRecoveryMailQueue };
+module.exports = { app, startServer, processRecoveryMailQueue, processPinRecoveryMailQueue, expireStalePinRecoveryMailJobs };
