@@ -1017,7 +1017,7 @@ app.get('/api/admin/pin-recovery', auth, role('admin'), async (_req, res) => {
     c.status AS temporary_pin_status,c.sent_at_ms AS pin_sent_at_ms,c.expires_at_ms AS pin_expires_at_ms,
     q.status AS mail_status,q.last_error AS mail_error,q.attempts AS mail_attempts
     FROM pin_recovery_requests r LEFT JOIN users u ON u.id=r.user_id
-    LEFT JOIN pin_recovery_credentials c ON c.user_id=r.user_id
+    LEFT JOIN pin_recovery_credentials c ON c.user_id=r.user_id AND c.request_id=r.id
     LEFT JOIN pin_recovery_mail_queue q ON q.request_id=r.id AND q.mail_type='student_temporary_pin'
     WHERE r.status IN ('pending','queued','sent','rejected','failed','unmatched') AND r.match_status IN ('matched','unmatched','ambiguous')
     ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,r.created_at_ms DESC LIMIT 100`).all();
@@ -1105,8 +1105,9 @@ app.post('/api/admin/pin-recovery/:id/cancel', auth, role('admin'), sameOrigin, 
     const sql = db.isPostgres ? 'SELECT user_id,status FROM pin_recovery_requests WHERE id=? FOR UPDATE' : 'SELECT user_id,status FROM pin_recovery_requests WHERE id=?';
     const request = await db.prepare(sql).get(requestId);
     if (!request || !request.user_id) return false;
-    await db.prepare("UPDATE pin_recovery_credentials SET status='cancelled',updated_at_ms=? WHERE user_id=? AND request_id=? AND status IN ('active','pending_delivery')")
+    const revoked = await db.prepare("UPDATE pin_recovery_credentials SET status='cancelled',updated_at_ms=? WHERE user_id=? AND request_id=? AND status IN ('active','pending_delivery')")
       .run(nowMs, request.user_id, requestId);
+    if (!revoked.changes) return false;
     await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='pin_cancelled' WHERE request_id=? AND status IN ('queued','processing')").run(requestId);
     await db.prepare("UPDATE pin_recovery_requests SET status='cancelled',reviewed_by=?,reviewed_at_ms=? WHERE id=?")
       .run(req.user.id, nowMs, requestId);
