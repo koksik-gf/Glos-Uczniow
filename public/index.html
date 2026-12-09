@@ -1275,16 +1275,18 @@ async function logoutTemporaryPin(){
 let pinRecoveryRequests=[];
 let pinRecoveryLoading=false;
 function pinRecoveryStatusLabel(status){
- const labels={pending:'Oczekuje na weryfikację',queued:'Przygotowanie / wysyłka',sent:'PIN wysłany',rejected:'Odrzucone',failed:'Błąd wysyłki',cancelled:'Anulowane'};
+ const labels={pending:'Oczekuje na weryfikację',unmatched:'Brak jednoznacznego dopasowania',queued:'Przygotowanie / wysyłka',sent:'PIN wysłany',rejected:'Odrzucone',failed:'Błąd wysyłki',cancelled:'Anulowane'};
  return labels[status]||status||'—';
 }
 function pinRecoveryPage(){
  const rows=pinRecoveryRequests.map(item=>{
-  const actions=item.status==='pending'
+  const actions=item.status==='pending' && item.matchStatus==='matched'
    ? `<button class="btn red" onclick="approvePinRecovery(${item.id})">Zatwierdź i wyślij tymczasowy PIN</button> <button class="btn ghost" onclick="rejectPinRecovery(${item.id})">Odrzuć</button>`
-   : item.temporaryPinStatus==='active'
-     ? `<button class="btn ghost" onclick="cancelPinRecovery(${item.id})">Anuluj aktywny PIN</button>`
-     : '';
+   : item.status==='unmatched'
+     ? `<span class="muted">Dane nie wskazują jednoznacznie konta.</span> <button class="btn ghost" onclick="rejectPinRecovery(${item.id})">Zamknij zgłoszenie</button>`
+     : item.temporaryPinStatus==='active'
+       ? `<button class="btn ghost" onclick="cancelPinRecovery(${item.id})">Anuluj aktywny PIN</button>`
+       : '';
   const mailText=item.mailStatus?('Poczta: '+item.mailStatus+' · próby: '+item.mailAttempts):('Powiadomienie admina: '+item.notificationStatus);
   const validity=item.pinExpiresAtMs?('Ważny do '+new Date(item.pinExpiresAtMs).toLocaleString('pl-PL')):'';
   return `<tr><td><b>${esc(item.name)}</b><div class="muted">Klasa ${esc(item.className||'—')}</div></td><td>${esc(item.email||'Brak przypisanego adresu')}</td><td>${new Date(item.createdAtMs).toLocaleString('pl-PL')}</td><td>${esc(pinRecoveryStatusLabel(item.status))}<div class="muted">${esc(mailText)} ${esc(validity)}</div></td><td>${actions||'<span class="muted">Brak dostępnej akcji</span>'} <button class="btn ghost" onclick="checkPinRecoveryStatus(${item.id})">Sprawdź status</button></td></tr>`;
