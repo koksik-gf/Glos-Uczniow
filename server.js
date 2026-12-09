@@ -956,11 +956,6 @@ app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (
 
 
 const PIN_RECOVERY_GENERIC_MESSAGE = 'Jeśli podane informacje pozwalają odnaleźć konto, zgłoszenie zostanie przekazane administratorowi do weryfikacji.';
-function splitDisplayName(value) {
-  const clean = bodyText(value, 120).replace(/\s+/g, ' ');
-  const parts = clean.split(' ').filter(Boolean);
-  return parts.length >= 2 ? { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] } : { first: clean, last: '' };
-}
 async function scheduleRecoveryAdminNotice(requestId, baseUrl, createdAtMs) {
   const recipient = await resolveRecoveryAdminEmail();
   if (!recipient || !recoveryConfigured()) return false;
@@ -979,11 +974,8 @@ app.post('/api/recovery/manual-pin-request', manualPinRecoveryLimiter, sameOrigi
   }
   const candidates = await db.prepare("SELECT id,display_name,class_name,email FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND upper(replace(class_name,' ',''))=? ORDER BY id LIMIT 200")
     .all(className);
-  const wantedFirst = normIdentity(firstName), wantedLast = normIdentity(lastName);
-  const matches = candidates.filter((candidate) => {
-    const name = splitDisplayName(candidate.display_name);
-    return normIdentity(name.first) === wantedFirst && normIdentity(name.last) === wantedLast;
-  });
+  const wantedName = normIdentity(firstName + ' ' + lastName);
+  const matches = candidates.filter((candidate) => normIdentity(candidate.display_name) === wantedName);
   const match = matches.length === 1 ? matches[0] : null;
   const nowMs = Date.now();
   const status = match ? 'pending' : 'unmatched';
