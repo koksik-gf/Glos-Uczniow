@@ -190,7 +190,9 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(rejectedStudent)).status, 'pending_delivery');
     const beforeDelivery = await db.prepare('SELECT pin_hash FROM users WHERE id=?').get(rejectedStudent);
     assert.equal(bcrypt.compareSync('123456', beforeDelivery.pin_hash), true, 'Niezaakceptowana wiadomość nie może zmienić PIN-u konta.');
-    const acceptedRetry = await processPinRecoveryMailQueue(async (message) => ({ accepted: [message.to], rejected: [] }));
+    await db.prepare("UPDATE pin_recovery_mail_queue SET available_at_ms=? WHERE request_id=? AND mail_type='student_temporary_pin'")
+      .run(Date.now() - 1, rejectedRequest.id);
+    await processPinRecoveryMailQueue(async (message) => ({ accepted: [message.to], rejected: [] }));
     const acceptedQueue = await db.prepare("SELECT status,pin_ciphertext,pin_hash FROM pin_recovery_mail_queue WHERE request_id=? AND mail_type='student_temporary_pin'").get(rejectedRequest.id);
     assert.equal(acceptedQueue.status, 'sent');
     assert.equal(acceptedQueue.pin_ciphertext, null);
