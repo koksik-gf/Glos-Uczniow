@@ -950,14 +950,14 @@ function applyWorkspace(d){
  state.impact=(d.impact||[]).map(i=>({...i,archived:!!i.archived})); state.students=d.students||[]; state.pointLog=d.pointLog||[]; state.classRanking=d.classRanking||[]; state.audit=d.audit||[];
 }
 async function refreshWorkspace(shouldRender=true){const data=await api('/api/state');applyWorkspace(data);if(shouldRender)render();return data;}
-const icons={start:'⌂',surveys:'✓',events:'◫',registrations:'♙',ideas:'＋',impact:'↗',profile:'○',dash:'▦',students:'♙',points:'★',log:'≡',feedback:'★',archive:'▤'};
+const icons={start:'⌂',surveys:'✓',events:'◫',registrations:'♙',ideas:'＋',impact:'↗',profile:'○',dash:'▦',students:'♙',points:'★',log:'≡',feedback:'★',archive:'▤','pin-recovery':'↻'};
 let eventFilter='all';
 function esc(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
 function navItem(id,label){return `<button class="${state.page===id?'active':''}" onclick="go('${id}')"><span>${icons[id]||'•'}</span>${label}</button>`}
 function sidebar(){
  const ideasNav=`<div class="nav-ideas"><div class="nav-ideas-label">Osobna przestrzeń</div><button class="${state.page==='ideas'?'active':''}" onclick="go('ideas')"><span class="ideas-nav-mark">＋</span>Pomysły uczniów</button></div>`;
  const studentNav=`${navItem('start','Start')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Wpływ</div>${navItem('impact','Tablica wpływu')}<div class="nav-section">Konto</div>${navItem('profile','Mój profil')}`;
- const adminNav=`${navItem('dash','Dashboard')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Nadzór</div>${navItem('students','Uczniowie')}${navItem('archive','Archiwum')}${navItem('points','Punkty i klasy')}${navItem('impact','Tablica wpływu')}${navItem('log','Dziennik zmian')}`;
+ const adminNav=`${navItem('dash','Dashboard')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Nadzór</div>${navItem('students','Uczniowie')}${navItem('pin-recovery','Odzyskiwanie PIN-ów')}${navItem('archive','Archiwum')}${navItem('points','Punkty i klasy')}${navItem('impact','Tablica wpływu')}${navItem('log','Dziennik zmian')}`;
  const nav=state.role==='admin'?adminNav:studentNav;
  const preview=state.mode==='preview';
  const accountName=preview?(state.student.name||'Uczeń'):state.role==='admin'?'Panel samorządu':(state.student.name||'Uczeń');
@@ -969,8 +969,8 @@ function sidebar(){
 }
 function mobileNav(){
  const primary=state.role==='admin'?['dash','surveys','ideas','events']:['start','surveys','ideas','events'];
- const extra=state.role==='admin'?['feedback','archive','students','points','impact','log','registrations']:['feedback','impact','profile','registrations'];
- const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Opinie',ideas:'Pomysły',registrations:'Zapisy',students:'Uczniowie',archive:'Archiwum',points:'Punkty i klasy',impact:'Tablica wpływu',log:'Dziennik zmian',profile:'Mój profil'};
+ const extra=state.role==='admin'?['feedback','pin-recovery','archive','students','points','impact','log','registrations']:['feedback','impact','profile','registrations'];
+ const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Opinie',ideas:'Pomysły',registrations:'Zapisy',students:'Uczniowie','pin-recovery':'Odzyskiwanie PIN-ów',archive:'Archiwum',points:'Punkty i klasy',impact:'Tablica wpływu',log:'Dziennik zmian',profile:'Mój profil'};
  const moreActive=extra.includes(state.page)||(state.page==='events'&&eventFilter==='mine');
  const menu=extra.map(id=>`<button type="button" class="mobile-more-item ${((id==='registrations'&&state.page==='events'&&eventFilter==='mine')||state.page===id)?'active':''}" onclick="go('${id}')"><span aria-hidden="true">${icons[id]||'•'}</span><span>${labels[id]}</span></button>`).join('');
  const main=primary.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${labels[id]}</span></button>`).join('');
@@ -1244,9 +1244,80 @@ async function saveStudentEmail(e,id){e.preventDefault();try{const email=documen
 async function setStudentActive(id,active){const nextActive=active===true||active==='true';const student=state.students.find(s=>Number(s.id)===Number(id));if(!student)return;if(!nextActive&&!confirm('Przenieść konto ucznia '+student.name+' do archiwum? Uczeń straci dostęp, ale historia udziału i punkty zostaną zachowane. Konto można później przywrócić.'))return;try{const r=await api('/api/admin/students/'+id+'/active',{method:'PATCH',body:{active:nextActive}});await refreshWorkspace();toast(nextActive?'Konto ucznia zostało przywrócone.':'Konto ucznia przeniesiono do archiwum.')}catch(err){setUiError(err.message)}}
 async function archiveEntity(type,id,archived=true){const entityMap={survey:'ankietę',event:'wydarzenie',feedback:'formularz opinii',idea:'pomysł',impact:'rezultat'};const label=entityMap[type]||'element';if(archived&&!confirm('Przenieść '+label+' do archiwum? Zniknie z widoków uczniów, ale zapisane odpowiedzi, głosy, zapisy, poparcia i historia pozostaną zachowane. Możesz przywrócić element w dowolnym momencie.'))return;try{const r=await api('/api/admin/archive/'+type+'/'+id,{method:'PATCH',body:{archived}});await refreshWorkspace();toast(r.message||(archived?'Przeniesiono do archiwum.':'Przywrócono element.'))}catch(err){setUiError(err.message)}}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Skopiowano.')}catch{prompt('Skopiuj tekst:',text)}}
-function go(p){closeMobileMenu();if(p==='registrations'){eventFilter=state.role==='admin'?'with-signups':'mine';p='events'}else if(p==='events'&&state.page!=='events'){eventFilter='all'}state.page=p;const menu=document.getElementById('mobileMoreMenu');if(menu)menu.hidden=true;const trigger=document.querySelector('.mobile-more-trigger');if(trigger)trigger.setAttribute('aria-expanded','false');render()}
-function render(){if(!state.role){renderLogin();return}let c=state.role==='admin'?(state.page==='dash'?adminDashboard():state.page==='students'?studentsPage():state.page==='archive'?archivePage():state.page==='points'?pointsPage():state.page==='log'?logPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():adminDashboard()):(state.page==='start'?startPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():state.page==='profile'?profilePage():startPage());document.getElementById('root').innerHTML=c}
+function go(p){closeMobileMenu();if(p==='registrations'){eventFilter=state.role==='admin'?'with-signups':'mine';p='events'}else if(p==='events'&&state.page!=='events'){eventFilter='all'}state.page=p;const menu=document.getElementById('mobileMoreMenu');if(menu)menu.hidden=true;const trigger=document.querySelector('.mobile-more-trigger');if(trigger)trigger.setAttribute('aria-expanded','false');render();if(p==='pin-recovery')loadPinRecovery()}
+function render(){if(!state.role){renderLogin();return}let c=state.role==='admin'?(state.page==='dash'?adminDashboard():state.page==='students'?studentsPage():state.page==='pin-recovery'?pinRecoveryPage():state.page==='archive'?archivePage():state.page==='points'?pointsPage():state.page==='log'?logPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():adminDashboard()):(state.page==='start'?startPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():state.page==='profile'?profilePage():startPage());document.getElementById('root').innerHTML=c}
 function renderPinResetView(token){document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • zmiana danych logowania</div></div></div><h2>Ustaw nowe hasło lub PIN</h2><p class="muted">Link jest jednorazowy i ważny przez 30 minut. Administrator ustawia własne hasło (12–128 znaków), a uczeń PIN (6–12 cyfr).</p><form id="resetPinForm" class="form" onsubmit="completePinReset(event)"><input id="resetToken" type="hidden" value="${esc(token)}"><label for="newPin">Nowe hasło / PIN<input id="newPin" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label><label for="newPinConfirm">Powtórz hasło / PIN<input id="newPinConfirm" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label><button class="btn red" type="submit">Zapisz nowe dane</button></form><div id="resetPinMessage" role="status" aria-live="polite"></div><button class="btn ghost" style="width:100%;margin-top:12px" onclick="history.replaceState({},'',location.pathname);renderLogin()">Wróć do logowania</button></div></div>`}
+
+function renderTemporaryPinChangeView(expiresAtMs){
+ const expiry=expiresAtMs?new Date(expiresAtMs).toLocaleString('pl-PL'):'';
+ document.getElementById('root').innerHTML=`<div class="login auth-page"><div class="auth-layout"><aside class="auth-story"><div class="auth-brand"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 · szkolna platforma</small></div></div><div class="auth-story-main"><span class="auth-kicker">BEZPIECZNY DOSTĘP</span><h1>Jeszcze jeden krok.</h1><p>Ustaw własny PIN, aby bezpiecznie wrócić do aplikacji.</p></div><div class="auth-story-footer"><span>RAZEM TWORZYMY SLO7</span><span class="auth-story-orbit">7</span></div></aside><main class="auth-content"><div class="auth-intro"><span class="auth-kicker">ODZYSKIWANIE DOSTĘPU</span><h2>Ustaw swój nowy PIN</h2><p>Tymczasowy PIN został użyty tylko do odzyskania dostępu. Zanim otworzysz panel, musisz ustawić swój prywatny PIN.</p></div><div class="notice">PIN tymczasowy jest ważny 72 godziny. ${expiry?'Termin ważności: '+esc(expiry)+'.':''} Nie udostępniaj nikomu nowego PIN-u.</div><form class="form auth-form" onsubmit="changeTemporaryPin(event)"><label for="temporaryPin">Nowy PIN <span class="auth-label-hint">6–12 cyfr</span><input class="auth-control" id="temporaryPin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="new-password" required></label><label for="temporaryPinConfirm">Powtórz nowy PIN<input class="auth-control" id="temporaryPinConfirm" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="new-password" required></label><button class="btn red auth-submit" id="temporaryPinSubmit" type="submit">Zapisz nowy PIN</button><div id="temporaryPinMessage" aria-live="polite"></div></form><button type="button" class="auth-link" onclick="logoutTemporaryPin()">Wyloguj się</button><div class="auth-footer"><span>Głos Uczniów · SLO7</span><span>Nie udostępniaj nikomu swoich danych logowania</span></div></main></div></div>`;
+}
+async function changeTemporaryPin(e){
+ e.preventDefault();
+ const pin=document.getElementById('temporaryPin').value.trim();
+ const confirmPin=document.getElementById('temporaryPinConfirm').value.trim();
+ const box=document.getElementById('temporaryPinMessage');
+ if(pin!==confirmPin){box.innerHTML='<div class="notice">Wpisane PIN-y nie są identyczne.</div>';return}
+ const button=document.getElementById('temporaryPinSubmit');if(button)button.disabled=true;
+ try{
+  const result=await api('/api/recovery/temporary-pin/change',{method:'POST',body:{pin,confirmPin}});
+  box.innerHTML=`<div class="success">${esc(result.message)}</div>`;
+  await refreshWorkspace(false);state.page='start';state.mode='normal';render();
+ }catch(err){
+  box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`;
+  if(button)button.disabled=false;
+ }
+}
+async function logoutTemporaryPin(){
+ try{await api('/api/logout',{method:'POST',body:{}})}catch(_){}
+ state.role=null;renderLogin();
+}
+let pinRecoveryRequests=[];
+let pinRecoveryLoading=false;
+function pinRecoveryStatusLabel(status){
+ const labels={pending:'Oczekuje na weryfikację',queued:'Przygotowanie / wysyłka',sent:'PIN wysłany',rejected:'Odrzucone',failed:'Błąd wysyłki',cancelled:'Anulowane'};
+ return labels[status]||status||'—';
+}
+function pinRecoveryPage(){
+ const rows=pinRecoveryRequests.map(item=>{
+  const actions=item.status==='pending'
+   ? `<button class="btn red" onclick="approvePinRecovery(${item.id})">Zatwierdź i wyślij tymczasowy PIN</button> <button class="btn ghost" onclick="rejectPinRecovery(${item.id})">Odrzuć</button>`
+   : item.temporaryPinStatus==='active'
+     ? `<button class="btn ghost" onclick="cancelPinRecovery(${item.id})">Anuluj aktywny PIN</button>`
+     : '';
+  const mailText=item.mailStatus?('Poczta: '+item.mailStatus+' · próby: '+item.mailAttempts):('Powiadomienie admina: '+item.notificationStatus);
+  const validity=item.pinExpiresAtMs?('Ważny do '+new Date(item.pinExpiresAtMs).toLocaleString('pl-PL')):'';
+  return `<tr><td><b>${esc(item.name)}</b><div class="muted">Klasa ${esc(item.className||'—')}</div></td><td>${esc(item.email||'Brak przypisanego adresu')}</td><td>${new Date(item.createdAtMs).toLocaleString('pl-PL')}</td><td>${esc(pinRecoveryStatusLabel(item.status))}<div class="muted">${esc(mailText)} ${esc(validity)}</div></td><td>${actions||'<span class="muted">Brak dostępnej akcji</span>'} <button class="btn ghost" onclick="checkPinRecoveryStatus(${item.id})">Sprawdź status</button></td></tr>`;
+ }).join('');
+ return layout(`<div class="card"><div class="row"><div><h3>Odzyskiwanie PIN-ów</h3><p class="muted">Weryfikuj zgłoszenia i wysyłaj tymczasowy PIN wyłącznie na adres e-mail zapisany na koncie ucznia.</p></div><button class="btn ghost" onclick="loadPinRecovery()">Odśwież</button></div><div class="notice">Tymczasowy PIN jest generowany automatycznie, ważny dokładnie 72 godziny od przyjęcia wiadomości przez SMTP i wymaga natychmiastowej zmiany po zalogowaniu.</div>${pinRecoveryLoading?'<p class="muted">Ładowanie zgłoszeń…</p>':''}<div style="overflow-x:auto"><table class="table"><thead><tr><th>Uczeń</th><th>E-mail konta</th><th>Data zgłoszenia</th><th>Status</th><th>Akcje</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="muted">Brak zgłoszeń do wyświetlenia.</td></tr>'}</tbody></table></div></div>`,'Odzyskiwanie PIN-ów','PANEL ADMINISTRATORA');
+}
+async function loadPinRecovery(){
+ if(state.role!=='admin')return;
+ pinRecoveryLoading=true;render();
+ try{const data=await api('/api/admin/pin-recovery');pinRecoveryRequests=data.requests||[];}
+ catch(err){setUiError(err.message||'Nie udało się pobrać zgłoszeń.');}
+ finally{pinRecoveryLoading=false;render();}
+}
+async function approvePinRecovery(id){
+ if(!confirm('Zatwierdzić zgłoszenie? System wyśle tymczasowy PIN na adres zapisany na koncie ucznia.'))return;
+ try{const result=await api('/api/admin/pin-recovery/'+id+'/approve',{method:'POST',body:{}});toast(result.message);await loadPinRecovery();}
+ catch(err){setUiError(err.message);}
+}
+async function rejectPinRecovery(id){
+ if(!confirm('Odrzucić to zgłoszenie?'))return;
+ try{await api('/api/admin/pin-recovery/'+id+'/reject',{method:'POST',body:{}});await loadPinRecovery();}
+ catch(err){setUiError(err.message);}
+}
+async function cancelPinRecovery(id){
+ if(!confirm('Unieważnić aktywny tymczasowy PIN? Uczeń utraci dostęp do czasu kolejnego odzyskania.'))return;
+ try{await api('/api/admin/pin-recovery/'+id+'/cancel',{method:'POST',body:{}});await loadPinRecovery();}
+ catch(err){setUiError(err.message);}
+}
+async function checkPinRecoveryStatus(id){
+ try{const result=await api('/api/admin/pin-recovery/'+id+'/status');const lines=(result.mail||[]).map(item=>item.type+': '+item.status+' (próby '+item.attempts+')').join('\\n');alert('Status zgłoszenia: '+result.request.status+'\\n'+(lines||'Brak wiadomości w kolejce.'));}
+ catch(err){setUiError(err.message);}
+}
+
 
 let loginRole='student';
 let loginPending=false;
@@ -1331,7 +1402,7 @@ function renderLogin(){
      <div id="loginMessage" class="auth-message is-error" role="alert" aria-live="assertive" aria-atomic="true" hidden></div>
     </form>
     <div class="auth-links">
-     <button type="button" class="auth-link" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>
+     <button type="button" class="auth-link" onclick="forgotPin()">${loginRole==='admin'?'Nie pamiętam hasła':'Nie pamiętam PIN-u'}</button>
      ${loginRole==='student'?'<span class="auth-link-separator" aria-hidden="true"></span><button type="button" class="auth-link" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button>':''}
     </div>
     ${loginRole==='student'?'<button type="button" class="auth-register" onclick="openStudentRegistration()">Nie masz jeszcze aktywnego konta? <b>Zarejestruj się</b></button>':''}
@@ -1345,9 +1416,29 @@ function renderLogin(){
 
 function openStudentRegistration(){if(loginRole!=='student'){toast('Rejestracja jest dostępna dla uczniów.');return}openModal('Zarejestruj konto ucznia',`<p class="muted">Użyj kodu przydzielonego przez szkołę. Ustaw własny PIN i podaj e-mail, do którego masz dostęp — na ten adres będziesz otrzymywać przypomnienie kodu i link do zmiany PIN-u.</p><form class="form" onsubmit="registerStudent(event)"><label for="regCode">Kod ucznia<input id="regCode" autocomplete="one-time-code" required minlength="6" maxlength="48" placeholder="Kod otrzymany od szkoły"></label><label for="regPin">Utwórz PIN (6–12 cyfr)<input id="regPin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wybierz własny PIN"></label><label for="regPinConfirm">Powtórz PIN<input id="regPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz ten sam PIN ponownie"></label><label for="regEmail">Twój e-mail<input id="regEmail" type="email" autocomplete="email" required maxlength="254" placeholder="Adres, do którego masz dostęp"></label><label for="regEmailConfirm">Powtórz e-mail<input id="regEmailConfirm" type="email" autocomplete="email" required maxlength="254" placeholder="Wpisz ten sam adres ponownie"></label><button class="btn red" type="submit">Aktywuj konto</button></form><div id="registrationMessage" role="status" aria-live="polite"></div><div class="notice">Nie udostępniaj kodu ucznia innym osobom. Po aktywacji możesz logować się przydzielonym kodem albo e-mailem przypisanym do konta — zawsze z tym samym PIN-em.</div>`)}
 async function registerStudent(e){e.preventDefault();const box=document.getElementById('registrationMessage');const code=document.getElementById('regCode').value.trim(),pin=document.getElementById('regPin').value.trim(),pinConfirm=document.getElementById('regPinConfirm').value.trim(),email=document.getElementById('regEmail').value.trim(),emailConfirm=document.getElementById('regEmailConfirm').value.trim();if(pin!==pinConfirm){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">PIN-y nie są identyczne.</div>';return}if(email.toLowerCase()!==emailConfirm.toLowerCase()){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Adresy e-mail nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Aktywowanie konta…</p>';try{const r=await api('/api/register-student',{method:'POST',body:{code,pin,email,emailConfirm}});closeModal();renderLogin();const codeInput=document.getElementById('code');if(codeInput)codeInput.value=code;openModal('Konto aktywowane',`<div class="success">${esc(r.message)}</div><p class="muted">Twój kod ucznia wpisaliśmy w formularzu logowania. Możesz też użyć e-maila przypisanego do konta. W obu przypadkach zalogujesz się tym samym PIN-em.</p><button class="btn red" style="width:100%" onclick="closeModal();document.getElementById('pin')?.focus()">Przejdź do logowania</button>`)}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
-function forgotPin(){const admin=loginRole==='admin';openModal('Odzyskaj dostęp',`<p class="muted">${admin?'Podaj e-mail administratora przypisany do konta. Na ten adres wyślemy jednorazowy link do ustawienia nowego hasła.':'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.'}</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpEmail">${admin?'E-mail administratora':'E-mail przypisany do konta'}<input id="rpEmail" type="email" autocomplete="email" required maxlength="254" placeholder="${admin?'Adres e-mail administratora':'Adres użyty podczas rejestracji'}"></label><button class="btn red" type="submit">Wyślij link resetujący</button></form><div id="recoveryPinMessage" role="status" aria-live="polite"></div><div class="notice">Link będzie jednorazowy i wygaśnie po 30 minutach. Administrator ustawia nowe hasło, a uczeń PIN. Nie wysyłamy danych logowania w wiadomości e-mail.</div>`)}
+function forgotPin(){
+ if(loginRole==='admin'){
+  openModal('Odzyskaj dostęp administratora',`<p class="muted">Podaj e-mail przypisany do konta administratora. Wiadomość z linkiem trafi wyłącznie na ten adres.</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpEmail">E-mail administratora<input id="rpEmail" type="email" autocomplete="email" required maxlength="254"></label><button class="btn red" type="submit">Wyślij link do zmiany hasła</button><div id="recoveryPinMessage" role="status" aria-live="polite"></div></form>`);
+  return;
+ }
+ openModal('Nie pamiętam PIN-u',`<p class="muted">Wpisz dane swojego konta. Zgłoszenie trafi do administratora szkoły do weryfikacji. Nie wpisuj tutaj adresu e-mail.</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpFirstName">Imię<input id="rpFirstName" autocomplete="given-name" required maxlength="60"></label><label for="rpLastName">Nazwisko<input id="rpLastName" autocomplete="family-name" required maxlength="80"></label><label for="rpClassName">Klasa<input id="rpClassName" required maxlength="12" placeholder="np. 2B"></label><button class="btn red" type="submit">Wyślij zgłoszenie</button><div id="recoveryPinMessage" role="status" aria-live="polite"></div></form>`);
+}
 function forgotStudentCode(){openModal('Przypomnij kod ucznia',`<p class="muted">Dla bezpieczeństwa kod wysyłamy wyłącznie na e-mail zapisany na koncie ucznia. Wpisz dokładnie dane przypisane do Twojego konta.</p><form class="form" onsubmit="requestStudentCode(event)"><label for="rcFirst">Imię<input id="rcFirst" autocomplete="given-name" required maxlength="60"></label><label for="rcLast">Nazwisko<input id="rcLast" autocomplete="family-name" required maxlength="80"></label><label for="rcClass">Klasa<input id="rcClass" required maxlength="12" placeholder="np. 3B"></label><label for="rcEmail">E-mail przypisany do konta<input id="rcEmail" type="email" autocomplete="email" required maxlength="254"></label><button class="btn red" type="submit">Wyślij kod na e-mail</button></form><div id="recoveryCodeMessage" role="status" aria-live="polite"></div><div class="notice">Dane muszą zgadzać się z rekordem ucznia, w tym z przypisanym e-mailem.</div>`)}
-async function requestPinReset(e){e.preventDefault();const box=document.getElementById('recoveryPinMessage');box.innerHTML='<p class="muted">Przetwarzanie prośby…</p>';try{const email=document.getElementById('rpEmail').value.trim();const body={role:loginRole,email};const r=await api('/api/recovery/forgot-pin',{method:'POST',body});box.innerHTML=`<div class="success">${esc(r.message)}</div>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
+async function requestPinReset(e){
+ e.preventDefault();
+ const box=document.getElementById('recoveryPinMessage');
+ box.innerHTML='<p class="muted">Przetwarzanie prośby…</p>';
+ try{
+  const body=loginRole==='admin'
+   ? {role:'admin',email:document.getElementById('rpEmail').value.trim()}
+   : {firstName:document.getElementById('rpFirstName').value.trim(),lastName:document.getElementById('rpLastName').value.trim(),className:document.getElementById('rpClassName').value.trim()};
+  const endpoint=loginRole==='admin'?'/api/recovery/forgot-pin':'/api/recovery/manual-pin-request';
+  const r=await api(endpoint,{method:'POST',body});
+  box.innerHTML=`<div class="success">${esc(r.message)}</div>`;
+ }catch(err){
+  box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`;
+ }
+}
 async function requestStudentCode(e){e.preventDefault();const box=document.getElementById('recoveryCodeMessage');box.innerHTML='<p class="muted">Przetwarzanie prośby…</p>';try{const r=await api('/api/recovery/forgot-student-code',{method:'POST',body:{firstName:document.getElementById('rcFirst').value,lastName:document.getElementById('rcLast').value,className:document.getElementById('rcClass').value,email:document.getElementById('rcEmail').value}});box.innerHTML=`<div class="success">${esc(r.message)}</div>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
 async function completePinReset(e){e.preventDefault();const credential=document.getElementById('newPin').value,confirmCredential=document.getElementById('newPinConfirm').value,box=document.getElementById('resetPinMessage');if(credential!==confirmCredential){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Wpisane dane logowania nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Zapisywanie nowych danych logowania…</p>';try{const r=await api('/api/recovery/reset-pin',{method:'POST',body:{token:document.getElementById('resetToken').value,credential}});document.getElementById('resetPinForm').style.display='none';history.replaceState({},'',location.pathname);box.innerHTML=`<div class="success">${esc(r.message)}</div><button class="btn red" style="width:100%;margin-top:12px" onclick="renderLogin()">Przejdź do logowania</button>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
 async function login(e){
@@ -1364,8 +1455,9 @@ async function login(e){
   const message=document.getElementById('loginMessage');
   if(message)message.hidden=true;
   try {
-   await api('/api/login',{method:'POST',body});
+   const loginResult=await api('/api/login',{method:'POST',body});
    serverAvailable=true;
+   if(loginResult.mustChangePin){renderTemporaryPinChangeView();return;}
    await refreshWorkspace(false);
    state.page=state.role==='admin'?'dash':'start';
    state.mode='normal';
@@ -1694,7 +1786,15 @@ async function createEvent(e){
 function newImpact(){openModal('Opublikuj rezultat',`<form class="form" onsubmit="createImpact(event)"><label>Tytuł<input id="pt" placeholder="np. Turniej piłki nożnej" required></label><label>Status<select id="ps"><option>ZREALIZOWANY</option><option>W TRAKCIE</option><option>ANALIZUJEMY</option><option>NIE MOŻEMY ZREALIZOWAĆ</option></select></label><label>Komunikat<textarea id="px" required></textarea></label><button class="btn red">Opublikuj</button></form>`)}
 async function createImpact(e){e.preventDefault();if(state.role!=='admin'){toast('Ta funkcja jest dostępna tylko administratorowi.');return}try{await api('/api/admin/impact',{method:'POST',body:{title:document.getElementById('pt').value,status:document.getElementById('ps').value,description:document.getElementById('px').value}});closeModal();await refreshWorkspace();toast('Rezultat opublikowany na Tablicy wpływu.')}catch(err){setUiError(err.message)}}
 function toast(msg){let x=document.createElement('div');x.className='toast';x.setAttribute('role','status');x.textContent=msg;x.style='position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));max-width:min(420px,calc(100vw - 24px));z-index:50;background:#171717;color:#fff;padding:12px 16px;border-radius:11px;font-weight:700;font-size:13px;line-height:1.4;box-shadow:0 10px 30px #0003';document.body.appendChild(x);setTimeout(()=>x.remove(),2200)}
-async function init(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){state.role=null;renderPinResetView(resetToken);return}try{await refreshWorkspace(false);serverAvailable=true;state.page=state.role==='admin'?'dash':'start';render()}catch(err){state.role=null;serverAvailable=err.status===401?true:false;renderLogin()}}
+async function init(){
+ const resetToken=new URLSearchParams(window.location.search).get('reset');
+ if(resetToken){state.role=null;renderPinResetView(resetToken);return}
+ try{
+  const temporary=await api('/api/recovery/temporary-pin/status');
+  if(temporary.required){state.role=null;renderTemporaryPinChangeView(temporary.expiresAtMs);return}
+  await refreshWorkspace(false);serverAvailable=true;state.page=state.role==='admin'?'dash':'start';render();
+ }catch(err){state.role=null;serverAvailable=err.status===401||err.status===403?true:false;renderLogin()}
+}
 init();
 </script>
 </body>
