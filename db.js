@@ -202,7 +202,9 @@ const db = {
       pool.on('error', (err) => {
         console.error('[database] Błąd bezczynnego połączenia PostgreSQL:', err.message);
       });
-      await pool.query(POSTGRES_SCHEMA);\n      await pool.query(PIN_RECOVERY_SCHEMA_POSTGRES);\n      await pool.query('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS must_change_pin INTEGER NOT NULL DEFAULT 0');
+      await pool.query(POSTGRES_SCHEMA);
+      await pool.query(PIN_RECOVERY_SCHEMA_POSTGRES);
+      await pool.query('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS must_change_pin INTEGER NOT NULL DEFAULT 0');
       // Reversible admin archive: additive, idempotent migration for existing PostgreSQL databases.
       for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
         await pool.query('ALTER TABLE ' + table + ' ADD COLUMN IF NOT EXISTS archived INTEGER NOT NULL DEFAULT 0');
@@ -212,7 +214,10 @@ const db = {
     }
 
     const localDb = await getSqlite();
-    localDb.exec(SQLITE_SCHEMA);\n    localDb.exec(PIN_RECOVERY_SCHEMA_SQLITE);\n    const sessionColumns = localDb.prepare('PRAGMA table_info(sessions)').all().map((column) => column.name);\n    if (!sessionColumns.includes('must_change_pin')) localDb.exec('ALTER TABLE sessions ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0');
+    localDb.exec(SQLITE_SCHEMA);
+    localDb.exec(PIN_RECOVERY_SCHEMA_SQLITE);
+    const sessionColumns = localDb.prepare('PRAGMA table_info(sessions)').all().map((column) => column.name);
+    if (!sessionColumns.includes('must_change_pin')) localDb.exec('ALTER TABLE sessions ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0');
     // SQLite migration is idempotent and preserves all existing survey/event/response records.
     for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
       const columns = localDb.prepare('PRAGMA table_info(' + table + ')').all().map((column) => column.name);
