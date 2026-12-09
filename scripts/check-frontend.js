@@ -71,6 +71,7 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
+const envExample = fs.readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8');
 
 const manifestPath = path.join(__dirname, '..', 'public', 'manifest.webmanifest');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -171,7 +172,6 @@ for (const expected of [
   "const recoveryEmailProvider = 'smtp'",
   'SMTP_HOST',
   'SMTP_PASS',
-  'smtp.gmail.com',
   'processPinRecoveryMailQueue',
   '72 * 60 * 60 * 1000',
   'manual-pin-request',
@@ -183,7 +183,7 @@ for (const expected of [
 ]) {
   if (!server.includes(expected)) throw new Error('Manual PIN recovery security check failed: missing ' + expected);
 }
-if (server.includes('createBrevoMailer') || server.includes('BREVO_API_KEY')) {
+if (!envExample.includes('SMTP_HOST=smtp.gmail.com') || !envExample.includes('SMTP_PORT=465') || !envExample.includes('SMTP_SECURE=true')) {\n  throw new Error('Manual PIN recovery must use the documented Gmail SMTP configuration.');\n}\nif (server.includes('createBrevoMailer') || server.includes('BREVO_API_KEY')) {
   throw new Error('Manual PIN recovery must not depend on Brevo.');
 }
 for (const expected of ['function renderTemporaryPinChangeView(', 'function pinRecoveryPage()', 'Odzyskiwanie PIN-ów', 'Zatwierdź i wyślij tymczasowy PIN', 'Nie pamiętam PIN-u']) {
