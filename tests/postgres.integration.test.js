@@ -271,6 +271,33 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(personalPinLogin.response.status, 200);
     assert.equal(personalPinLogin.data.mustChangePin, false);
 
+    // A later recovery for the same student must not make an older request cancel the current PIN.
+    await db.prepare('UPDATE pin_recovery_requests SET created_at_ms=? WHERE id=?')
+      .run(Date.now() - 16 * 60 * 1000, manualRequestId);
+    const reissuedRequest = await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Jan', lastName: 'Kowalski', className: '2A' },
+    });
+    assert.equal(reissuedRequest.response.status, 200);
+    const latestRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(manualStudent);
+    const latestRequestId = Number(latestRequest.id);
+    assert.notEqual(latestRequestId, manualRequestId);
+    const reissueApproval = await request('/api/admin/pin-recovery/' + latestRequestId + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(reissueApproval.response.status, 200);
+    const reissueMessages = [];
+    await processPinRecoveryMailQueue(async (message) => { reissueMessages.push(message); return { accepted: [message.to], rejected: [] }; });
+    const currentCredential = await db.prepare('SELECT status,request_id FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
+    assert.equal(currentCredential.status, 'active');
+    assert.equal(Number(currentCredential.request_id), latestRequestId);
+    const staleCancel = await request('/api/admin/pin-recovery/' + manualRequestId + '/cancel', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(staleCancel.response.status, 404, 'Starsze zgłoszenie nie może unieważnić PIN-u przyznanego w nowszym zgłoszeniu.');
+    const currentAfterStaleCancel = await db.prepare('SELECT status,request_id FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
+    assert.equal(currentAfterStaleCancel.status, 'active');
+    assert.equal(Number(currentAfterStaleCancel.request_id), latestRequestId);
+
     // An expired temporary PIN must be denied at the exact persisted deadline.
     const expiredStudent = (await db.prepare(
       "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
