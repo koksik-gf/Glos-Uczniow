@@ -959,8 +959,8 @@ app.post('/api/recovery/manual-pin-request', manualPinRecoveryLimiter, sameOrigi
     .all(className);
   const wantedFirst = normIdentity(firstName), wantedLast = normIdentity(lastName);
   const matches = candidates.filter((candidate) => {
-    const parts = normIdentity(candidate.display_name).split(' ').filter(Boolean);
-    return parts.length >= 2 && parts[0] === wantedFirst && parts[parts.length - 1] === wantedLast;
+    const name = splitDisplayName(candidate.display_name);
+    return normIdentity(name.first) === wantedFirst && normIdentity(name.last) === wantedLast;
   });
   const match = matches.length === 1 ? matches[0] : null;
   const nowMs = Date.now();
@@ -1536,4 +1536,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, startServer, processRecoveryMailQueue };
+module.exports = { app, startServer, processRecoveryMailQueue, processPinRecoveryMailQueue };
