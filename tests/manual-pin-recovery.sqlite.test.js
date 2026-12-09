@@ -74,8 +74,12 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     assert.equal(recovery.status, 'pending');
     assert.equal(recovery.match_status, 'matched');
 
-    const studentCannotList = await request('/api/admin/pin-recovery', { cookie: adminCookie + '-tampered' });
-    assert.equal(studentCannotList.response.status, 401);
+    const studentLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-001', pin: '123456' },
+    });
+    const studentCookie = studentLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    const studentCannotList = await request('/api/admin/pin-recovery', { cookie: studentCookie });
+    assert.equal(studentCannotList.response.status, 403);
 
     const approved = await request('/api/admin/pin-recovery/' + recovery.id + '/approve', {
       method: 'POST', cookie: adminCookie, body: {},
@@ -94,8 +98,8 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     });
     const studentMessage = messages.find((message) => message.to === 'anna@example.test');
     assert.ok(studentMessage);
-    const temporaryPin = studentMessage.text.match(/Tymczasowy PIN:\\s*(\\d{12})/) && studentMessage.text.match(/Tymczasowy PIN:\\s*(\\d{12})/)[1];
-    assert.match(temporaryPin || '', /^\\d{12}$/);
+    const temporaryPin = studentMessage.text.match(/Tymczasowy PIN:\s*(\d{12})/) && studentMessage.text.match(/Tymczasowy PIN:\s*(\d{12})/)[1];
+    assert.match(temporaryPin || '', /^\d{12}$/);
     const credential = await db.prepare('SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(studentId);
     assert.equal(credential.status, 'active');
     assert.equal(Number(credential.expires_at_ms), Number(credential.sent_at_ms) + 72 * 60 * 60 * 1000);
@@ -144,7 +148,7 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
       return { accepted: [message.to], rejected: [] };
     });
     const expiryMail = expiryMessages.find((message) => message.to === 'expiry@example.test');
-    const expiryPin = expiryMail.text.match(/Tymczasowy PIN:\\s*(\\d{12})/)[1];
+    const expiryPin = expiryMail.text.match(/Tymczasowy PIN:\s*(\d{12})/)[1];
     await db.prepare('UPDATE pin_recovery_credentials SET expires_at_ms=? WHERE user_id=?').run(Date.now() - 1, expiryStudent);
     const expiredLogin = await request('/api/login', {
       method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-EXP', pin: expiryPin },
