@@ -1104,9 +1104,9 @@ app.get('/api/admin/pin-recovery/:id/status', auth, role('admin'), async (req, r
   res.json({ request: { id: Number(request.id), status: request.status, notificationStatus: request.notification_status, createdAtMs: Number(request.created_at_ms) }, mail: jobs.map(job => ({ type: job.mail_type, status: job.status, attempts: Number(job.attempts), sentAtMs: job.sent_at_ms == null ? null : Number(job.sent_at_ms), error: job.last_error || null })) });
 });
 
-app.get('/api/recovery/temporary-pin/status', auth, role('student'), async (req, res) => {
+app.get('/api/recovery/temporary-pin/status', auth, async (req, res) => {
+  if (req.user.role !== 'student' || !req.mustChangePin) return res.json({ required: false });
   const row = await db.prepare("SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?").get(req.user.id);
-  if (!req.mustChangePin) return res.json({ required: false });
   if (!row || row.status !== 'active' || !row.expires_at_ms || Number(row.expires_at_ms) <= Date.now()) {
     await db.prepare("UPDATE sessions SET must_change_pin=0 WHERE token_hash=?").run(req.sessionHash);
     clearCookie(res);
