@@ -992,9 +992,9 @@ app.post('/api/recovery/manual-pin-request', manualPinRecoveryLimiter, sameOrigi
     // The throttle check and row creation are atomic per account, including concurrent submissions.
     if (match) {
       if (db.isPostgres) await db.prepare('SELECT id FROM users WHERE id=? FOR UPDATE').get(match.id);
-      const stats = await db.prepare('SELECT COUNT(*) AS total, MAX(created_at_ms) AS lastRequest FROM pin_recovery_requests WHERE user_id=? AND created_at_ms>?')
+      const stats = await db.prepare('SELECT COUNT(*) AS total, MAX(created_at_ms) AS last_request FROM pin_recovery_requests WHERE user_id=? AND created_at_ms>?')
         .get(match.id, nowMs - 24 * 60 * 60 * 1000);
-      if (Number(stats.total) >= 5 || (stats.lastRequest && Number(stats.lastRequest) > nowMs - 15 * 60 * 1000)) return null;
+      if (Number(stats.total) >= 5 || (stats.last_request && Number(stats.last_request) > nowMs - 15 * 60 * 1000)) return null;
     }
     const inserted = await db.prepare("INSERT INTO pin_recovery_requests(user_id,first_name,last_name,class_name,match_status,status,created_at_ms) VALUES(?,?,?,?,?,?,?)")
       .run(match ? match.id : null, firstName, lastName, className, matchStatus, status, nowMs);
