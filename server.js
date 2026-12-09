@@ -211,7 +211,7 @@ const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 100, standa
 const recoveryRequestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 250, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele próśb o wysłanie linku z tej sieci. Spróbuj ponownie później.' } });
 const manualPinRecoveryLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  limit: 20,
+  limit: 250,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { message: 'Zbyt wiele zgłoszeń z tej sieci. Spróbuj ponownie później.' },
@@ -955,37 +955,38 @@ app.post('/api/recovery/manual-pin-request', manualPinRecoveryLimiter, sameOrigi
       !/^[\p{L}][\p{L}\s'-]{0,79}$/u.test(lastName) || !/^[0-9]{1,2}[A-Z]{0,2}$/.test(className)) {
     return res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
   }
-  const wantedName = normIdentity(firstName + ' ' + lastName);
-  const candidates = await db.prepare("SELECT id,display_name,class_name,email,active,registration_completed_at FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND upper(replace(class_name,' ',''))=? ORDER BY id LIMIT 200")
+  const candidates = await db.prepare("SELECT id,display_name,class_name,email FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND upper(replace(class_name,' ',''))=? ORDER BY id LIMIT 200")
     .all(className);
+  const wantedFirst = normIdentity(firstName), wantedLast = normIdentity(lastName);
   const matches = candidates.filter((candidate) => {
-    const name = splitDisplayName(candidate.display_name);
-    return normIdentity(name.first + ' ' + name.last) === wantedName;
+    const parts = normIdentity(candidate.display_name).split(' ').filter(Boolean);
+    return parts.length >= 2 && parts[0] === wantedFirst && parts[parts.length - 1] === wantedLast;
   });
   const match = matches.length === 1 ? matches[0] : null;
   const nowMs = Date.now();
-  if (match) {
-    const throttle = await db.transaction(async () => {
+  const status = match ? 'pending' : 'unmatched';
+  const matchStatus = matches.length === 1 ? 'matched' : matches.length > 1 ? 'ambiguous' : 'unmatched';
+  const requestId = await db.transaction(async () => {
+    // The throttle check and row creation are atomic per account, including concurrent submissions.
+    if (match) {
       if (db.isPostgres) await db.prepare('SELECT id FROM users WHERE id=? FOR UPDATE').get(match.id);
       const stats = await db.prepare('SELECT COUNT(*) AS total, MAX(created_at_ms) AS lastRequest FROM pin_recovery_requests WHERE user_id=? AND created_at_ms>?')
         .get(match.id, nowMs - 24 * 60 * 60 * 1000);
-      if (Number(stats.total) >= 5 || (stats.lastRequest && Number(stats.lastRequest) > nowMs - 15 * 60 * 1000)) return false;
-      return true;
-    }).immediate();
-    if (!throttle) return res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
-  }
-  const status = match ? 'pending' : 'unmatched';
-  const matchStatus = matches.length === 1 ? 'matched' : matches.length > 1 ? 'ambiguous' : 'unmatched';
-  const safeUserId = match ? match.id : null;
-  const request = await db.prepare("INSERT INTO pin_recovery_requests(user_id,first_name,last_name,class_name,match_status,status,created_at_ms) VALUES(?,?,?,?,?,?,?)")
-    .run(safeUserId, firstName, lastName, className, matchStatus, status, nowMs);
-  const requestId = Number(request.lastInsertRowid);
+      if (Number(stats.total) >= 5 || (stats.lastRequest && Number(stats.lastRequest) > nowMs - 15 * 60 * 1000)) return null;
+    }
+    const inserted = await db.prepare("INSERT INTO pin_recovery_requests(user_id,first_name,last_name,class_name,match_status,status,created_at_ms) VALUES(?,?,?,?,?,?,?)")
+      .run(match ? match.id : null, firstName, lastName, className, matchStatus, status, nowMs);
+    return Number(inserted.lastInsertRowid);
+  }).immediate();
+  if (!requestId) return res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
   const baseUrl = configuredOrigin || (req.protocol + '://' + req.get('host'));
-  try {
-    await scheduleRecoveryAdminNotice(requestId, baseUrl, nowMs);
-  } catch (error) {
-    await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(requestId);
-    console.error('[pin-recovery.notice] unable to queue admin notification: ' + String(error && error.message || 'queue_error').slice(0, 100));
+  if (match) {
+    try {
+      await scheduleRecoveryAdminNotice(requestId, baseUrl, nowMs);
+    } catch (error) {
+      await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(requestId);
+      console.error('[pin-recovery.notice] unable to queue admin notification: ' + String(error && error.message || 'queue_error').slice(0, 100));
+    }
   }
   res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
 });
@@ -1027,7 +1028,8 @@ app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin,
       const lockSql = db.isPostgres ? 'SELECT * FROM pin_recovery_requests WHERE id=? FOR UPDATE' : 'SELECT * FROM pin_recovery_requests WHERE id=?';
       const request = await db.prepare(lockSql).get(requestId);
       if (!request || request.match_status !== 'matched' || request.status !== 'pending' || !request.user_id) throw new Error('PIN_RECOVERY_NOT_PENDING');
-      const user = await db.prepare("SELECT id,email,active,role,registration_completed_at FROM users WHERE id=?").get(request.user_id);
+      const userSql = db.isPostgres ? "SELECT id,email,active,role,registration_completed_at FROM users WHERE id=? FOR UPDATE" : "SELECT id,email,active,role,registration_completed_at FROM users WHERE id=?";
+      const user = await db.prepare(userSql).get(request.user_id);
       if (!user || user.role !== 'student' || !user.active || !user.registration_completed_at || !validEmail(user.email)) throw new Error('PIN_RECOVERY_USER_NOT_ELIGIBLE');
       recipient = normEmail(user.email);
       await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='superseded' WHERE user_id=? AND mail_type='student_temporary_pin' AND status IN ('queued','processing')").run(user.id);
@@ -1035,7 +1037,7 @@ app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin,
       await db.prepare(`INSERT INTO pin_recovery_credentials(user_id,request_id,status,prior_pin_was_temporary,updated_at_ms)
         VALUES(?,?,'pending_delivery',?,?)
         ON CONFLICT(user_id) DO UPDATE SET request_id=excluded.request_id,status='pending_delivery',
-        prior_pin_was_temporary=CASE WHEN pin_recovery_credentials.status='active' THEN 1 ELSE pin_recovery_credentials.prior_pin_was_temporary END,
+        prior_pin_was_temporary=CASE WHEN pin_recovery_credentials.status='used' THEN 0 WHEN pin_recovery_credentials.status IN ('active','pending_delivery','expired','cancelled','failed','superseded') THEN 1 ELSE pin_recovery_credentials.prior_pin_was_temporary END,
         sent_at_ms=NULL,expires_at_ms=NULL,updated_at_ms=excluded.updated_at_ms`)
         .run(user.id, requestId, prior && prior.status === 'active' ? 1 : 0, nowMs);
       await db.prepare("UPDATE pin_recovery_credentials SET status='superseded',updated_at_ms=? WHERE user_id=? AND status='active' AND request_id<>?")
@@ -1054,7 +1056,6 @@ app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin,
     }
     throw error;
   }
-  setImmediate(() => processPinRecoveryMailQueue());
   res.json({ ok: true, message: 'Zatwierdzono zgłoszenie. Tymczasowy PIN zostanie wysłany na adres zapisany na koncie ucznia.', recipientMasked: recipient.replace(/^(.).+(@.+)$/, '$1•••$2') });
 });
 
