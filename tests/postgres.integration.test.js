@@ -722,21 +722,17 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(deactivatedSession.response.status, 401, 'Dezaktywacja konta musi odebrać dostęp istniejącym sesjom.');
 
 
-    // Two simultaneous requests using one reset token must result in exactly one successful reset.
+    // Legacy automated PIN-reset tokens are rejected; student recovery must use administrator approval.
     const rawResetToken = crypto.randomBytes(32).toString('base64url');
     const tokenHash = crypto.createHash('sha256').update(rawResetToken).digest('hex');
     await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
       .run(tokenHash, studentA, Math.floor(Date.now() / 1000) + 1800);
-    const resetAttempts = await Promise.all([
-      request('/api/recovery/reset-pin', { method: 'POST', body: { token: rawResetToken, pin: '135790' } })
-        .then((result) => ({ ...result, pin: '135790' })),
-      request('/api/recovery/reset-pin', { method: 'POST', body: { token: rawResetToken, pin: '246810' } })
-        .then((result) => ({ ...result, pin: '246810' })),
-    ]);
-    assert.deepEqual(resetAttempts.map((item) => item.response.status).sort(), [200, 400], 'Jednorazowy token resetowania PIN-u może zostać wykorzystany tylko raz.');
-    const resetWinner = resetAttempts.find((item) => item.response.status === 200);
-    const resetAccount = await db.prepare('SELECT pin_hash FROM users WHERE id=?').get(studentA);
-    assert.equal(bcrypt.compareSync(resetWinner.pin, resetAccount.pin_hash), true, 'Zapisany PIN musi pochodzić z jedynego udanego resetu.');
+    const retiredStudentReset = await request('/api/recovery/reset-pin', {
+      method: 'POST', body: { token: rawResetToken, pin: '135790' },
+    });
+    assert.equal(retiredStudentReset.response.status, 400, 'Automatyczny link resetujący PIN ucznia powinien zostać wycofany.');
+    const untouchedStudentA = await db.prepare('SELECT pin_hash FROM users WHERE id=?').get(studentA);
+    assert.equal(bcrypt.compareSync('123456', untouchedStudentA.pin_hash), true, 'Odrzucony stary token nie może zmienić PIN-u ucznia.');
 
     // An administrator PIN reset must invalidate active sessions and outstanding email reset links.
     const oldStudentBRecoveryToken = crypto.randomBytes(32).toString('base64url');
@@ -803,7 +799,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     // Reversible archive: preserve submitted data, hide archived objects from students,
     // reject student actions while archived, and allow the administrator to restore them.
     // The earlier PIN-reset test deliberately revoked studentCookieA.
-    // Authenticate again with the new PIN returned by the successful one-time reset.
+    // Authenticate with the unchanged personal PIN; legacy student reset links are disabled.
     const archiveStudentLogin = await request('/api/login', {
       method: 'POST',
       body: { role: 'student', code: 'STU-TEST-001', pin: resetWinner.pin },
