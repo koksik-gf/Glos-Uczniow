@@ -474,7 +474,7 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
           html = '<p>Twoja prośba o odzyskanie dostępu do Głosu Uczniów SLO7 została zatwierdzona.</p><p><strong>Tymczasowy PIN: ' + rawPin +
             '</strong></p><p>PIN jest ważny dokładnie 72 godziny od chwili przekazania tej wiadomości do wysyłki. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.</p><p><a href="' + appUrl + '">Otwórz Głos Uczniów SLO7</a></p><p>Nie przekazuj tego PIN-u innym osobom.</p>';
         } else {
-          if (!['pending','unmatched'].includes(request.status)) throw new Error('PIN_RECOVERY_NOTICE_INVALIDATED');
+          if (['rejected','cancelled'].includes(request.status)) throw new Error('PIN_RECOVERY_NOTICE_INVALIDATED');
           subject = 'Nowe zgłoszenie odzyskiwania PIN-u – Głos Uczniów SLO7';
           text = 'W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u. Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.\n\n' + job.base_url;
           html = '<p>W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u.</p><p>Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.</p><p><a href="' + job.base_url + '">Otwórz aplikację</a></p>';
