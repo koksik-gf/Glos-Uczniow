@@ -169,7 +169,7 @@ if (!server.includes("const persistent = user.role === 'student' && rememberMe =
   throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
 }
 for (const expected of [
-  "const recoveryEmailProvider = 'smtp'",
+  "process.env.RECOVERY_EMAIL_PROVIDER || 'smtp'",
   'SMTP_HOST',
   'SMTP_PASS',
   'processPinRecoveryMailQueue',
