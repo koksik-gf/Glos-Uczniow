@@ -1063,8 +1063,8 @@ app.post('/api/admin/pin-recovery/:id/reject', auth, role('admin'), sameOrigin, 
   const result = await db.transaction(async () => {
     const sql = db.isPostgres ? 'SELECT * FROM pin_recovery_requests WHERE id=? FOR UPDATE' : 'SELECT * FROM pin_recovery_requests WHERE id=?';
     const request = await db.prepare(sql).get(requestId);
-    if (!request || request.status !== 'pending') return false;
-    await db.prepare("UPDATE pin_recovery_requests SET status='rejected',reviewed_by=?,reviewed_at_ms=? WHERE id=? AND status='pending'")
+    if (!request || !['pending','unmatched'].includes(request.status)) return false;
+    await db.prepare("UPDATE pin_recovery_requests SET status='rejected',reviewed_by=?,reviewed_at_ms=? WHERE id=? AND status IN ('pending','unmatched')")
       .run(req.user.id, nowMs, requestId);
     await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='request_rejected' WHERE request_id=? AND status IN ('queued','processing')").run(requestId);
     await logAudit(req.user.id, 'pin_recovery_rejected', 'pin_recovery_request', requestId);
