@@ -169,6 +169,33 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     assert.equal(expiredJob.pin_ciphertext, null);
     assert.equal(expiredJob.pin_hash, null);
     assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(expiryStudent)).status, 'failed');
+
+    // SMTP rejection must not activate or replace the student's current PIN.
+    const rejectedStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Marta Odrzucona', '2C', 'marta.rejected@example.test', 'STU-SQLITE-REJ', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Marta', lastName: 'Odrzucona', className: '2C' },
+    });
+    const rejectedRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(rejectedStudent);
+    const rejectedApproval = await request('/api/admin/pin-recovery/' + rejectedRequest.id + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(rejectedApproval.response.status, 200);
+    await processPinRecoveryMailQueue(async (message) => ({ accepted: [], rejected: [message.to] }));
+    const rejectedQueue = await db.prepare("SELECT status,pin_ciphertext,pin_hash,attempts FROM pin_recovery_mail_queue WHERE request_id=? AND mail_type='student_temporary_pin'").get(rejectedRequest.id);
+    assert.equal(rejectedQueue.status, 'queued', 'Odrzucony odbiorca powinien uruchomić bezpieczne ponowienie.');
+    assert.ok(rejectedQueue.pin_ciphertext && rejectedQueue.pin_hash, 'PIN musi pozostać zaszyfrowany do ponowienia.');
+    assert.equal(Number(rejectedQueue.attempts), 1);
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(rejectedStudent)).status, 'pending_delivery');
+    const beforeDelivery = await db.prepare('SELECT pin_hash FROM users WHERE id=?').get(rejectedStudent);
+    assert.equal(bcrypt.compareSync('123456', beforeDelivery.pin_hash), true, 'Niezaakceptowana wiadomość nie może zmienić PIN-u konta.');
+    const acceptedRetry = await processPinRecoveryMailQueue(async (message) => ({ accepted: [message.to], rejected: [] }));
+    const acceptedQueue = await db.prepare("SELECT status,pin_ciphertext,pin_hash FROM pin_recovery_mail_queue WHERE request_id=? AND mail_type='student_temporary_pin'").get(rejectedRequest.id);
+    assert.equal(acceptedQueue.status, 'sent');
+    assert.equal(acceptedQueue.pin_ciphertext, null);
+    assert.equal(acceptedQueue.pin_hash, null);
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(rejectedStudent)).status, 'active');
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
