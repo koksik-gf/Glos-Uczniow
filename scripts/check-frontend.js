@@ -183,7 +183,10 @@ for (const expected of [
 ]) {
   if (!server.includes(expected)) throw new Error('Manual PIN recovery security check failed: missing ' + expected);
 }
-if (!envExample.includes('SMTP_HOST=smtp.gmail.com') || !envExample.includes('SMTP_PORT=465') || !envExample.includes('SMTP_SECURE=true')) {\n  throw new Error('Manual PIN recovery must use the documented Gmail SMTP configuration.');\n}\nif (server.includes('createBrevoMailer') || server.includes('BREVO_API_KEY')) {
+if (!envExample.includes('SMTP_HOST=smtp.gmail.com') || !envExample.includes('SMTP_PORT=465') || !envExample.includes('SMTP_SECURE=true')) {
+  throw new Error('Manual PIN recovery must use the documented Gmail SMTP configuration.');
+}
+if (server.includes('createBrevoMailer') || server.includes('BREVO_API_KEY')) {
   throw new Error('Manual PIN recovery must not depend on Brevo.');
 }
 for (const expected of ['function renderTemporaryPinChangeView(', 'function pinRecoveryPage()', 'Odzyskiwanie PIN-ów', 'Zatwierdź i wyślij tymczasowy PIN', 'Nie pamiętam PIN-u']) {
