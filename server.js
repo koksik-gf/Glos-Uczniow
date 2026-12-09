@@ -7,7 +7,6 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
-const { createBrevoMailer } = require('./lib/brevo-mailer');
 const db = require('./db');
 const { isValidEventDateTime } = require('./lib/event-validation');
 
@@ -71,22 +70,21 @@ const mailer = smtpConfigured ? nodemailer.createTransport({
   auth: { user: smtpUser, pass: smtpPass },
   connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
 }) : null;
-const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
-const brevoMailer = brevoApiKey && emailPattern.test(mailFromEmail)
-  ? createBrevoMailer({ apiKey: brevoApiKey, senderEmail: mailFromEmail, senderName: mailFromName })
-  : null;
-const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || (brevoApiKey ? 'brevo' : 'smtp')).trim().toLowerCase();
-const recoveryConfigured = () => Boolean(
-  (recoveryEmailProvider === 'brevo' ? brevoMailer : recoveryEmailProvider === 'smtp' ? mailer && mailFrom : false) &&
-  (!isProd || configuredOrigin)
-);
+// Manual PIN recovery and existing recovery mail use SMTP only. Brevo is intentionally disabled.
+const recoveryEmailProvider = 'smtp';
+const recoveryAdminEmail = normEmail(process.env.RECOVERY_ADMIN_EMAIL || '');
+const recoveryConfigured = () => Boolean(mailer && mailFrom && (!isProd || configuredOrigin));
 async function sendRecoveryEmail(message) {
-  if (recoveryEmailProvider === 'brevo') {
-    if (!brevoMailer) throw new Error('BREVO_NOT_CONFIGURED');
-    return brevoMailer(message);
+  if (!mailer) throw new Error('SMTP_NOT_CONFIGURED');
+  const info = await mailer.sendMail(message);
+  const recipient = normEmail(message.to);
+  const accepted = Array.isArray(info && info.accepted) ? info.accepted.map(normEmail) : [];
+  const rejected = Array.isArray(info && info.rejected) ? info.rejected.map(normEmail) : [];
+  if (rejected.includes(recipient) || (accepted.length && !accepted.includes(recipient))) {
+    throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
   }
-  if (recoveryEmailProvider === 'smtp' && mailer) return mailer.sendMail(message);
-  throw new Error('RECOVERY_EMAIL_PROVIDER_NOT_CONFIGURED');
+  if (!accepted.length) throw new Error('SMTP_ACCEPTANCE_NOT_CONFIRMED');
+  return info;
 }
 if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32 || APP_SECRET === 'development-only-change-me' || APP_SECRET.startsWith('replace-with-'))) {
   console.error('Brak bezpiecznego APP_SECRET. Ustaw w hostingu losowy sekret o długości co najmniej 32 znaków.');
@@ -152,7 +150,7 @@ function readCookie(req) {
 async function auth(req, res, next) {
   const token = readCookie(req);
   if (!token) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
-  const session = await db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
+  const session = await db.prepare(`SELECT u.*,s.must_change_pin FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
   if (!session || !session.active) {
     if (session) await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha256(token));
     clearCookie(res);
@@ -160,7 +158,14 @@ async function auth(req, res, next) {
   }
   req.user = session;
   req.sessionHash = sha256(token);
+  req.mustChangePin = Number(session.must_change_pin || 0) === 1;
   await db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(Math.floor(Date.now() / 1000));
+  if (req.mustChangePin) {
+    const allowed = (req.method === 'GET' && req.path === '/api/recovery/temporary-pin/status') ||
+      (req.method === 'POST' && req.path === '/api/recovery/temporary-pin/change') ||
+      (req.method === 'POST' && req.path === '/api/logout');
+    if (!allowed) return res.status(403).json({ code: 'PIN_CHANGE_REQUIRED', message: 'Przed przejściem do aplikacji ustaw własny PIN.' });
+  }
   next();
 }
 function role(expected) {
@@ -363,17 +368,18 @@ async function logAudit(userId, action, entityType, entityId, details = {}) {
   await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
 }
 
-async function createAuthenticatedSession(user, rememberMe = false, auditDetails = {}) {
-  // Administrator sessions always expire within 12 hours; long-lived sessions are students-only.
-  const persistent = user.role === 'student' && rememberMe === true;
+async function createAuthenticatedSession(user, rememberMe = false, auditDetails = {}, mustChangePin = false) {
+  // Temporary PIN sessions are short-lived/non-persistent and have no app permissions.
+  const persistent = !mustChangePin && user.role === 'student' && rememberMe === true;
   const ttlMs = persistent ? REMEMBER_SESSION_MS : SESSION_MS;
   const token = crypto.randomBytes(32).toString('hex');
   const now = Math.floor(Date.now() / 1000);
-  await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
-    .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000));
-  await logAudit(user.id, 'login', 'account', user.id, {
+  await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at,must_change_pin) VALUES(?,?,?,?)')
+    .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000), mustChangePin ? 1 : 0);
+  await logAudit(user.id, mustChangePin ? 'temporary_pin_login' : 'login', 'account', user.id, {
     role: user.role,
     rememberMe: persistent,
+    mustChangePin: Boolean(mustChangePin),
     ...auditDetails,
   });
   return { token, ttlMs, rememberMe: persistent };
