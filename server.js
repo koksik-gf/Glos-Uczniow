@@ -332,7 +332,7 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
         if (Number(job.expires_at) <= now) throw new Error('RECOVERY_TOKEN_EXPIRED');
         const stillValid = await db.prepare("SELECT u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.user_id=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1 AND lower(u.email)=lower(?)")
           .get(sha256(rawToken), job.user_id, now, job.recipient_email);
-        if (!stillValid) {
+        if (!stillValid || stillValid.role !== 'admin') {
           await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='invalidated_before_delivery' WHERE id=? AND status='processing'")
             .run(job.id);
           console.info('[recovery.queue] skipped invalidated job ' + job.id);
@@ -845,6 +845,8 @@ app.get('/api/health', async (_req, res) => {
 app.post('/api/recovery/forgot-pin', recoveryRequestLimiter, sameOrigin, async (req, res) => {
   if (!recoveryConfigured()) return res.status(503).json({ message: 'Odzyskiwanie przez e-mail nie jest jeszcze skonfigurowane. Skontaktuj się z administratorem platformy.' });
   const roleIn = req.body?.role === 'admin' ? 'admin' : 'student';
+  // Student PIN recovery is exclusively manual; only administrator password reset keeps the e-mail link.
+  if (roleIn !== 'admin') return res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
   const email = normEmail(req.body?.email);
   let user = null;
   if (roleIn === 'admin') {
@@ -904,8 +906,8 @@ app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (
   const now = Math.floor(Date.now() / 1000);
   const account = await db.prepare("SELECT u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1")
     .get(sha256(token), now);
-  if (!account) return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
-  const isAdmin = account.role === 'admin';
+  if (!account || account.role !== 'admin') return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
+  const isAdmin = true;
   if (isAdmin && (credential.length < 12 || credential.length > 128)) {
     return res.status(400).json({ message: 'Hasło administratora musi mieć co najmniej 12 i maksymalnie 128 znaków.' });
   }
@@ -1512,10 +1514,10 @@ async function startServer() {
     console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
   });
   if (recoveryConfigured()) {
-    setImmediate(() => processRecoveryMailQueue());
-    const recoveryWorkerTimer = setInterval(() => processRecoveryMailQueue(), 2000);
+    setImmediate(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); });
+    const recoveryWorkerTimer = setInterval(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); }, 2000);
     recoveryWorkerTimer.unref?.();
-    console.info('[recovery.queue] worker started; batch size ' + Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5)));
+    console.info('[recovery.queue] SMTP workers started.');
   }
   return server;
 }
