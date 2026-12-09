@@ -21,7 +21,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'glos-pin-recovery-'));
 process.env.DB_PATH = path.join(tempDir, 'manual-recovery.sqlite');
 
 const db = require('../db');
-const { app, processPinRecoveryMailQueue } = require('../server');
+const { app, processPinRecoveryMailQueue, expireStalePinRecoveryMailJobs } = require('../server');
 
 test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and cancellation', async () => {
   await db.init();
@@ -155,6 +155,20 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     });
     assert.equal(expiredLogin.response.status, 401);
     assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(expiryStudent)).status, 'expired');
+
+    // Expired queued mail must not retain encrypted PIN material, even if SMTP is currently unavailable.
+    const cleanupRequest = (await db.prepare("INSERT INTO pin_recovery_requests(user_id,first_name,last_name,class_name,match_status,status,created_at_ms) VALUES(?,?,?,?, 'matched','queued',?)")
+      .run(expiryStudent, 'Piotr', 'Wygasły', '2B', Date.now())).lastInsertRowid;
+    await db.prepare("UPDATE pin_recovery_credentials SET request_id=?,status='pending_delivery',updated_at_ms=? WHERE user_id=?")
+      .run(cleanupRequest, Date.now(), expiryStudent);
+    const cleanupJob = (await db.prepare("INSERT INTO pin_recovery_mail_queue(request_id,user_id,recipient_email,base_url,mail_type,pin_ciphertext,pin_iv,pin_tag,pin_hash,available_at_ms,expires_at_ms,created_at_ms) VALUES(?,?,?,'http://127.0.0.1','student_temporary_pin','cipher','iv','tag','hash',?,?,?)")
+      .run(cleanupRequest, expiryStudent, 'expiry@example.test', Date.now() - 1000, Date.now() - 1, Date.now() - 1000)).lastInsertRowid;
+    assert.equal(await expireStalePinRecoveryMailJobs(Date.now()), 1);
+    const expiredJob = await db.prepare('SELECT status,pin_ciphertext,pin_iv,pin_tag,pin_hash FROM pin_recovery_mail_queue WHERE id=?').get(cleanupJob);
+    assert.equal(expiredJob.status, 'failed');
+    assert.equal(expiredJob.pin_ciphertext, null);
+    assert.equal(expiredJob.pin_hash, null);
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(expiryStudent)).status, 'failed');
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
