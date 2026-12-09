@@ -6,7 +6,7 @@ const html = fs.readFileSync(htmlPath, 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).filter(s => s.trim());
 if (!scripts.length) throw new Error('Nie znaleziono skryptu interfejsu.');
 for (let i = 0; i < scripts.length; i++) new vm.Script(scripts[i], { filename: `${htmlPath}#script-${i + 1}` });
-for (const expected of ['name="viewport"', 'name="theme-color"', 'function renderLogin()', 'async function checkServer()', 'Zapomniałem hasła / PIN-u', 'Zapomniałem kodu ucznia', 'Zarejestruj się', 'Pamiętaj mnie na tym urządzeniu', 'E-mail administratora', 'Zaloguj się na konto administratora.', 'Kod ucznia lub e-mail', 'Zaloguj się na swoje konto ucznia, aby być na bieżąco.', 'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.', 'function openStudentRegistration()', 'function renderPinResetView(token)', 'prefers-reduced-motion', 'class="auth-layout"', 'class="auth-story"', 'class="auth-content"', 'function togglePinVisibility()', 'function showLoginMessage(', 'id="pinVisibility"', 'id="loginMessage"', 'id="loginSubmitButton"', 'aria-live="assertive"', 'AUTH REFRESH v9', 'function newEvent()', 'function createEvent(e)', 'eventCreateForm', 'id="ed" type="date"', 'id="eh" type="time"', 'aria-live="polite"', 'function eventsPage()', 'function setEventFilter(value)', 'Moje zapisy']) {
+for (const expected of ['name="viewport"', 'name="theme-color"', 'function renderLogin()', 'async function checkServer()', 'Nie pamiętam PIN-u', 'Zapomniałem kodu ucznia', 'Zarejestruj się', 'Pamiętaj mnie na tym urządzeniu', 'E-mail administratora', 'Zaloguj się na konto administratora.', 'Kod ucznia lub e-mail', 'Zaloguj się na swoje konto ucznia, aby być na bieżąco.', 'Wpisz dane swojego konta. Zgłoszenie trafi do administratora szkoły do weryfikacji. Nie wpisuj tutaj adresu e-mail.', 'function openStudentRegistration()', 'function renderPinResetView(token)', 'prefers-reduced-motion', 'class="auth-layout"', 'class="auth-story"', 'class="auth-content"', 'function togglePinVisibility()', 'function showLoginMessage(', 'id="pinVisibility"', 'id="loginMessage"', 'id="loginSubmitButton"', 'aria-live="assertive"', 'AUTH REFRESH v9', 'function newEvent()', 'function createEvent(e)', 'eventCreateForm', 'id="ed" type="date"', 'id="eh" type="time"', 'aria-live="polite"', 'function eventsPage()', 'function setEventFilter(value)', 'Moje zapisy']) {
   if (!html.includes(expected)) throw new Error(`Brakuje ustawienia interfejsu: ${expected}`);
 }
 if (html.includes('1A-9131-A') || html.includes('7B-4829-X') || html.includes('1111')) throw new Error('Znaleziono przykładowe dane logowania.');
@@ -71,7 +71,6 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
-const recoveryMailer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'brevo-mailer.js'), 'utf8');
 
 const manifestPath = path.join(__dirname, '..', 'public', 'manifest.webmanifest');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -168,9 +167,27 @@ if (!server.includes("if (roleIn === 'admin')") ||
 if (!server.includes("const persistent = user.role === 'student' && rememberMe === true")) {
   throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
 }
-if (!server.includes("recoveryEmailProvider === 'brevo'") ||
-    !recoveryMailer.includes("https://api.brevo.com/v3/smtp/email")) {
-  throw new Error('Recovery email check failed: Brevo HTTPS API transport must be available.');
+for (const expected of [
+  "const recoveryEmailProvider = 'smtp'",
+  'SMTP_HOST',
+  'SMTP_PASS',
+  'smtp.gmail.com',
+  'processPinRecoveryMailQueue',
+  '72 * 60 * 60 * 1000',
+  'manual-pin-request',
+  'pin_recovery_requests',
+  'pin_recovery_credentials',
+  'must_change_pin',
+  "role('admin')",
+  'PIN_CHANGE_REQUIRED',
+]) {
+  if (!server.includes(expected)) throw new Error('Manual PIN recovery security check failed: missing ' + expected);
+}
+if (server.includes('createBrevoMailer') || server.includes('BREVO_API_KEY')) {
+  throw new Error('Manual PIN recovery must not depend on Brevo.');
+}
+for (const expected of ['function renderTemporaryPinChangeView(', 'function pinRecoveryPage()', 'Odzyskiwanie PIN-ów', 'Zatwierdź i wyślij tymczasowy PIN', 'Nie pamiętam PIN-u']) {
+  if (!html.includes(expected)) throw new Error('Manual PIN recovery frontend check failed: missing ' + expected);
 }
 
 for (const expected of [
