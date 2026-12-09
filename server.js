@@ -451,7 +451,7 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
           html = '<p>Twoja prośba o odzyskanie dostępu do Głosu Uczniów SLO7 została zatwierdzona.</p><p><strong>Tymczasowy PIN: ' + rawPin +
             '</strong></p><p>PIN jest ważny dokładnie 72 godziny od chwili przekazania tej wiadomości do wysyłki. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.</p><p><a href="' + appUrl + '">Otwórz Głos Uczniów SLO7</a></p><p>Nie przekazuj tego PIN-u innym osobom.</p>';
         } else {
-          if (request.status !== 'pending') throw new Error('PIN_RECOVERY_NOTICE_INVALIDATED');
+          if (!['pending','unmatched'].includes(request.status)) throw new Error('PIN_RECOVERY_NOTICE_INVALIDATED');
           subject = 'Nowe zgłoszenie odzyskiwania PIN-u – Głos Uczniów SLO7';
           text = 'W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u. Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.\n\n' + job.base_url;
           html = '<p>W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u.</p><p>Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.</p><p><a href="' + job.base_url + '">Otwórz aplikację</a></p>';
@@ -979,13 +979,11 @@ app.post('/api/recovery/manual-pin-request', manualPinRecoveryLimiter, sameOrigi
   }).immediate();
   if (!requestId) return res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
   const baseUrl = configuredOrigin || (req.protocol + '://' + req.get('host'));
-  if (match) {
-    try {
-      await scheduleRecoveryAdminNotice(requestId, baseUrl, nowMs);
-    } catch (error) {
-      await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(requestId);
-      console.error('[pin-recovery.notice] unable to queue admin notification: ' + String(error && error.message || 'queue_error').slice(0, 100));
-    }
+  try {
+    await scheduleRecoveryAdminNotice(requestId, baseUrl, nowMs);
+  } catch (error) {
+    await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(requestId);
+    console.error('[pin-recovery.notice] unable to queue admin notification: ' + String(error && error.message || 'queue_error').slice(0, 100));
   }
   res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
 });
@@ -998,7 +996,7 @@ app.get('/api/admin/pin-recovery', auth, role('admin'), async (_req, res) => {
     FROM pin_recovery_requests r LEFT JOIN users u ON u.id=r.user_id
     LEFT JOIN pin_recovery_credentials c ON c.user_id=r.user_id
     LEFT JOIN pin_recovery_mail_queue q ON q.request_id=r.id AND q.mail_type='student_temporary_pin'
-    WHERE r.status IN ('pending','queued','sent','rejected','failed') AND r.match_status='matched'
+    WHERE r.status IN ('pending','queued','sent','rejected','failed','unmatched') AND r.match_status IN ('matched','unmatched','ambiguous')
     ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,r.created_at_ms DESC LIMIT 100`).all();
   res.json({ requests: rows.map((row) => ({
     id: Number(row.id), firstName: row.first_name, lastName: row.last_name, name: row.student_name || (row.first_name + ' ' + row.last_name),
