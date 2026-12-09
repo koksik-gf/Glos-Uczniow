@@ -60,23 +60,38 @@ Kod rejestracji należy przekazać konkretnemu uczniowi bezpiecznym, prywatnym k
 
 ## 2. Odzyskiwanie dostępu i logowanie administratora
 
-W środowisku Render Free poczta odzyskiwania korzysta z Brevo HTTPS API, a nie ze standardowych portów SMTP. W Render → Environment usługi ustaw:
+**Odzyskiwanie PIN-u ucznia w gałęzi `feat/manual-pin-recovery` jest ręczne.** Uczeń podaje imię, nazwisko i klasę — nie wybiera adresu e-mail. Administrator weryfikuje zgłoszenie w panelu i zatwierdza lub odrzuca. Po zatwierdzeniu system generuje 12-cyfrowy PIN tymczasowy i wysyła go wyłącznie na adres e-mail zapisany na koncie ucznia.
 
-- `RECOVERY_EMAIL_PROVIDER=brevo`;
-- `BREVO_API_KEY` — klucz API jako sekret;
-- `MAIL_FROM_EMAIL` — zweryfikowany adres nadawcy w Brevo;
-- `MAIL_FROM_NAME=Głos Uczniów SLO7`;
-- `APP_BASE_URL` — kanoniczny adres strony HTTPS, bez ścieżki.
+PIN tymczasowy:
+- jest przechowywany jako hash bcrypt; w kolejce wysyłkowej jego wartość jest dodatkowo szyfrowana AES-256-GCM;
+- staje się aktywny dopiero po przyjęciu wiadomości przez SMTP;
+- jest ważny dokładnie 72 godziny od przyjęcia wiadomości przez SMTP;
+- wymaga ustawienia własnego PIN-u przed wejściem do aplikacji;
+- jest unieważniany po ustawieniu nowego PIN-u, ponownym zatwierdzeniu resetu lub anulowaniu przez administratora.
 
-Konto Brevo i nadawcę powinna kontrolować szkoła lub osoba przez nią upoważniona. Nie zapisuj klucza API w repozytorium ani nie udostępniaj go w czacie. Link resetu jest jednorazowy, wygasa po 30 minutach, a token przechowywany jest w kolejce w postaci zaszyfrowanej. Administrator ustawia z jego pomocą nowe hasło, a uczeń nowy PIN.
+W Render → Environment usługi skonfiguruj Gmail SMTP:
 
-**Logowanie administratora w aktualnej gałęzi rozwojowej:** adres e-mail + hasło, bez obowiązkowego etapu TOTP, aplikacji uwierzytelniającej i kodów awaryjnych. Zalecane hasło ma co najmniej 12 znaków. Po 5 błędnych próbach konto jest blokowane na 15 minut. Sesja administratora wygasa maksymalnie po 12 godzinach; „Pamiętaj mnie” nie wydłuża sesji administratora.
+| Zmienna | Wartość |
+|---|---|
+| `RECOVERY_EMAIL_PROVIDER` | `smtp` |
+| `SMTP_HOST` | `smtp.gmail.com` |
+| `SMTP_PORT` | `465` |
+| `SMTP_SECURE` | `true` |
+| `SMTP_USER` | dedykowany adres Gmail |
+| `SMTP_PASS` | hasło aplikacji Google — sekret Render |
+| `MAIL_FROM` | `Głos Uczniów SLO7 <ten-sam-adres@gmail.com>` |
+| `APP_BASE_URL` | kanoniczny adres HTTPS aplikacji |
+| `RECOVERY_ADMIN_EMAIL` | opcjonalny adres powiadomień administratora |
 
-Rezygnacja z MFA oznacza słabszą ochronę niż logowanie dwuskładnikowe. Należy używać długiego, unikalnego hasła i uzyskać akceptację osoby odpowiedzialnej za bezpieczeństwo po stronie szkoły.
+Dla Gmaila należy włączyć weryfikację dwuetapową na dedykowanym koncie, a następnie utworzyć hasło aplikacji, jeśli Google udostępnia tę opcję. Hasła Google ani hasła aplikacji nie wolno wklejać do repozytorium lub czatu — należy je ustawić wyłącznie jako sekret Render. Skopiowane hasło aplikacji można wkleić z odstępami; aplikacja usuwa białe znaki przed uwierzytelnieniem SMTP.
 
-Szczegóły Brevo, odzyskiwania dostępu, aktualnego logowania i granicy wdrożenia: [docs/RECOVERY_AND_ADMIN_LOGIN.md](docs/RECOVERY_AND_ADMIN_LOGIN.md). Dawna instrukcja TOTP została zachowana wyłącznie jako dokument archiwalny: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
+Jeśli SMTP nie jest skonfigurowane, zgłoszenie nadal jest zapisywane i widoczne administratorowi. Wiadomość do administratora nie zawiera PIN-u. Status zgłoszenia odróżnia oczekiwanie, wysyłkę i potwierdzenie przyjęcia przez SMTP.
 
-**Stan stagingu sprawdzony 29.11.2026:** log startowy nadal pokazuje `[recovery.mail] configured: no`. Odzyskiwanie przez e-mail jest więc obecnie wyłączone. Upoważniona osoba musi ustawić wymagane zmienne w Render i wykonać rzeczywisty test skrzynki kontrolnej; sama konfiguracja Brevo nie dowodzi dostarczenia wiadomości. Funkcję uznajemy za działającą dopiero po wysłaniu wiadomości testowej i sprawdzeniu jednorazowego resetu hasła administratora oraz PIN-u ucznia.
+**Logowanie administratora:** adres e-mail + hasło, zgodnie z obecnym mechanizmem projektu. Zalecane hasło ma co najmniej 12 znaków. Po 5 błędnych próbach konto jest blokowane na 15 minut. Sesja administratora wygasa maksymalnie po 12 godzinach; „Pamiętaj mnie” nie wydłuża sesji administratora. Nowy mechanizm odzyskiwania PIN-u nie zmienia formularza ani ścieżki logowania administratora.
+
+Szczegóły procesu, statusu wdrożenia i konfiguracji SMTP: [docs/RECOVERY_AND_ADMIN_LOGIN.md](docs/RECOVERY_AND_ADMIN_LOGIN.md). Dawna instrukcja TOTP pozostaje dokumentem historycznym: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
+
+**Stan stagingu sprawdzony 9.12.2026:** kod nowego mechanizmu nie został jeszcze wdrożony na staging. W Render są już zmienne `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` i `SMTP_USER`, ale brakuje sekretu `SMTP_PASS`. Nie wykonano rzeczywistej wysyłki SMTP ani pełnego testu procesu na stagingu. Draft PR #18 wymaga przeglądu i pełnego CI dla najnowszego commitu; produkcja i staging pozostają bez zmian.
 
   ## 3. Publiczny serwer
 
