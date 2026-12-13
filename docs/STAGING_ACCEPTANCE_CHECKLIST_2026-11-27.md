@@ -112,3 +112,41 @@ Od 28.11.2026 bieżący przepływ administratora to e-mail + hasło (bez TOTP/MF
 - [ ] CSP pozostaje w trybie `Report-Only`; projekt retencji i ograniczonego powiązania nadal wymagają zatwierdzenia szkoły/IOD.
 
 **Decyzja na podstawie obecnych dowodów: NIEZALICZONY odbiór produkcyjny.** Staging jest wdrożony i testy CI są zielone, ale powyższe punkty pozostają warunkami przed użyciem prawdziwych danych uczniów.
+
+## 10. Aktualizacja stanu — 13.12.2026
+
+Ta sekcja uzupełnia historyczne wpisy powyżej. Nie usuwa wcześniejszych dowodów ani nie oznacza testów ręcznych jako zaliczonych bez potwierdzenia.
+
+### Potwierdzone po ostatniej rundzie prac
+
+- [x] Właściciel projektu potwierdził, że domena `https://głos-uczniów.pl` działa.
+- [x] Właściciel projektu potwierdził, że logowanie administratora działa po ustawieniu kanonicznego `APP_BASE_URL` na `https://xn--gos-uczniw-obb35g.pl` w usłudze Render.
+- [x] Render potwierdził udany deploy konfiguracyjny `dep-dcfe36i9lscs738l1ovg` (status `live`, 13.12.2026, 18:19 UTC).
+- [x] Usługa PostgreSQL 16 `glos-uczniow` ma status `available`.
+- [x] Gałąź `feat/manual-pin-recovery`, commit `75a9d9de77102eb426e99d28003c5162d26a2791`, ma pozytywny workflow CI `48634233480` (testy PostgreSQL, audyt zależności i build obrazu Docker).
+
+### Aktualny stan stagingu po zmianie APP_BASE_URL
+
+- [x] Usługa `glos-uczniow-staging` działa na płatnym planie `0.5c-512mb`, w regionie Frankfurt; auto-deploy pozostaje wyłączony.
+- [ ] **Gałąź wdrożona na stagingu wymaga ponownego ustawienia.** Po aktualizacji zmiennych Render usługa nadal wskazuje `feat/postgres-backend-migration`; deploy `dep-dcfe36i9lscs738l1ovg` uruchomił commit `4ff08e141eaae57d085fe77a049039bd9af879ee`. Nowsza implementacja ręcznego odzyskiwania PIN-u z gałęzi `feat/manual-pin-recovery` nie jest obecnie aktywną wersją stagingu.
+- [ ] Przed kolejnym deployem należy uzgodnić gałąź usługi Render z docelową gałęzią wdrożeniową oraz dopasować do niej `render.yaml`. Nie wykonywać synchronizacji Blueprint bez sprawdzenia planu zmian.
+- [ ] Log startowy i status `live` nie zastępują osobnego, bezpośredniego sprawdzenia `/api/health` i ręcznego smoke testu na aktualnie wdrożonym commicie.
+- [ ] Logi Render pokazują, że domena główna była zgłaszana jako adres tej usługi stagingowej. Przed produkcyjnym udostępnieniem trzeba jednoznacznie ustalić i udokumentować, czy domena publiczna ma wskazywać na staging, czy na osobną usługę produkcyjną. Nie traktować działającej domeny jako dowodu istnienia odrębnego środowiska produkcyjnego.
+
+### Poczta — blocker przekazany do programisty
+
+- [ ] Rzeczywista wysyłka Gmail SMTP nie jest potwierdzona. W logach Render z 13.12.2026 pojawił się błąd SMTP `535-5.7.8 Username and Password not accepted`; zadania kolejki kończyły się ponawianiem prób.
+- [ ] Nazwy zmiennych SMTP są obecne w środowisku Render, ale sama obecność kluczy nie potwierdza prawidłowych wartości ani dostarczenia wiadomości. Wartości sekretów nie są kopiowane do tego dokumentu.
+- [ ] Programista ma potwierdzić prawidłowe uwierzytelnienie SMTP oraz pełny test wiadomości na kontrolowanej skrzynce. Nie wykonywać testów na prawdziwych kontach uczniów.
+- [ ] PR #18 nadal wymaga przeglądu i scalenia; implementacja 72-godzinnego tymczasowego PIN-u jest w gałęzi `feat/manual-pin-recovery`, nie należy jej mylić ze starszym przepływem linku resetującego.
+
+### Pozostałe warunki przed produkcją
+
+- [ ] Zakończyć przegląd i uzgodnić scalenie PR #7 oraz PR #18; oba były oznaczone jako Draft w chwili aktualizacji.
+- [ ] Wykonać świeży backup aktualnej bazy i odtworzenie do oddzielnej, pustej bazy PostgreSQL 16; historyczny test z 22.11 nie zastępuje testu przed cutover.
+- [ ] Przeprowadzić pełny smoke test ucznia i administratora na kontrolowanych kontach po wdrożeniu docelowego commita.
+- [ ] Uzyskać wymagane zatwierdzenia szkoły/IOD dotyczące zakresu danych, informacji dla uczniów i rodziców, retencji, ról oraz obsługi incydentów.
+- [ ] Podjąć świadomą decyzję dotyczącą CSP: zakończyć przejście z `Report-Only` lub udokumentować zaakceptowane ryzyko.
+- [ ] Udokumentować docelowy plan produkcyjny, domenę produkcyjną, procedurę rollbacku i termin uruchomienia.
+
+**Decyzja na 13.12.2026: odbiór produkcyjny nadal NIEZALICZONY.** Potwierdzono działanie domeny i logowania administratora na aktualnie wskazanej usłudze, ale nie potwierdzono końcowego wdrożenia gałęzi z ręcznym odzyskiwaniem PIN-u, rzeczywistej wysyłki SMTP ani pełnego odbioru produkcyjnego.
