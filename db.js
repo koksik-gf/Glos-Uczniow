@@ -37,10 +37,11 @@ CREATE INDEX IF NOT EXISTS pin_recovery_requests_user_idx ON pin_recovery_reques
 CREATE TABLE IF NOT EXISTS pin_recovery_credentials (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   request_id INTEGER NOT NULL REFERENCES pin_recovery_requests(id) ON DELETE CASCADE,
-  status TEXT NOT NULL CHECK (status IN ('pending_delivery','active','in_use','used','expired','cancelled','failed','superseded')),
+  status TEXT NOT NULL CHECK (status IN ('pending_delivery','active','used','expired','cancelled','failed','superseded')),
   prior_pin_was_temporary INTEGER NOT NULL DEFAULT 0,
   sent_at_ms INTEGER,
   expires_at_ms INTEGER,
+  login_used_at_ms INTEGER,
   updated_at_ms INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pin_recovery_mail_queue (
@@ -86,10 +87,11 @@ CREATE INDEX IF NOT EXISTS pin_recovery_requests_user_idx ON pin_recovery_reques
 CREATE TABLE IF NOT EXISTS pin_recovery_credentials (
   user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   request_id BIGINT NOT NULL REFERENCES pin_recovery_requests(id) ON DELETE CASCADE,
-  status TEXT NOT NULL CHECK (status IN ('pending_delivery','active','in_use','used','expired','cancelled','failed','superseded')),
+  status TEXT NOT NULL CHECK (status IN ('pending_delivery','active','used','expired','cancelled','failed','superseded')),
   prior_pin_was_temporary INTEGER NOT NULL DEFAULT 0,
   sent_at_ms BIGINT,
   expires_at_ms BIGINT,
+  login_used_at_ms BIGINT,
   updated_at_ms BIGINT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pin_recovery_mail_queue (
@@ -204,6 +206,7 @@ const db = {
       });
       await pool.query(POSTGRES_SCHEMA);
       await pool.query(PIN_RECOVERY_SCHEMA_POSTGRES);
+      await pool.query('ALTER TABLE pin_recovery_credentials ADD COLUMN IF NOT EXISTS login_used_at_ms BIGINT');
       await pool.query('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS must_change_pin INTEGER NOT NULL DEFAULT 0');
       // Reversible admin archive: additive, idempotent migration for existing PostgreSQL databases.
       for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
@@ -216,6 +219,8 @@ const db = {
     const localDb = await getSqlite();
     localDb.exec(SQLITE_SCHEMA);
     localDb.exec(PIN_RECOVERY_SCHEMA_SQLITE);
+    const pinRecoveryColumns = localDb.prepare('PRAGMA table_info(pin_recovery_credentials)').all().map((column) => column.name);
+    if (!pinRecoveryColumns.includes('login_used_at_ms')) localDb.exec('ALTER TABLE pin_recovery_credentials ADD COLUMN login_used_at_ms INTEGER');
     const sessionColumns = localDb.prepare('PRAGMA table_info(sessions)').all().map((column) => column.name);
     if (!sessionColumns.includes('must_change_pin')) localDb.exec('ALTER TABLE sessions ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0');
     // SQLite migration is idempotent and preserves all existing survey/event/response records.
