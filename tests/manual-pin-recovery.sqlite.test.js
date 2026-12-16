@@ -163,6 +163,25 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     assert.equal(expiredLogin.response.status, 401);
     assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(expiryStudent)).status, 'expired');
 
+    // A previously delivered temporary PIN stays invalid when a new message is pending.
+    await db.prepare('UPDATE pin_recovery_requests SET created_at_ms=? WHERE user_id=?')
+      .run(Date.now() - 24 * 60 * 60 * 1000 - 1, expiryStudent);
+    await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Piotr', lastName: 'Wygasły', className: '2B' },
+    });
+    const expiryRetryRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(expiryStudent);
+    const expiryRetryApproval = await request('/api/admin/pin-recovery/' + expiryRetryRequest.id + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(expiryRetryApproval.response.status, 200);
+    const expiryRetryCredential = await db.prepare('SELECT status,prior_pin_was_temporary FROM pin_recovery_credentials WHERE user_id=?').get(expiryStudent);
+    assert.equal(expiryRetryCredential.status, 'pending_delivery');
+    assert.equal(Number(expiryRetryCredential.prior_pin_was_temporary), 1);
+    const oldExpiredPinDuringRetry = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-EXP', pin: expiryPin },
+    });
+    assert.equal(oldExpiredPinDuringRetry.response.status, 401);
+
     // Expired queued mail must not retain encrypted PIN material, even if SMTP is currently unavailable.
     const cleanupRequest = (await db.prepare("INSERT INTO pin_recovery_requests(user_id,first_name,last_name,class_name,match_status,status,created_at_ms) VALUES(?,?,?,?, 'matched','queued',?)")
       .run(expiryStudent, 'Piotr', 'Wygasły', '2B', Date.now())).lastInsertRowid;
@@ -205,6 +224,83 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     assert.equal(acceptedQueue.pin_ciphertext, null);
     assert.equal(acceptedQueue.pin_hash, null);
     assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(rejectedStudent)).status, 'active');
+
+    // Permanent SMTP failure must preserve a student's previous, non-temporary PIN.
+    const failedStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Tomasz Awaria', '2D', 'tomasz.awaria@example.test', 'STU-SQLITE-FAIL', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Tomasz', lastName: 'Awaria', className: '2D' },
+    });
+    const failedRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(failedStudent);
+    const failedApproval = await request('/api/admin/pin-recovery/' + failedRequest.id + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(failedApproval.response.status, 200);
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await db.prepare("UPDATE pin_recovery_mail_queue SET available_at_ms=? WHERE request_id=? AND mail_type='student_temporary_pin'")
+        .run(Date.now() - 1, failedRequest.id);
+      await processPinRecoveryMailQueue(async (message) => ({ accepted: [], rejected: [message.to] }));
+    }
+    const terminalQueue = await db.prepare("SELECT status,attempts FROM pin_recovery_mail_queue WHERE request_id=? AND mail_type='student_temporary_pin'").get(failedRequest.id);
+    assert.equal(terminalQueue.status, 'failed');
+    assert.equal(Number(terminalQueue.attempts), 6);
+    const failedCredential = await db.prepare('SELECT status,prior_pin_was_temporary FROM pin_recovery_credentials WHERE user_id=?').get(failedStudent);
+    assert.equal(failedCredential.status, 'failed');
+    assert.equal(Number(failedCredential.prior_pin_was_temporary), 0);
+    const originalPinAfterFailure = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-FAIL', pin: '123456' },
+    });
+    assert.equal(originalPinAfterFailure.response.status, 200,
+      'SMTP failure before acceptance must not lock out the student\'s existing PIN.');
+
+    // A retry after failure must keep that original PIN valid while mail is pending.
+    await db.prepare('UPDATE pin_recovery_requests SET created_at_ms=? WHERE user_id=?')
+      .run(Date.now() - 24 * 60 * 60 * 1000 - 1, failedStudent);
+    await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Tomasz', lastName: 'Awaria', className: '2D' },
+    });
+    const retryRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(failedStudent);
+    const retryApproval = await request('/api/admin/pin-recovery/' + retryRequest.id + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(retryApproval.response.status, 200);
+    const retryCredential = await db.prepare('SELECT status,prior_pin_was_temporary FROM pin_recovery_credentials WHERE user_id=?').get(failedStudent);
+    assert.equal(retryCredential.status, 'pending_delivery');
+    assert.equal(Number(retryCredential.prior_pin_was_temporary), 0);
+    const originalPinDuringRetry = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-FAIL', pin: '123456' },
+    });
+    assert.equal(originalPinDuringRetry.response.status, 200);
+
+    // Cancelling before SMTP acceptance also leaves the previous regular PIN usable.
+    const cancelled = await request('/api/admin/pin-recovery/' + retryRequest.id + '/cancel', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(cancelled.response.status, 200);
+    const originalPinAfterCancel = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-FAIL', pin: '123456' },
+    });
+    assert.equal(originalPinAfterCancel.response.status, 200);
+
+    // Reissuing after cancellation must not misclassify the regular PIN as temporary.
+    await db.prepare('UPDATE pin_recovery_requests SET created_at_ms=? WHERE user_id=?')
+      .run(Date.now() - 24 * 60 * 60 * 1000 - 1, failedStudent);
+    await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Tomasz', lastName: 'Awaria', className: '2D' },
+    });
+    const afterCancelRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(failedStudent);
+    const afterCancelApproval = await request('/api/admin/pin-recovery/' + afterCancelRequest.id + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(afterCancelApproval.response.status, 200);
+    const afterCancelCredential = await db.prepare('SELECT status,prior_pin_was_temporary FROM pin_recovery_credentials WHERE user_id=?').get(failedStudent);
+    assert.equal(afterCancelCredential.status, 'pending_delivery');
+    assert.equal(Number(afterCancelCredential.prior_pin_was_temporary), 0);
+    const originalPinAfterReissue = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-FAIL', pin: '123456' },
+    });
+    assert.equal(originalPinAfterReissue.response.status, 200);
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();
