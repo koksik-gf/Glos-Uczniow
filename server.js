@@ -1079,7 +1079,7 @@ app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin,
       let priorPinWasTemporary = prior && Number(prior.prior_pin_was_temporary) === 1 ? 1 : 0;
       if (prior && prior.status === 'used') priorPinWasTemporary = 0;
       else if (prior && (['active','expired','superseded'].includes(prior.status) ||
-          (prior.status === 'cancelled' && prior.sent_at_ms != null))) priorPinWasTemporary = 1;
+          ((prior.status === 'cancelled' || prior.status === 'failed') && prior.sent_at_ms != null))) priorPinWasTemporary = 1;
       await db.prepare(`INSERT INTO pin_recovery_credentials(user_id,request_id,status,prior_pin_was_temporary,updated_at_ms)
         VALUES(?,?,'pending_delivery',?,?)
         ON CONFLICT(user_id) DO UPDATE SET request_id=excluded.request_id,status='pending_delivery',
