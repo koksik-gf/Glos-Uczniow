@@ -775,7 +775,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   }
   let temporaryPinLogin = false;
   if (roleIn === 'student') {
-    const temporary = await db.prepare('SELECT status,prior_pin_was_temporary,expires_at_ms,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(user.id);
+    const temporary = await db.prepare('SELECT status,prior_pin_was_temporary,expires_at_ms,login_used_at_ms,sent_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(user.id);
     if (temporary) {
       const nowMs = Date.now();
       if (temporary.status === 'active') {
@@ -793,7 +793,9 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
       } else if (temporary.status === 'pending_delivery' && Number(temporary.prior_pin_was_temporary) === 1) {
         console.warn('[auth.login] rejected: previous_temporary_pin_superseded');
         return res.status(401).json({ message: loginFailureMessage });
-      } else if (['expired','cancelled','failed','superseded'].includes(temporary.status)) {
+      } else if (temporary.status === 'expired' || temporary.status === 'superseded' ||
+          ((temporary.status === 'cancelled' || temporary.status === 'failed') &&
+            (Number(temporary.prior_pin_was_temporary) === 1 || temporary.sent_at_ms != null))) {
         console.warn('[auth.login] rejected: temporary_pin_invalidated');
         return res.status(401).json({ message: loginFailureMessage });
       }
@@ -1073,13 +1075,17 @@ app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin,
       if (!user || user.role !== 'student' || !user.active || !user.registration_completed_at || !validEmail(user.email)) throw new Error('PIN_RECOVERY_USER_NOT_ELIGIBLE');
       recipient = normEmail(user.email);
       await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='superseded' WHERE user_id=? AND mail_type='student_temporary_pin' AND status IN ('queued','processing')").run(user.id);
-      const prior = await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(user.id);
+      const prior = await db.prepare('SELECT status,prior_pin_was_temporary,sent_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(user.id);
+      let priorPinWasTemporary = prior && Number(prior.prior_pin_was_temporary) === 1 ? 1 : 0;
+      if (prior && prior.status === 'used') priorPinWasTemporary = 0;
+      else if (prior && (['active','expired','superseded'].includes(prior.status) ||
+          (prior.status === 'cancelled' && prior.sent_at_ms != null))) priorPinWasTemporary = 1;
       await db.prepare(`INSERT INTO pin_recovery_credentials(user_id,request_id,status,prior_pin_was_temporary,updated_at_ms)
         VALUES(?,?,'pending_delivery',?,?)
         ON CONFLICT(user_id) DO UPDATE SET request_id=excluded.request_id,status='pending_delivery',
-        prior_pin_was_temporary=CASE WHEN pin_recovery_credentials.status='used' THEN 0 WHEN pin_recovery_credentials.status IN ('active','pending_delivery','expired','cancelled','failed','superseded') THEN 1 ELSE pin_recovery_credentials.prior_pin_was_temporary END,
+        prior_pin_was_temporary=excluded.prior_pin_was_temporary,
         sent_at_ms=NULL,expires_at_ms=NULL,login_used_at_ms=NULL,updated_at_ms=excluded.updated_at_ms`)
-        .run(user.id, requestId, prior && prior.status === 'active' ? 1 : 0, nowMs);
+        .run(user.id, requestId, priorPinWasTemporary, nowMs);
       await db.prepare("UPDATE pin_recovery_credentials SET status='superseded',updated_at_ms=? WHERE user_id=? AND status='active' AND request_id<>?")
         .run(nowMs, user.id, requestId);
       await db.prepare("UPDATE pin_recovery_requests SET status='queued',reviewed_by=?,reviewed_at_ms=? WHERE id=? AND status='pending'")
