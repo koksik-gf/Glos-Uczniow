@@ -113,7 +113,9 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     assert.equal(temporaryLogin.response.status, 200);
     assert.equal(temporaryLogin.data.mustChangePin, true);
     const temporaryCookie = temporaryLogin.response.headers.get('set-cookie').split(';', 1)[0];
-    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(studentId)).status, 'in_use');
+    const claimedCredential = await db.prepare('SELECT status,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(studentId);
+    assert.equal(claimedCredential.status, 'active');
+    assert.ok(Number(claimedCredential.login_used_at_ms) > 0, 'Pierwsze logowanie musi atomowo oznaczyć PIN jako wykorzystany.');
     const blockedState = await request('/api/state', { cookie: temporaryCookie });
     assert.equal(blockedState.response.status, 403);
     assert.equal(blockedState.data.code, 'PIN_CHANGE_REQUIRED');
