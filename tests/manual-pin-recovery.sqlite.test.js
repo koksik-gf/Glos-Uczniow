@@ -104,12 +104,16 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     assert.equal(credential.status, 'active');
     assert.equal(Number(credential.expires_at_ms), Number(credential.sent_at_ms) + 72 * 60 * 60 * 1000);
 
-    const temporaryLogin = await request('/api/login', {
+    const simultaneousTemporaryLogins = await Promise.all([0, 1].map(() => request('/api/login', {
       method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-001', pin: temporaryPin },
-    });
+    })));
+    assert.deepEqual(simultaneousTemporaryLogins.map((result) => result.response.status).sort(), [200, 401],
+      'Równoczesne próby muszą atomowo dopuścić tylko jedno użycie tymczasowego PIN-u.');
+    const temporaryLogin = simultaneousTemporaryLogins.find((result) => result.response.status === 200);
     assert.equal(temporaryLogin.response.status, 200);
     assert.equal(temporaryLogin.data.mustChangePin, true);
     const temporaryCookie = temporaryLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(studentId)).status, 'in_use');
     const blockedState = await request('/api/state', { cookie: temporaryCookie });
     assert.equal(blockedState.response.status, 403);
     assert.equal(blockedState.data.code, 'PIN_CHANGE_REQUIRED');
@@ -118,6 +122,7 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
       method: 'POST', cookie: temporaryCookie, body: { pin: '654321', confirmPin: '654321' },
     });
     assert.equal(changed.response.status, 200);
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(studentId)).status, 'used');
     const unlockedState = await request('/api/state', { cookie: temporaryCookie });
     assert.equal(unlockedState.response.status, 200);
     const oldTemporaryPin = await request('/api/login', {
