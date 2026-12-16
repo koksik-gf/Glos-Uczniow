@@ -240,12 +240,16 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(clearedQueue.pin_ciphertext, null);
     assert.equal(clearedQueue.pin_hash, null, 'Po przyjęciu wiadomości hash tymczasowego PIN-u przenosi się do rekordu konta.');
 
-    const tempLogin = await request('/api/login', {
+    const simultaneousTempLogins = await Promise.all([0, 1].map(() => request('/api/login', {
       method: 'POST', body: { role: 'student', identifier: 'STU-MANUAL-001', pin: tempPin },
-    });
+    })));
+    assert.deepEqual(simultaneousTempLogins.map((result) => result.response.status).sort(), [200, 401],
+      'Równoczesne próby muszą atomowo dopuścić tylko jedno użycie tymczasowego PIN-u.');
+    const tempLogin = simultaneousTempLogins.find((result) => result.response.status === 200);
     assert.equal(tempLogin.response.status, 200);
     assert.equal(tempLogin.data.mustChangePin, true, 'Logowanie tymczasowym PIN-em musi uruchomić obowiązkową zmianę.');
     const temporaryCookie = tempLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent)).status, 'in_use');
     const blockedWorkspace = await request('/api/state', { cookie: temporaryCookie });
     assert.equal(blockedWorkspace.response.status, 403, 'Ograniczona sesja nie może otwierać panelu aplikacji.');
     assert.equal(blockedWorkspace.data.code, 'PIN_CHANGE_REQUIRED');
@@ -259,6 +263,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       method: 'POST', cookie: temporaryCookie, body: { pin: '654321', confirmPin: '654321' },
     });
     assert.equal(changedPin.response.status, 200);
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent)).status, 'used');
     const unlockedWorkspace = await request('/api/state', { cookie: temporaryCookie });
     assert.equal(unlockedWorkspace.response.status, 200, 'Po zmianie PIN-u sesja powinna uzyskać normalny dostęp.');
     const oldTemporaryPinLogin = await request('/api/login', {
