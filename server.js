@@ -775,7 +775,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   }
   let temporaryPinLogin = false;
   if (roleIn === 'student') {
-    const temporary = await db.prepare('SELECT status,prior_pin_was_temporary,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(user.id);
+    const temporary = await db.prepare('SELECT status,prior_pin_was_temporary,expires_at_ms,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(user.id);
     if (temporary) {
       const nowMs = Date.now();
       if (temporary.status === 'active') {
@@ -785,10 +785,11 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
           console.warn('[auth.login] rejected: temporary_pin_expired');
           return res.status(401).json({ message: loginFailureMessage });
         }
+        if (temporary.login_used_at_ms != null) {
+          console.warn('[auth.login] rejected: temporary_pin_already_used');
+          return res.status(401).json({ message: loginFailureMessage });
+        }
         temporaryPinLogin = true;
-      } else if (temporary.status === 'in_use') {
-        console.warn('[auth.login] rejected: temporary_pin_already_used');
-        return res.status(401).json({ message: loginFailureMessage });
       } else if (temporary.status === 'pending_delivery' && Number(temporary.prior_pin_was_temporary) === 1) {
         console.warn('[auth.login] rejected: previous_temporary_pin_superseded');
         return res.status(401).json({ message: loginFailureMessage });
@@ -815,13 +816,13 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     // Row locking plus the conditional update prevents parallel logins from reusing the PIN.
     const claimedSession = await db.transaction(async () => {
       const lockSql = db.isPostgres
-        ? 'SELECT status,expires_at_ms FROM pin_recovery_credentials WHERE user_id=? FOR UPDATE'
-        : 'SELECT status,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?';
+        ? 'SELECT status,expires_at_ms,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=? FOR UPDATE'
+        : 'SELECT status,expires_at_ms,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=?';
       const recovery = await db.prepare(lockSql).get(user.id);
       const nowMs = Date.now();
-      if (!recovery || recovery.status !== 'active' || !recovery.expires_at_ms || Number(recovery.expires_at_ms) <= nowMs) return null;
-      const claimed = await db.prepare("UPDATE pin_recovery_credentials SET status='in_use',updated_at_ms=? WHERE user_id=? AND status='active' AND expires_at_ms>?")
-        .run(nowMs, user.id, nowMs);
+      if (!recovery || recovery.status !== 'active' || recovery.login_used_at_ms != null || !recovery.expires_at_ms || Number(recovery.expires_at_ms) <= nowMs) return null;
+      const claimed = await db.prepare("UPDATE pin_recovery_credentials SET login_used_at_ms=?,updated_at_ms=? WHERE user_id=? AND status='active' AND login_used_at_ms IS NULL AND expires_at_ms>?")
+        .run(nowMs, nowMs, user.id, nowMs);
       if (!claimed.changes) return null;
       return createAuthenticatedSession(user, false, {}, true);
     }).immediate();
@@ -1076,8 +1077,8 @@ app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin,
       await db.prepare(`INSERT INTO pin_recovery_credentials(user_id,request_id,status,prior_pin_was_temporary,updated_at_ms)
         VALUES(?,?,'pending_delivery',?,?)
         ON CONFLICT(user_id) DO UPDATE SET request_id=excluded.request_id,status='pending_delivery',
-        prior_pin_was_temporary=CASE WHEN pin_recovery_credentials.status='used' THEN 0 WHEN pin_recovery_credentials.status IN ('active','in_use','pending_delivery','expired','cancelled','failed','superseded') THEN 1 ELSE pin_recovery_credentials.prior_pin_was_temporary END,
-        sent_at_ms=NULL,expires_at_ms=NULL,updated_at_ms=excluded.updated_at_ms`)
+        prior_pin_was_temporary=CASE WHEN pin_recovery_credentials.status='used' THEN 0 WHEN pin_recovery_credentials.status IN ('active','pending_delivery','expired','cancelled','failed','superseded') THEN 1 ELSE pin_recovery_credentials.prior_pin_was_temporary END,
+        sent_at_ms=NULL,expires_at_ms=NULL,login_used_at_ms=NULL,updated_at_ms=excluded.updated_at_ms`)
         .run(user.id, requestId, prior && prior.status === 'active' ? 1 : 0, nowMs);
       await db.prepare("UPDATE pin_recovery_credentials SET status='superseded',updated_at_ms=? WHERE user_id=? AND status='active' AND request_id<>?")
         .run(nowMs, user.id, requestId);
@@ -1150,7 +1151,7 @@ app.get('/api/admin/pin-recovery/:id/status', auth, role('admin'), async (req, r
 app.get('/api/recovery/temporary-pin/status', auth, async (req, res) => {
   if (req.user.role !== 'student' || !req.mustChangePin) return res.json({ required: false });
   const row = await db.prepare("SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?").get(req.user.id);
-  if (!row || !['active','in_use'].includes(row.status) || !row.expires_at_ms || Number(row.expires_at_ms) <= Date.now()) {
+  if (!row || row.status !== 'active' || !row.expires_at_ms || Number(row.expires_at_ms) <= Date.now()) {
     await db.prepare("UPDATE sessions SET must_change_pin=0 WHERE token_hash=?").run(req.sessionHash);
     clearCookie(res);
     await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(req.sessionHash);
@@ -1170,12 +1171,12 @@ app.post('/api/recovery/temporary-pin/change', auth, role('student'), sameOrigin
   const changed = await db.transaction(async () => {
     const sql = db.isPostgres ? "SELECT * FROM pin_recovery_credentials WHERE user_id=? FOR UPDATE" : 'SELECT * FROM pin_recovery_credentials WHERE user_id=?';
     const recovery = await db.prepare(sql).get(req.user.id);
-    if (!req.mustChangePin || !recovery || !['active','in_use'].includes(recovery.status) || !recovery.expires_at_ms || Number(recovery.expires_at_ms) <= nowMs) return 'expired';
+    if (!req.mustChangePin || !recovery || recovery.status !== 'active' || !recovery.expires_at_ms || Number(recovery.expires_at_ms) <= nowMs) return 'expired';
     const userSql = db.isPostgres ? 'SELECT pin_hash FROM users WHERE id=? FOR UPDATE' : 'SELECT pin_hash FROM users WHERE id=?';
     const currentUser = await db.prepare(userSql).get(req.user.id);
     if (!currentUser) return 'expired';
     if (await compareCredential(pin, currentUser.pin_hash)) return 'same';
-    const updated = await db.prepare("UPDATE pin_recovery_credentials SET status='used',updated_at_ms=? WHERE user_id=? AND status IN ('active','in_use') AND expires_at_ms>?")
+    const updated = await db.prepare("UPDATE pin_recovery_credentials SET status='used',updated_at_ms=? WHERE user_id=? AND status='active' AND expires_at_ms>?")
       .run(nowMs, req.user.id, nowMs);
     if (!updated.changes) return 'expired';
     await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(newHash, req.user.id);
