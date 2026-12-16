@@ -30,7 +30,8 @@ Nie ma już automatycznego odzyskiwania PIN-u ucznia przez 30-minutowy link. Sta
 - Logowanie nie przedłuża terminu.
 - Ponowne zatwierdzenie resetu unieważnia poprzedni tymczasowy PIN i poprzednie sesje.
 - Administrator może unieważnić aktywny tymczasowy PIN.
-- Po ustawieniu nowego PIN-u wpis tymczasowego poświadczenia przechodzi w stan `used`, a tymczasowy PIN przestaje działać.
+- Pierwsze poprawne logowanie atomowo przenosi poświadczenie do stanu `in_use` i blokuje kolejne logowania tymczasowym PIN-em, także równoczesne.
+- Jedyna utworzona w ten sposób ograniczona sesja może ustawić własny PIN. Po zmianie poświadczenie przechodzi w stan `used`, a tymczasowy PIN przestaje działać.
 
 ## 4. Przechowywanie i sesje
 
