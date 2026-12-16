@@ -249,7 +249,9 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(tempLogin.response.status, 200);
     assert.equal(tempLogin.data.mustChangePin, true, 'Logowanie tymczasowym PIN-em musi uruchomić obowiązkową zmianę.');
     const temporaryCookie = tempLogin.response.headers.get('set-cookie').split(';', 1)[0];
-    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent)).status, 'in_use');
+    const claimedCredential = await db.prepare('SELECT status,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
+    assert.equal(claimedCredential.status, 'active');
+    assert.ok(Number(claimedCredential.login_used_at_ms) > 0, 'Pierwsze logowanie musi atomowo oznaczyć PIN jako wykorzystany.');
     const blockedWorkspace = await request('/api/state', { cookie: temporaryCookie });
     assert.equal(blockedWorkspace.response.status, 403, 'Ograniczona sesja nie może otwierać panelu aplikacji.');
     assert.equal(blockedWorkspace.data.code, 'PIN_CHANGE_REQUIRED');
