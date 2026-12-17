@@ -70,8 +70,29 @@ Rozróżnienie poziomów:
 - `SMTP_AUTH_FAILED` / `SMTP_CONNECTION_FAILED` nie zużywają prób: zadanie czeka do wygaśnięcia (24 h). Po poprawieniu sekretu wiadomość wyjdzie sama.
 - W logach i `last_error` jest zapisywany tylko kod błędu.
 
-## 6. Status (do uzupełnienia po teście)
+## 6. Wynik diagnostyki konta nadawcy (17.12.2026, odczyt skrzynki przez połączenie Gmail, tylko odczyt)
 
+Konto nadawcy: zwykłe konto Google `gl***@gmail.com` (nie Workspace — brak ograniczeń administratora organizacji).
+
+Alerty bezpieczeństwa Google w skrzynce:
+- 10.12 i 16.12 17:02 — „Konto zostało odzyskane” + „Hasło zostało zmienione”;
+- 16.12 17:03 — „Do Twojego konta dodano nowy klucz” (klucz dostępu / klucz bezpieczeństwa);
+- **brak** alertu „Weryfikacja dwuetapowa została włączona”;
+- **brak** alertu o utworzeniu hasła aplikacji;
+- 0 wiadomości w „Wysłanych” z ostatnich 30 dni, brak wiadomości `SLO7-DIAG`.
+
+Wnioski:
+1. Hasło aplikacji **nigdy nie zostało utworzone** — w `SMTP_PASS` jest więc inna wartość (zwykłe hasło lub stary klucz). Zmiana hasła 16.12 i tak unieważniłaby zwykłe hasło i wszystkie wcześniejsze hasła aplikacji, co tłumaczy `535-5.7.8` 16–17.12.
+2. Dodany 16.12 „klucz” to klucz dostępu (passkey), a **nie** włączenie weryfikacji dwuetapowej. Bez aktywnej 2SV strona `apppasswords` pokazuje „Ustawienie jest niedostępne” — to najpewniej blokada „kolejnego kroku”.
+
+Wymagane działanie właściciela (bez obchodzenia zabezpieczeń):
+1. `myaccount.google.com/signinoptions/twosv` → upewnij się, że status to **Włączona**; jeśli nie — włącz, dodając telefon/Google Authenticator jako drugi krok (sam klucz dostępu nie wystarcza).
+2. `myaccount.google.com/apppasswords` → utwórz hasło (nazwa np. `Render STAGING`), skopiuj 16 znaków.
+3. Render → Environment → `SMTP_PASS` → zapisz → Manual Deploy → `npm run smtp:diagnose -- --to=<skrzynka testowa>`.
+
+## 7. Status
+
+- [x] przyczyna `535` ustalona: brak hasła aplikacji (patrz sekcja 6)
 - [ ] `smtp:diagnose` na STAGINGU: verify OK (data, deploy ID)
 - [ ] wiadomość testowa odebrana na kontrolowanej skrzynce (data, znacznik)
 - [ ] pełny przepływ: zgłoszenie → zatwierdzenie → mail z PIN-em → logowanie → wymuszona zmiana PIN-u
