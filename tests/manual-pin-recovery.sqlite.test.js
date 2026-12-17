@@ -301,6 +301,49 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
       method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-FAIL', pin: '123456' },
     });
     assert.equal(originalPinAfterReissue.response.status, 200);
+
+    // Gmail 535-5.7.8 (bad app password) is a configuration failure: it must not burn the
+    // 6 delivery attempts, must not activate the PIN, must not leak the PIN to logs, and the
+    // job must deliver once SMTP credentials are fixed.
+    const authStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Ewa Uwierzytelnienie', '2E', 'ewa.auth@example.test', 'STU-SQLITE-AUTH', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Ewa', lastName: 'Uwierzytelnienie', className: '2E' },
+    });
+    const authRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(authStudent);
+    assert.equal((await request('/api/admin/pin-recovery/' + authRequest.id + '/approve', { method: 'POST', cookie: adminCookie, body: {} })).response.status, 200);
+    const logged = [];
+    const originalError = console.error;
+    console.error = (...args) => { logged.push(args.join(' ')); };
+    let authAttemptPin = null;
+    try {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await db.prepare("UPDATE pin_recovery_mail_queue SET available_at_ms=? WHERE request_id=? AND mail_type='student_temporary_pin'")
+          .run(Date.now() - 1, authRequest.id);
+        await processPinRecoveryMailQueue(async (message) => {
+          if (message.to === 'ewa.auth@example.test') authAttemptPin = message.text.match(/Tymczasowy PIN:\s*(\d{12})/)[1];
+          throw Object.assign(new Error('Invalid login: 535-5.7.8 Username and Password not accepted.'), { code: 'EAUTH', responseCode: 535 });
+        });
+      }
+    } finally {
+      console.error = originalError;
+    }
+    const authQueue = await db.prepare("SELECT status,attempts,last_error,pin_ciphertext FROM pin_recovery_mail_queue WHERE request_id=? AND mail_type='student_temporary_pin'").get(authRequest.id);
+    assert.equal(authQueue.status, 'queued', 'Błąd uwierzytelnienia SMTP nie może trwale unieważnić zgłoszenia.');
+    assert.equal(authQueue.last_error, 'SMTP_AUTH_FAILED');
+    assert.ok(Number(authQueue.attempts) >= 8);
+    assert.ok(authQueue.pin_ciphertext);
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(authStudent)).status, 'pending_delivery');
+    assert.equal((await request('/api/login', { method: 'POST', body: { role: 'student', identifier: 'STU-SQLITE-AUTH', pin: '123456' } })).response.status, 200);
+    assert.ok(authAttemptPin && !logged.some((line) => line.includes(authAttemptPin)), 'PIN nie może trafić do logów.');
+    assert.ok(logged.some((line) => line.includes('SMTP_AUTH_FAILED')));
+    await db.prepare("UPDATE pin_recovery_mail_queue SET available_at_ms=? WHERE request_id=? AND mail_type='student_temporary_pin'")
+      .run(Date.now() - 1, authRequest.id);
+    await processPinRecoveryMailQueue(async (message) => ({ accepted: [message.to], rejected: [] }));
+    const fixedCredential = await db.prepare('SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(authStudent);
+    assert.equal(fixedCredential.status, 'active');
+    assert.equal(Number(fixedCredential.expires_at_ms) - Number(fixedCredential.sent_at_ms), 72 * 60 * 60 * 1000);
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));
     await db.close();

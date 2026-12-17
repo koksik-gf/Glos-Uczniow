@@ -75,18 +75,16 @@ Nie należy wklejać hasła Google ani hasła aplikacji w rozmowie. Jeśli Googl
 
 Zgłoszenie jest zapisywane niezależnie od dostępności poczty. Gdy SMTP nie jest skonfigurowane, administrator nadal widzi zgłoszenie w panelu. Status zgłoszenia i status e-maila są rozdzielone.
 
-Kolejka ponawia przejściowe błędy z rosnącym odstępem, maksymalnie sześć prób. PIN staje się aktywny dopiero po przyjęciu wiadomości przez serwer SMTP. Po trwałym błędzie zgłoszenie otrzymuje status błędu i wymaga ponownego działania administratora/zgłoszenia.
+Kolejka ponawia przejściowe błędy z rosnącym odstępem, maksymalnie sześć prób. Błędy konfiguracji SMTP (`SMTP_AUTH_FAILED` — np. Gmail `535-5.7.8`, `SMTP_CONNECTION_FAILED`) nie zużywają tych prób: zadanie czeka (co najwyżej co 10 minut) do wygaśnięcia kolejki (24 h dla PIN-u ucznia), aby poprawienie sekretu w Render nie wymagało ponownego zatwierdzania zgłoszeń. W logach zapisywany jest wyłącznie kod błędu, nigdy PIN ani surowa odpowiedź serwera. PIN staje się aktywny dopiero po przyjęciu wiadomości przez serwer SMTP. Po trwałym błędzie zgłoszenie otrzymuje status błędu i wymaga ponownego działania administratora/zgłoszenia.
 
 Wiadomość do administratora nie zawiera PIN-u. Wiadomość ucznia zawiera tymczasowy PIN, informację o ważności 72 godzin, konieczności zmiany oraz adres aplikacji.
 
 ## 7. Aktualny stan wdrożenia
 
-Kod i testy automatyczne są w trakcie przygotowywania na osobnej gałęzi. Na tym etapie:
+Stan zweryfikowany na podstawie repozytorium (commit bazowy `2653445`):
 
-- nie wykonano deployu stagingowego;
-- nie zmieniono produkcyjnej bazy;
-- nie zmieniono sekretów Render;
-- staging ma już `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` i `SMTP_USER`, ale nie ma `SMTP_PASS`;
-- nie wykonano rzeczywistego testu SMTP ani pełnego testu end-to-end na stagingu.
+- gałąź `feat/manual-pin-recovery` była wdrożona na STAGING (`glos-uczniow-staging`, auto-deploy wyłączony) — wcześniejsza informacja o braku deployu jest nieaktualna;
+- rzeczywista wysyłka Gmail SMTP **nie jest jeszcze potwierdzona** — logi Render pokazywały `535-5.7.8 Username and Password not accepted` (błędne dane uwierzytelniające, nie błąd kodu);
+- szczegółowa diagnostyka i instrukcja: `docs/SMTP_GMAIL.md`.
 
-Funkcję można uznać za gotową dopiero po przeglądzie PR, zaliczeniu CI, kontrolowanym deployu na staging, ustawieniu hasła aplikacji jako sekretu Render i rzeczywistym teście wiadomości na kontrolowanych kontach.
+Funkcję można uznać za gotową dopiero po: poprawnym `npm run smtp:diagnose` na STAGINGU, odebraniu wiadomości testowej na kontrolowanej skrzynce, niezależnej recenzji PR #18 i pełnym odbiorze E2E.

@@ -7,7 +7,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
-const { normalizeSmtpPassword } = require('./lib/smtp-config');
+const { normalizeSmtpPassword, buildSmtpTransportOptions, classifySmtpError, isSmtpConfigurationFailure } = require('./lib/smtp-config');
 const db = require('./db');
 const { isValidEventDateTime } = require('./lib/event-validation');
 
@@ -64,12 +64,12 @@ const smtpPass = normalizeSmtpPassword(process.env.SMTP_PASS || '');
 const mailFrom = String(process.env.MAIL_FROM || '').trim();
 const mailFromEmail = normEmail(process.env.MAIL_FROM_EMAIL || ((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
 const smtpConfigured = Boolean(smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && !smtpUser.startsWith('replace-with-') && smtpPass && emailPattern.test((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
-const mailer = smtpConfigured ? nodemailer.createTransport({
-  host: smtpHost, port: Number(process.env.SMTP_PORT || 587),
-  secure: String(process.env.SMTP_SECURE || '').toLowerCase() === 'true',
-  auth: { user: smtpUser, pass: smtpPass },
-  connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
-}) : null;
+const mailer = smtpConfigured ? nodemailer.createTransport(buildSmtpTransportOptions(process.env)) : null;
+if (mailer && process.env.NODE_ENV !== 'test' && process.env.SMTP_VERIFY_ON_START !== '0') {
+  // Secret-free startup probe: proves TLS + AUTH, not delivery.
+  mailer.verify().then(() => console.info('[smtp] verify OK (connection and authentication accepted)'))
+    .catch((err) => console.error('[smtp] verify failed: ' + classifySmtpError(err) + ' responseCode=' + (err && err.responseCode ? err.responseCode : '-')));
+}
 // Manual PIN recovery and existing recovery mail use SMTP only. Brevo is intentionally disabled.
 const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
 const recoveryAdminEmail = normEmail(process.env.RECOVERY_ADMIN_EMAIL || '');
@@ -355,7 +355,7 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
         const expired = Number(job.expires_at) <= now || (err && err.message === 'RECOVERY_TOKEN_EXPIRED');
         const terminal = expired || Number(job.attempts) >= 6;
         const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
-        const safeError = String(err && err.message ? err.message : 'SMTP error').replace(/[\r\n]/g, ' ').slice(0, 240);
+        const safeError = classifySmtpError(err);
         await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing'")
           .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
         if (terminal && rawToken) {
@@ -513,10 +513,13 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
         }).immediate();
         console.info('[pin-recovery.queue] SMTP accepted job ' + job.id + ' (' + job.mail_type + ').');
       } catch (err) {
-        const terminal = Number(job.attempts) >= 6 || Number(job.expires_at_ms) <= nowMs ||
-          ['PIN_RECOVERY_MAIL_INVALIDATED', 'PIN_RECOVERY_REQUEST_MISSING', 'PIN_RECOVERY_NOTICE_INVALIDATED', 'PIN_RECOVERY_MAIL_EXPIRED'].includes(err && err.message);
+        const safeError = classifySmtpError(err);
+        // SMTP auth/connection failures are configuration problems: keep retrying (capped backoff)
+        // until the job expires instead of burning the 6 delivery attempts within minutes.
+        const configFailure = isSmtpConfigurationFailure(safeError);
+        const terminal = (!configFailure && Number(job.attempts) >= 6) || Number(job.expires_at_ms) <= nowMs ||
+          ['PIN_RECOVERY_MAIL_INVALIDATED', 'PIN_RECOVERY_REQUEST_MISSING', 'PIN_RECOVERY_NOTICE_INVALIDATED', 'PIN_RECOVERY_MAIL_EXPIRED'].includes(safeError);
         const delayMs = Math.min(600000, 15000 * (2 ** Math.max(0, Number(job.attempts) - 1)));
-        const safeError = String(err && err.message ? err.message : 'SMTP_ERROR').replace(/[^A-Z0-9_:-]/gi, '_').slice(0, 80);
         await db.transaction(async () => {
           await db.prepare("UPDATE pin_recovery_mail_queue SET status=?,available_at_ms=?,locked_until_ms=NULL,pin_ciphertext=CASE WHEN ? THEN NULL ELSE pin_ciphertext END,pin_iv=CASE WHEN ? THEN NULL ELSE pin_iv END,pin_tag=CASE WHEN ? THEN NULL ELSE pin_tag END,pin_hash=CASE WHEN ? THEN NULL ELSE pin_hash END,last_error=? WHERE id=? AND status='processing'")
             .run(terminal ? 'failed' : 'queued', nowMs + delayMs, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
