@@ -91,7 +91,7 @@ Jeśli SMTP nie jest skonfigurowane, zgłoszenie nadal jest zapisywane i widoczn
 
 Szczegóły procesu, statusu wdrożenia i konfiguracji SMTP: [docs/RECOVERY_AND_ADMIN_LOGIN.md](docs/RECOVERY_AND_ADMIN_LOGIN.md). Dawna instrukcja TOTP pozostaje dokumentem historycznym: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
 
-**Stan stagingu sprawdzony 9.12.2026:** kod nowego mechanizmu nie został jeszcze wdrożony na staging. W Render są już zmienne `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` i `SMTP_USER`, ale brakuje sekretu `SMTP_PASS`. Nie wykonano rzeczywistej wysyłki SMTP ani pełnego testu procesu na stagingu. Draft PR #18 wymaga przeglądu i pełnego CI dla najnowszego commitu; produkcja i staging pozostają bez zmian.
+**Stan weryfikacji kodu — 18.12.2026:** gałąź `feat/manual-pin-recovery`, commit `e2d87bb04a68a96dc433540248e6502c78a17f65`. GitHub Actions dla `push` i `pull_request` zakończyły się sukcesem: 26/26 testów, 0 błędów, 0 pominiętych; `npm audit` wykazał 0 podatności, a produkcyjny obraz Docker zbudował się poprawnie. PR #18 nadal jest Draft i nie jest scalony. Aktualny deploy STAGING, konfiguracja sekretów Render i rzeczywista dostawa SMTP nie zostały potwierdzone w tej rundzie; nie należy wnioskować o braku `SMTP_PASS` z samego kodu ani dokumentacji. Przed deployem wymagane jest potwierdzenie właściwego workspace Render i kontrolowany test na koncie testowym.
 
   ## 3. Publiczny serwer
 
