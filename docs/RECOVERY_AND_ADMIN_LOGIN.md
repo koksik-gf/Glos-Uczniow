@@ -88,3 +88,34 @@ Stan zweryfikowany na podstawie repozytorium (commit bazowy `2653445`):
 - szczegółowa diagnostyka i instrukcja: `docs/SMTP_GMAIL.md`.
 
 Funkcję można uznać za gotową dopiero po: poprawnym `npm run smtp:diagnose` na STAGINGU, odebraniu wiadomości testowej na kontrolowanej skrzynce, niezależnej recenzji PR #18 i pełnym odbiorze E2E.
+
+## 8. Aktualizacja weryfikacji kodu — 18.12.2026
+
+Ta sekcja jest bieżącym stanem weryfikacji repozytorium i uzupełnia historyczne wpisy z 9–13.12.2026. Nie zastępuje potwierdzenia konfiguracji ani deployu w Render.
+
+### Stan repozytorium i CI
+
+- [x] Gałąź: `feat/manual-pin-recovery`.
+- [x] Commit zweryfikowany w PR #18: `e2d87bb04a68a96dc433540248e6502c78a17f65`.
+- [x] GitHub Actions `push`, run `50265709419`: success.
+- [x] GitHub Actions `pull_request`, run `50265716788`: success.
+- [x] Testy w workflow: 26 zaliczonych, 0 niepowodzeń, 0 pominiętych.
+- [x] `npm audit`: 0 podatności; `npm audit --audit-level=high` zakończył się sukcesem.
+- [x] Produkcyjny obraz Docker zbudowany poprawnie.
+- [x] Starsza kolejka `recovery_mail_queue` nie zużywa limitu sześciu prób dla sklasyfikowanych błędów konfiguracji SMTP; ponawia wyłącznie do wygaśnięcia tokenu.
+- [x] Przeterminowane zadania starszej kolejki czyszczą zaszyfrowany token i metadane szyfrowania.
+- [x] Starszy worker potwierdza odbiorcę w `accepted`; odpowiedź z odbiorcą w `rejected` nie jest oznaczana jako wysłana.
+- [x] Testy PostgreSQL obejmują 535/EAUTH, błąd połączenia, odrzucenie odbiorcy, limit sześciu prób dla błędów niekonfiguracyjnych i wygaśnięcie.
+- [x] Diagnostyka SMTP nie wypisuje długości `SMTP_PASS` ani surowej odpowiedzi serwera.
+- [x] Instrukcja Gmail SMTP nie przypisuje przyczyny 535 bez dowodów i nie przechowuje historii prywatnej skrzynki.
+
+### Stan PR i środowiska
+
+- [ ] PR #18 pozostaje Draft i nie został scalony; wymaga niezależnej recenzji.
+- [ ] Nie potwierdzono, że aktualny commit `e2d87bb` działa na STAGING.
+- [ ] Nie odczytano ani nie zmieniono sekretów Render. Ich obecność i poprawność wymagają sprawdzenia w potwierdzonym workspace przez uprawnionego właściciela.
+- [ ] Nie wykonano rzeczywistego testu `transporter.verify()` na aktualnym deployu.
+- [ ] Nie wykonano kontrolowanej wiadomości do testowej skrzynki ani pełnego E2E odzyskiwania PIN-u.
+- [ ] Nie wykonano deployu produkcyjnego ani zmian danych.
+
+**Decyzja na 18.12.2026:** warstwa kodu i CI tego etapu jest zweryfikowana pozytywnie. Etap odzyskiwania PIN-u nie może być jeszcze oznaczony jako w pełni odebrany, dopóki nie przejdzie kontrolowanego testu STAGING z prawdziwym SMTP i niezależnej recenzji PR.
