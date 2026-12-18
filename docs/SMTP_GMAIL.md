@@ -74,7 +74,7 @@ Tylko ostatni punkt potwierdza dostarczenie do skrzynki. Nie wykonuj polecenia z
 
 Aplikacja ma dwie odrębne kolejki:
 
-- recovery_mail_queue — starszy mechanizm linku resetującego hasło administratora; zachowuje limit sześciu prób dla błędów innych niż konfiguracyjne i ograniczony czas życia tokenu.
+- recovery_mail_queue — starszy mechanizm linku resetującego hasło administratora; zachowuje limit sześciu prób dla błędów innych niż konfiguracyjne i ograniczony czas życia tokenu. Wiadomość jest uznawana za przyjętą tylko wtedy, gdy adres odbiorcy znajduje się w polu accepted odpowiedzi Nodemailera.
 - pin_recovery_mail_queue — kolejka ręcznego odzyskiwania PIN-u ucznia; PIN aktywuje się dopiero po przyjęciu przez SMTP dokładnie adresu pobranego z konta ucznia.
 
 Błędy uwierzytelnienia i połączenia SMTP są klasyfikowane jako problemy konfiguracji. Nie zużywają zwykłego limitu sześciu prób, ale ponowienia są ograniczone czasem życia zadania i kontrolowanym backoffem. Zadania nie są ponawiane bez końca. Błędy odbiorcy i inne błędy niekonfiguracyjne podlegają zwykłym limitom prób.
