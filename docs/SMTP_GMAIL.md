@@ -1,98 +1,94 @@
 # Gmail SMTP — diagnostyka, konfiguracja i odbiór
 
-## 1. Ustalona przyczyna błędu `535-5.7.8`
+## 1. Co potwierdza błąd 535
 
-`535-5.7.8 Username and Password not accepted` oznacza, że Gmail **odrzucił parę login/hasło na etapie AUTH**.
-Połączenie TLS z `smtp.gmail.com` działa (inaczej błąd byłby `ETIMEDOUT`/`ECONNECTION`), więc problem nie leży w porcie ani w kodzie.
-Kod usuwa spacje z hasła aplikacji (`normalizeSmtpPassword`) i przekazuje `SMTP_USER`/`SMTP_PASS` bez zmian.
+Komunikat **535-5.7.8 Username and Password not accepted** oznacza, że serwer Gmail odrzucił uwierzytelnienie SMTP. Sam kod 535 nie ustala przyczyny.
 
-Możliwe przyczyny (od najbardziej prawdopodobnej):
+Na podstawie samego 535 nie wolno wnioskować, że:
+- weryfikacja dwuetapowa jest wyłączona lub włączona;
+- hasło aplikacji nie istnieje, jest nieprawidłowe albo zostało unieważnione;
+- użytkownik SMTP wpisał zwykłe hasło zamiast hasła aplikacji;
+- problemem jest port lub ustawienie TLS;
+- konkretna zmiana w koncie Google spowodowała błąd.
 
-1. W `SMTP_PASS` jest zwykłe hasło konta Google albo stary klucz (np. Brevo), a nie 16-znakowe hasło aplikacji.
-   Od 2FA (16.12.2026) Gmail **nie przyjmuje zwykłego hasła** przez SMTP.
-2. Hasła aplikacji nie udało się wygenerować (zablokowany „kolejny krok”), patrz sekcja 2.
-3. Hasło aplikacji wygenerowano na **innym koncie** niż `SMTP_USER`, albo `SMTP_USER` nie jest pełnym adresem.
-4. Hasło aplikacji unieważniono (Google unieważnia wszystkie hasła aplikacji po zmianie hasła konta).
-5. Sekret zmieniono w Render, ale nie wykonano ręcznego deployu lub restartu (auto-deploy jest wyłączony, a zmienne są czytane przy starcie procesu).
+Brak wiadomości z alertem Google nie jest dowodem stanu ustawień konta. Długość sekretu SMTP również nie potwierdza jego poprawności. Nie zapisujemy ani nie udostępniamy historii prywatnej skrzynki w dokumentacji projektu.
 
-`npm run smtp:diagnose` wypisuje długość hasła (bez treści). Jeśli długość ≠ 16, to przyczyna nr 1.
+Dla każdego incydentu zapisuj osobno: datę i godzinę logu, identyfikator deployu, stabilny kod diagnostyczny oraz wynik kontrolowanego testu. Nie kopiuj pełnych odpowiedzi dostawcy, sekretów, PIN-ów, tokenów ani adresów uczniów.
 
-## 2. Gdy strona „Hasła aplikacji” jest niedostępna
+## 2. Konfiguracja transportu
 
-Wejdź na `https://myaccount.google.com/apppasswords`. Komunikat „Ustawienie, którego szukasz, jest niedostępne dla Twojego konta” oznacza według pomocy Google (support.google.com/accounts/answer/185833) jedną z sytuacji:
+Dla Gmail SMTP używaj ustawień zgodnych z wybranym portem:
 
-| Przyczyna | Jak sprawdzić | Bezpieczne rozwiązanie |
+| Port | TLS | SMTP_SECURE |
 |---|---|---|
-| Weryfikacja dwuetapowa jest skonfigurowana **wyłącznie z kluczami bezpieczeństwa** | Bezpieczeństwo → Weryfikacja dwuetapowa | Dodaj drugą metodę (np. Google Authenticator / prompt w telefonie), potem wygeneruj hasło aplikacji |
-| Konto jest w **Zaawansowanej ochronie** | g.co/advancedprotection | Hasła aplikacji są niedostępne z założenia. Nie wyłączaj ochrony — użyj innego, dedykowanego konta nadawcy |
-| Konto **szkolne / Google Workspace** i administrator zablokował hasła aplikacji lub „mniej bezpieczne aplikacje” | adres w domenie szkoły; Konto → „Twoja organizacja zarządza tym kontem” | Poproś administratora Workspace o zgodę albo o skonfigurowanie przekaźnika SMTP (`smtp-relay.gmail.com`) dla aplikacji — decyzja właściciela |
-| 2FA włączona przed chwilą / sesja nie odświeżona | — | Wyloguj się, zaloguj ponownie, odczekaj kilka minut |
+| 465 | TLS od początku połączenia (implicit TLS) | true |
+| 587 | STARTTLS po nawiązaniu połączenia | false |
 
-Nie wyłączaj 2FA i nie omijaj zabezpieczeń. Inne rozwiązania (OAuth2 XOAUTH2 przez Google Cloud, relay Workspace, inny dostawca) wymagają zgody właściciela projektu.
+W aplikacji jawna wartość SMTP_SECURE ma pierwszeństwo. Gdy nie jest ustawiona, kod przyjmuje true dla portu 465 i false dla 587.
 
-## 3. Konfiguracja Render (STAGING `glos-uczniow-staging`)
+W Render ustawiaj wartości wyłącznie w Environment usługi STAGING. SMTP_PASS musi pozostać sekretem. Właściciel konta sam zarządza poświadczeniami Google i wprowadza sekret bezpośrednio w Render — nie należy wklejać go do czatu, GitHuba, plików projektu ani logów.
 
-| Zmienna | Wartość |
+| Zmienna | Ustawienie |
 |---|---|
-| `RECOVERY_EMAIL_PROVIDER` | `smtp` |
-| `SMTP_HOST` | `smtp.gmail.com` |
-| `SMTP_PORT` | `465` |
-| `SMTP_SECURE` | `true` (od tej wersji przy porcie 465 domyślnie `true`) |
-| `SMTP_USER` | pełny adres konta nadawcy |
-| `SMTP_PASS` | 16-znakowe hasło aplikacji — **tylko jako sekret w Render Environment** |
-| `MAIL_FROM` | `Głos Uczniów SLO7 <ten-sam-adres>` |
+| RECOVERY_EMAIL_PROVIDER | smtp |
+| SMTP_HOST | smtp.gmail.com |
+| SMTP_PORT | 465 |
+| SMTP_SECURE | true |
+| SMTP_USER | pełny adres konta nadawcy |
+| SMTP_PASS | sekret SMTP w Render |
+| MAIL_FROM | nazwa aplikacji i adres nadawcy zgodny z kontem lub zatwierdzonym aliasem |
+| APP_BASE_URL | kanoniczny adres HTTPS aplikacji |
+| RECOVERY_ADMIN_EMAIL | opcjonalny adres administratora powiadomień |
 
-Hasło wprowadza wyłącznie właściciel bezpośrednio w Render → Environment. Nie wklejaj go do czatu, GitHuba, `.env.example`, README ani logów.
-Po zapisaniu kliknij **Manual Deploy → Deploy latest commit** (lub Restart), bo auto-deploy jest wyłączony.
+Zmiana sekretu w Render wymaga uruchomienia nowej instancji aplikacji. W tym projekcie auto-deploy STAGING jest wyłączony, dlatego należy ręcznie zaplanować kontrolowany deploy lub restart po zmianie ustawień. Nie zmieniaj sekretów bez zgody właściciela.
 
-Port 587 + STARTTLS (`SMTP_SECURE=false`) jest alternatywą tylko przy problemie sieciowym (`SMTP_CONNECTION_FAILED`). Przy `535` zmiana portu nic nie da.
+## 3. Bezpieczna diagnostyka
 
-## 4. Diagnostyka (Render → Shell)
+Uruchomienie bez adresata wykonuje kontrolę kompletności ustawień, połączenia TLS i uwierzytelnienia:
 
-```bash
-npm run smtp:diagnose                                  # konfiguracja + TLS + AUTH (transporter.verify)
-npm run smtp:diagnose -- --to=kontrolowana@skrzynka.pl # + 1 wiadomość testowa bez PIN-u
-```
+    npm run smtp:diagnose
 
-Skrypt nie wypisuje hasła ani pełnych adresów. Kody wyjścia: `0` OK, `2` niekompletna konfiguracja, `3` błąd połączenia lub AUTH, `4` wiadomość nie została przyjęta.
-Po starcie aplikacja loguje też `[smtp] verify OK` albo `[smtp] verify failed: SMTP_AUTH_FAILED` (wyłączenie: `SMTP_VERIFY_ON_START=0`).
+Skrypt używa Nodemailera i transporter.verify(). Wynik verify potwierdza, że serwer przyjął połączenie i uwierzytelnienie w danym momencie. Nie potwierdza przyjęcia konkretnej wiadomości ani dostarczenia jej do skrzynki.
 
-Rozróżnienie poziomów:
-1. konfiguracja kompletna → linia `konfiguracja:` bez `KONFIGURACJA_NIEKOMPLETNA`;
-2. uwierzytelnienie → `OK: połączenie TLS i uwierzytelnienie przyjęte`;
-3. przyjęcie przez Gmail → `serwer przyjął wiadomość: TAK`;
-4. **dostarczenie** → wiadomość ze znacznikiem `SLO7-DIAG-…` jest widoczna w kontrolowanej skrzynce (to potwierdza tylko człowiek; sukces Nodemailera tego nie dowodzi).
+Diagnostyka wypisuje tylko zamaskowane adresy, informację o kompletności konfiguracji i stabilny kod błędu. Nie wypisuje wartości SMTP_PASS ani jej długości. Nie zakłada też, że określona długość sekretu dowodzi jego poprawności.
 
-## 5. Zachowanie kolejek
+Najważniejsze kody:
+- SMTP_AUTH_FAILED — odrzucone uwierzytelnienie; sprawdź po stronie właściciela, czy SMTP_USER i sekret w Render odpowiadają kontu nadawcy oraz czy konto dopuszcza wybraną metodę uwierzytelniania.
+- SMTP_CONNECTION_FAILED — problem z połączeniem, DNS, gniazdem lub TLS; sprawdź host, port i zgodność ustawień TLS.
+- SMTP_RECIPIENT_REJECTED — serwer odrzucił adres odbiorcy; zweryfikuj go bez ujawniania go w logach.
+- SMTP_TEMPORARY_FAILURE — przejściowa odpowiedź serwera; zadanie może być ponowione zgodnie z polityką kolejki.
+- SMTP_ERROR — pozostały, nierozpoznany błąd; diagnozuj go bez kopiowania surowej treści odpowiedzi.
 
-- `pin_recovery_mail_queue`: PIN ucznia aktywuje się dopiero po tym, jak SMTP przyjmie odbiorcę (`accepted` zawiera adres z konta). Ważność wynosi `sent_at_ms + 72 h`.
-- Błąd odbiorcy (`SMTP_RECIPIENT_*`) daje maks. 6 prób, potem `failed`. Zwykły PIN ucznia pozostaje ważny.
-- `SMTP_AUTH_FAILED` / `SMTP_CONNECTION_FAILED` nie zużywają prób: zadanie czeka do wygaśnięcia (24 h). Po poprawieniu sekretu wiadomość wyjdzie sama.
-- W logach i `last_error` jest zapisywany tylko kod błędu.
+Jednorazową wiadomość kontrolną wolno wysłać wyłącznie po uzgodnieniu z właścicielem projektu i na wskazany przez niego adres testowy:
 
-## 6. Wynik diagnostyki konta nadawcy (17.12.2026, odczyt skrzynki przez połączenie Gmail, tylko odczyt)
+    npm run smtp:diagnose -- --to=ADRES_TESTOWY
 
-Konto nadawcy: zwykłe konto Google `gl***@gmail.com` (nie Workspace — brak ograniczeń administratora organizacji).
+Wiadomość nie zawiera PIN-u. Po odpowiedzi Nodemailera trzeba rozróżnić:
+1. verify OK — połączenie i uwierzytelnienie zostały przyjęte;
+2. accepted przez SMTP — serwer przyjął wiadomość do dalszego przetwarzania;
+3. odebrana w skrzynce — człowiek potwierdził obecność wiadomości w kontrolowanej skrzynce, także po sprawdzeniu folderu Spam.
 
-Alerty bezpieczeństwa Google w skrzynce:
-- 10.12 i 16.12 17:02 — „Konto zostało odzyskane” + „Hasło zostało zmienione”;
-- 16.12 17:03 — „Do Twojego konta dodano nowy klucz” (klucz dostępu / klucz bezpieczeństwa);
-- **brak** alertu „Weryfikacja dwuetapowa została włączona”;
-- **brak** alertu o utworzeniu hasła aplikacji;
-- 0 wiadomości w „Wysłanych” z ostatnich 30 dni, brak wiadomości `SLO7-DIAG`.
+Tylko ostatni punkt potwierdza dostarczenie do skrzynki. Nie wykonuj polecenia z parametrem --to bez zgody i wskazanego adresu.
 
-Wnioski:
-1. Hasło aplikacji **nigdy nie zostało utworzone** — w `SMTP_PASS` jest więc inna wartość (zwykłe hasło lub stary klucz). Zmiana hasła 16.12 i tak unieważniłaby zwykłe hasło i wszystkie wcześniejsze hasła aplikacji, co tłumaczy `535-5.7.8` 16–17.12.
-2. Dodany 16.12 „klucz” to klucz dostępu (passkey), a **nie** włączenie weryfikacji dwuetapowej. Bez aktywnej 2SV strona `apppasswords` pokazuje „Ustawienie jest niedostępne” — to najpewniej blokada „kolejnego kroku”.
+## 4. Zachowanie kolejek
 
-Wymagane działanie właściciela (bez obchodzenia zabezpieczeń):
-1. `myaccount.google.com/signinoptions/twosv` → upewnij się, że status to **Włączona**; jeśli nie — włącz, dodając telefon/Google Authenticator jako drugi krok (sam klucz dostępu nie wystarcza).
-2. `myaccount.google.com/apppasswords` → utwórz hasło (nazwa np. `Render STAGING`), skopiuj 16 znaków.
-3. Render → Environment → `SMTP_PASS` → zapisz → Manual Deploy → `npm run smtp:diagnose -- --to=<skrzynka testowa>`.
+Aplikacja ma dwie odrębne kolejki:
 
-## 7. Status
+- recovery_mail_queue — starszy mechanizm linku resetującego hasło administratora; zachowuje limit sześciu prób dla błędów innych niż konfiguracyjne i ograniczony czas życia tokenu.
+- pin_recovery_mail_queue — kolejka ręcznego odzyskiwania PIN-u ucznia; PIN aktywuje się dopiero po przyjęciu przez SMTP dokładnie adresu pobranego z konta ucznia.
 
-- [x] przyczyna `535` ustalona: brak hasła aplikacji (patrz sekcja 6)
-- [ ] `smtp:diagnose` na STAGINGU: verify OK (data, deploy ID)
-- [ ] wiadomość testowa odebrana na kontrolowanej skrzynce (data, znacznik)
-- [ ] pełny przepływ: zgłoszenie → zatwierdzenie → mail z PIN-em → logowanie → wymuszona zmiana PIN-u
+Błędy uwierzytelnienia i połączenia SMTP są klasyfikowane jako problemy konfiguracji. Nie zużywają zwykłego limitu sześciu prób, ale ponowienia są ograniczone czasem życia zadania i kontrolowanym backoffem. Zadania nie są ponawiane bez końca. Błędy odbiorcy i inne błędy niekonfiguracyjne podlegają zwykłym limitom prób.
+
+Dla nowego PIN-u czas życia zadania wysyłkowego wynosi 24 godziny. Po zaakceptowaniu wiadomości przez SMTP PIN tymczasowy jest ważny dokładnie 72 godziny od chwili zapisanej jako sent_at_ms. PIN nie jest aktywowany na podstawie samego verify().
+
+W logach i polach last_error zapisujemy wyłącznie stabilny kod błędu. Nie zapisujemy jawnego PIN-u, surowych sekretów SMTP ani pełnych odpowiedzi serwera.
+
+## 5. Kryterium odbioru
+
+Etap SMTP nie jest zakończony na podstawie samych testów mockujących, zielonego CI ani wyniku verify(). Odbiór rzeczywistej integracji wymaga:
+- pozytywnego verify na aktualnym deployu STAGING;
+- świadomie zatwierdzonej wiadomości do kontrolowanej skrzynki testowej;
+- potwierdzenia jej odbioru w tej skrzynce;
+- osobnego testu procesu PIN-u na fikcyjnym koncie testowym, bez danych prawdziwych uczniów.
+
+Jeśli Gmail nadal zwraca 535, pozostaw kolejkę w stanie bezpiecznym, nie zmieniaj zasad logowania i nie oznaczaj integracji SMTP jako zakończonej. Właściciel konta powinien sprawdzić konfigurację uwierzytelniania po swojej stronie i wprowadzić zatwierdzony sekret bezpośrednio do Render.
