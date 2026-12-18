@@ -388,7 +388,63 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(invalidatedQueueRow.token_iv, null);
     assert.equal(invalidatedQueueRow.token_tag, null);
 
+    // Legacy administrator-reset queue: SMTP configuration failures must not consume the six delivery attempts.
+    const authRetryJob = await queuePinResetForTest(adminId, 'admin@example.test');
+    const capturedQueueErrors = [];
+    const originalConsoleError = console.error;
+    console.error = (...args) => { capturedQueueErrors.push(args.join(' ')); };
+    try {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, authRetryJob.jobId);
+        await processRecoveryMailQueue(async () => {
+          throw Object.assign(new Error('Invalid login: 535-5.7.8 Username and Password not accepted.'), { code: 'EAUTH', responseCode: 535 });
+        });
+      }
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, authRetryJob.jobId);
+        await processRecoveryMailQueue(async () => {
+          throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+        });
+      }
+    } finally {
+      console.error = originalConsoleError;
+    }
+    const authRetryRow = await db.prepare('SELECT status,attempts,last_error,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(authRetryJob.jobId);
+    assert.equal(authRetryRow.status, 'queued', 'Błędy EAUTH/535 i połączenia nie mogą trwale zakończyć starszego zadania SMTP.');
+    assert.ok(Number(authRetryRow.attempts) >= 16, 'Test powinien przekroczyć sześć prób dla błędów konfiguracyjnych.');
+    assert.equal(authRetryRow.last_error, 'SMTP_CONNECTION_FAILED');
+    assert.ok(authRetryRow.token_ciphertext, 'Zaszyfrowany token musi pozostać możliwy do ponowienia przed wygaśnięciem.');
+    assert.ok(!capturedQueueErrors.some((line) => line.includes(authRetryJob.rawToken)), 'Surowy token resetujący nie może trafiać do logów.');
+    await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, authRetryJob.jobId);
+    await processRecoveryMailQueue(async (message) => ({ accepted: [message.to], rejected: [] }));
+    const deliveredAuthRetryRow = await db.prepare('SELECT status,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(authRetryJob.jobId);
+    assert.equal(deliveredAuthRetryRow.status, 'sent', 'Starsza kolejka powinna wysłać wiadomość po naprawieniu konfiguracji SMTP.');
+    assert.equal(deliveredAuthRetryRow.token_ciphertext, null, 'Po wysyłce szyfrogram tokenu musi zostać wyczyszczony.');
 
+    // Permanent recipient rejection continues to use the normal six-attempt limit.
+    const recipientRetryJob = await queuePinResetForTest(adminId, 'admin@example.test');
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, recipientRetryJob.jobId);
+      await processRecoveryMailQueue(async () => {
+        throw Object.assign(new Error('All recipients were rejected'), { code: 'EENVELOPE', responseCode: 550 });
+      });
+    }
+    const recipientRetryRow = await db.prepare('SELECT status,attempts,last_error,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(recipientRetryJob.jobId);
+    assert.equal(recipientRetryRow.status, 'failed');
+    assert.equal(Number(recipientRetryRow.attempts), 6);
+    assert.equal(recipientRetryRow.last_error, 'SMTP_RECIPIENT_REJECTED');
+    assert.equal(recipientRetryRow.token_ciphertext, null);
+
+    // Expired legacy queue jobs are terminal and their encrypted bearer material is cleared.
+    const expiredLegacyJob = await queuePinResetForTest(adminId, 'admin@example.test');
+    await db.prepare('UPDATE recovery_mail_queue SET expires_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, expiredLegacyJob.jobId);
+    await processRecoveryMailQueue(async () => { throw new Error('Expired job must not be sent'); });
+    const expiredLegacyRow = await db.prepare('SELECT status,last_error,token_ciphertext,token_iv,token_tag FROM recovery_mail_queue WHERE id=?').get(expiredLegacyJob.jobId);
+    assert.equal(expiredLegacyRow.status, 'failed');
+    assert.equal(expiredLegacyRow.last_error, 'mail_queue_expired');
+    assert.equal(expiredLegacyRow.token_ciphertext, null);
+    assert.equal(expiredLegacyRow.token_iv, null);
+    assert.equal(expiredLegacyRow.token_tag, null);
 
 
     // The same activated student account must accept either the school-issued code or its linked email.
