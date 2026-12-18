@@ -435,6 +435,16 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(recipientRetryRow.last_error, 'SMTP_RECIPIENT_REJECTED');
     assert.equal(recipientRetryRow.token_ciphertext, null);
 
+    // Nodemailer may resolve when a recipient is listed as rejected; do not mark that job sent.
+    const rejectedInfoJob = await queuePinResetForTest(adminId, 'admin@example.test');
+    await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, rejectedInfoJob.jobId);
+    await processRecoveryMailQueue(async (message) => ({ accepted: [], rejected: [message.to] }));
+    const rejectedInfoRow = await db.prepare('SELECT status,attempts,last_error,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(rejectedInfoJob.jobId);
+    assert.equal(rejectedInfoRow.status, 'queued', 'Odrzucony odbiorca w odpowiedzi Nodemailera nie może zostać oznaczony jako wysłany.');
+    assert.equal(Number(rejectedInfoRow.attempts), 1);
+    assert.equal(rejectedInfoRow.last_error, 'SMTP_RECIPIENT_NOT_ACCEPTED');
+    assert.ok(rejectedInfoRow.token_ciphertext, 'Token musi pozostać zaszyfrowany do kolejnej próby.');
+
     // Expired legacy queue jobs are terminal and their encrypted bearer material is cleared.
     const expiredLegacyJob = await queuePinResetForTest(adminId, 'admin@example.test');
     await db.prepare('UPDATE recovery_mail_queue SET expires_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, expiredLegacyJob.jobId);
