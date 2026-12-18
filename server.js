@@ -316,11 +316,18 @@ async function claimRecoveryMailJob(now = Math.floor(Date.now() / 1000)) {
     return { ...job, attempts: Number(job.attempts) + 1 };
   }).immediate();
 }
+async function expireStaleRecoveryMailJobs(now = Math.floor(Date.now() / 1000)) {
+  const result = await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='mail_queue_expired' WHERE status IN ('queued','processing') AND expires_at<=?").run(now);
+  return Number(result && result.changes || 0);
+}
+
 let recoveryMailWorkerBusy = false;
 async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmail(message)) {
-  if (!recoveryConfigured() || recoveryMailWorkerBusy) return;
+  if (recoveryMailWorkerBusy) return;
   recoveryMailWorkerBusy = true;
   try {
+    await expireStaleRecoveryMailJobs();
+    if (!recoveryConfigured()) return;
     const batchSize = Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5));
     for (let index = 0; index < batchSize; index += 1) {
       const job = await claimRecoveryMailJob();
@@ -353,9 +360,10 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
         console.info('[recovery.queue] sent job ' + job.id);
       } catch (err) {
         const expired = Number(job.expires_at) <= now || (err && err.message === 'RECOVERY_TOKEN_EXPIRED');
-        const terminal = expired || Number(job.attempts) >= 6;
-        const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
         const safeError = classifySmtpError(err);
+        const configFailure = isSmtpConfigurationFailure(safeError);
+        const terminal = expired || (!configFailure && Number(job.attempts) >= 6);
+        const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
         await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing'")
           .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
         if (terminal && rawToken) {
@@ -1569,8 +1577,8 @@ async function startServer() {
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
   });
-  setImmediate(() => expireStalePinRecoveryMailJobs());
-  const pinRecoveryCleanupTimer = setInterval(() => expireStalePinRecoveryMailJobs(), 60000);
+  setImmediate(() => { expireStaleRecoveryMailJobs(); expireStalePinRecoveryMailJobs(); });
+  const pinRecoveryCleanupTimer = setInterval(() => { expireStaleRecoveryMailJobs(); expireStalePinRecoveryMailJobs(); }, 60000);
   pinRecoveryCleanupTimer.unref?.();
   if (recoveryConfigured()) {
     setImmediate(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); });
@@ -1589,4 +1597,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, startServer, processRecoveryMailQueue, processPinRecoveryMailQueue, expireStalePinRecoveryMailJobs };
+module.exports = { app, startServer, processRecoveryMailQueue, processPinRecoveryMailQueue, expireStalePinRecoveryMailJobs, expireStaleRecoveryMailJobs };
