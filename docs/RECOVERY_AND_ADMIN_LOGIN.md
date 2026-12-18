@@ -119,3 +119,24 @@ Ta sekcja jest bieżącym stanem weryfikacji repozytorium i uzupełnia historycz
 - [ ] Nie wykonano deployu produkcyjnego ani zmian danych.
 
 **Decyzja na 18.12.2026:** warstwa kodu i CI tego etapu jest zweryfikowana pozytywnie. Etap odzyskiwania PIN-u nie może być jeszcze oznaczony jako w pełni odebrany, dopóki nie przejdzie kontrolowanego testu STAGING z prawdziwym SMTP i niezależnej recenzji PR.
+
+## 9. Aktualizacja kontroli Render — 18.12.2026
+
+Kontrola odczytowa została wykonana na koncie `kozapro10@gmail.com`, workspace `My Workspace` (`tea-dbdmjrvb9u1s73a7hfa0`). Nie odczytywano wartości sekretów, nie zmieniano zmiennych, nie dotykano danych PostgreSQL i nie uruchamiano deployu.
+
+- [x] Odnaleziono właściwą usługę `glos-uczniow-staging` (`srv-dbrj47t6e07s73bsl96g`).
+- [x] Usługa wskazuje repozytorium `koksik-gf/Glos-Uczniow`, gałąź `feat/manual-pin-recovery`, plan `0.5c-512mb`, region Frankfurt, jedną instancję i health check `/api/health`.
+- [x] Auto-deploy jest wyłączony (`autoDeploy=no`).
+- [x] Ostatni aktywny deploy: `dep-dches4e1egvs739t7g2g`, status `live`, commit `2653445249256b034211b64435e4430a3d7985c2`, uruchomiony 16.12.2026.
+- [x] Render loguje start aplikacji na porcie 10000 i status usługi `live`.
+- [x] Logi z 18.12.2026 nadal zawierają odpowiedzi Gmail `535-5.7.8 Username and Password not accepted`; nie jest to dowód, że poprawiony kod z bieżącej gałęzi działa już na Render.
+- [x] Odpowiedź startowa Render wskazuje główny URL `https://xn--gos-uczniw-obb35g.pl` oraz dwa dodatkowe aliasy przypięte do tej usługi.
+
+### Blokada wdrożenia
+
+- [ ] Nie uruchomiono deployu nowego commita. Mimo nazwy `staging`, usługa ma wskazany główny adres domeny publicznej oraz dwa aliasy; przed wdrożeniem trzeba potwierdzić, czy ta usługa nie obsługuje aktualnie publicznej strony dla użytkowników.
+- [ ] Nie odczytano wartości sekretów i nie potwierdzono poprawności `SMTP_PASS`; historia błędu 535 dowodzi tylko odrzucenia uwierzytelnienia przez Gmail.
+- [ ] Nie wykonano `npm run smtp:diagnose` na aktualnym wdrożeniu ani wiadomości do kontrolowanej skrzynki.
+- [ ] Nie wykonano pełnego E2E odzyskiwania PIN-u na fikcyjnym koncie w Render.
+
+**Decyzja:** wdrożenie nowego kodu na tej usłudze wymaga potwierdzenia, że podpięte domeny mogą bezpiecznie obsługiwać nowy deploy. W tej rundzie nie było deployu, zmiany sekretów, migracji ani operacji na danych. 
