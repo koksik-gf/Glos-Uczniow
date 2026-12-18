@@ -150,3 +150,18 @@ Ta sekcja uzupełnia historyczne wpisy powyżej. Nie usuwa wcześniejszych dowod
 - [ ] Udokumentować docelowy plan produkcyjny, domenę produkcyjną, procedurę rollbacku i termin uruchomienia.
 
 **Decyzja na 13.12.2026: odbiór produkcyjny nadal NIEZALICZONY.** Potwierdzono działanie domeny i logowania administratora na aktualnie wskazanej usłudze, ale nie potwierdzono końcowego wdrożenia gałęzi z ręcznym odzyskiwaniem PIN-u, rzeczywistej wysyłki SMTP ani pełnego odbioru produkcyjnego.
+
+## 11. Aktualizacja inspekcji Render — 18.12.2026
+
+Kontrola odczytowa usługi docelowej została wykonana w workspace `My Workspace` (`kozapro10@gmail.com`).
+
+- [x] Usługa `glos-uczniow-staging` (`srv-dbrj47t6e07s73bsl96g`) istnieje i wskazuje gałąź `feat/manual-pin-recovery`.
+- [x] Auto-deploy wyłączony; plan `0.5c-512mb`, Frankfurt; health check `/api/health`.
+- [x] Ostatni deploy `dep-dches4e1egvs739t7g2g` ma status `live`, ale działa na starszym commicie `2653445249256b034211b64435e4430a3d7985c2` z 16.12.2026.
+- [x] Logi z 18.12 pokazują, że Gmail odrzuca uwierzytelnienie SMTP kodem `535-5.7.8`; kolejne zadania starszej kolejki resetu administratora kończyły się statusem trwałej porażki.
+- [x] Log startowy Render wymienia `https://xn--gos-uczniw-obb35g.pl` jako główny URL tej usługi oraz dwa kolejne aliasy.
+- [ ] Nie wykonano deployu nowego kodu, ponieważ najpierw należy potwierdzić, czy przypięte domeny nie kierują użytkowników na tę usługę. Nie traktować etykiety STAGING jako wystarczającego dowodu izolacji.
+- [ ] Nie odczytano ani nie zmieniono sekretów. Nie wykonano operacji na bazie danych.
+- [ ] Nowy commit musi zostać wdrożony dopiero po potwierdzeniu izolacji domen i zatwierdzeniu okna wdrożenia. Po deployu wymagane są health check, SMTP verify, wiadomość na kontrolowaną skrzynkę i E2E odzyskiwania PIN-u.
+
+**Decyzja na 18.12.2026: kod i CI poprawione; staging nie został zaktualizowany.** Wdrożenie pozostaje zablokowane do potwierdzenia mapowania domen publicznych.
