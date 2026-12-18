@@ -354,7 +354,8 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
         const html = isAdmin
           ? '<p>Otrzymaliśmy prośbę o zmianę hasła administratora Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowe hasło</a> (co najmniej 12 znaków).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>'
           : '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a> (6–12 cyfr).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
-        await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
+        const info = await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
+        if (!smtpAccepted(info, job.recipient_email)) throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
         await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=? AND status='processing'")
           .run(now, job.id);
         console.info('[recovery.queue] sent job ' + job.id);
