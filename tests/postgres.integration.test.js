@@ -40,6 +40,12 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const studentC = (await db.prepare(
       "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)"
     ).run('Uczeń Do Aktywacji', '1A', null, 'STU-TEST-003', pinHash)).lastInsertRowid;
+    const councilStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Uczeń Samorządu Testowego', '1B', 'council@example.test', 'STU-TEST-004', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const pendingStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)"
+    ).run('Uczeń Bez Aktywacji', '1C', null, 'STU-TEST-005', pinHash)).lastInsertRowid;
 
     const beforeRollback = Number((await db.prepare('SELECT COUNT(*) AS n FROM ideas').get()).n);
     await assert.rejects(
@@ -145,6 +151,114 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(legacyAdminLogin.response.status, 400, 'administrator login code must not authenticate after the email-login change');
     const studentCookieA = await login('student', 'STU-TEST-001');
     const studentCookieB = await login('student', 'STU-TEST-002');
+
+    // Council membership is additive: it does not change users.role and is assigned only by an administrator.
+    const studentCookieD = await login('student', 'STU-TEST-004');
+    const studentCannotGrantCouncil = await request('/api/admin/students/' + councilStudent + '/council-role', {
+      method: 'PATCH', cookie: studentCookieD, body: { enabled: true },
+    });
+    assert.equal(studentCannotGrantCouncil.response.status, 403, 'Uczeń nie może samodzielnie przyznać sobie roli samorządu.');
+
+    const councilGrant = await request('/api/admin/students/' + councilStudent + '/council-role', {
+      method: 'PATCH', cookie: adminCookie, body: { enabled: true },
+    });
+    assert.equal(councilGrant.response.status, 200, 'Administrator powinien móc przyznać rolę aktywnemu uczniowi.');
+    const revokedOldStudentSession = await request('/api/state', { cookie: studentCookieD });
+    assert.equal(revokedOldStudentSession.response.status, 401, 'Nadanie roli musi unieważnić wcześniejsze sesje ucznia.');
+
+    const councilLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-TEST-004', pin: '123456', rememberMe: true },
+    });
+    assert.equal(councilLogin.response.status, 200);
+    assert.equal(councilLogin.data.user.role, 'council', 'Zalogowany członek samorządu powinien otrzymać efektywną rolę council.');
+    assert.equal(councilLogin.data.user.loginCode, null, 'Odpowiedź logowania samorządu nie może ujawniać kodu aktywacyjnego.');
+    assert.equal(councilLogin.data.rememberMe, false, 'Samorząd nie może otrzymać wydłużonej sesji Remember me.');
+    assert.ok(councilLogin.data.user.permissions.includes('events:manage'));
+    const ordinaryStudentRememberLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-TEST-001', pin: '123456', rememberMe: true },
+    });
+    assert.equal(ordinaryStudentRememberLogin.response.status, 200);
+    assert.equal(ordinaryStudentRememberLogin.data.user.role, 'student');
+    assert.equal(ordinaryStudentRememberLogin.data.rememberMe, true, 'Zwykły uczeń powinien zachować dobrowolną opcję dłuższej sesji.');
+    assert.ok(ordinaryStudentRememberLogin.data.user.permissions.includes('student:participate'));
+    const councilCookie = councilLogin.response.headers.get('set-cookie').split(';', 1)[0];
+
+    const councilState = await request('/api/state', { cookie: councilCookie });
+    assert.equal(councilState.response.status, 200);
+    assert.equal(councilState.data.user.role, 'council');
+    assert.equal(councilState.data.user.loginCode, null, 'Stan samorządu nie może ujawniać kodu logowania.');
+    assert.deepEqual(councilState.data.students, [], 'Samorząd nie może otrzymywać listy kont uczniów.');
+    assert.deepEqual(councilState.data.registrations, [], 'Samorząd nie może otrzymywać list zapisów z danymi uczestników.');
+    assert.deepEqual(councilState.data.audit, [], 'Dziennik administracyjny musi pozostać niedostępny samorządowi.');
+    assert.deepEqual(councilState.data.pointLog, [], 'Samorząd nie może otrzymywać globalnego dziennika punktów.');
+
+    const unauthenticatedAdminAction = await request('/api/admin/events', {
+      method: 'POST', body: { title: 'Bez sesji', date: '2026-12-10', time: '15:00', place: 'Aula' },
+    });
+    assert.equal(unauthenticatedAdminAction.response.status, 401, 'Niezalogowany użytkownik musi otrzymać 401.');
+    const studentCannotCreateEvent = await request('/api/admin/events', {
+      method: 'POST', cookie: studentCookieA,
+      body: { title: 'Wydarzenie ucznia', date: '2026-12-10', time: '15:00', place: 'Aula' },
+    });
+    assert.equal(studentCannotCreateEvent.response.status, 403, 'Uczeń nie może tworzyć wydarzeń.');
+    const studentCannotPublishSurvey = await request('/api/admin/surveys', {
+      method: 'POST', cookie: studentCookieA,
+      body: { title: 'Ankieta ucznia', questions: [{ id: 'q1', type: 'text', label: 'Pytanie', required: true }] },
+    });
+    assert.equal(studentCannotPublishSurvey.response.status, 403, 'Uczeń nie może publikować ankiet.');
+
+    const councilEvent = await request('/api/admin/events', {
+      method: 'POST', cookie: councilCookie,
+      body: { title: 'Wydarzenie samorządu', date: '2026-12-10', time: '15:00', place: 'Aula', description: 'Testowe wydarzenie samorządu', capacity: 20 },
+    });
+    assert.equal(councilEvent.response.status, 201, 'Samorząd powinien móc utworzyć wydarzenie.');
+    // Five synthetic registrations prove the council gets only a count, never a placeholder or identity list.
+    for (const userId of [studentA, studentB, studentC, councilStudent, pendingStudent]) {
+      await db.prepare('INSERT INTO event_registrations(event_id,user_id) VALUES(?,?)').run(councilEvent.data.id, userId);
+    }
+    const councilSurvey = await request('/api/admin/surveys', {
+      method: 'POST', cookie: councilCookie,
+      body: { title: 'Ankieta samorządu', description: 'Test', type: 'ZWYKŁA', points: 1, questions: [{ id: 'q1', type: 'single', label: 'Wybierz', required: true, options: ['A', 'B'] }] },
+    });
+    assert.equal(councilSurvey.response.status, 201, 'Samorząd powinien móc publikować ankiety.');
+    const councilFeedback = await request('/api/admin/feedback', {
+      method: 'POST', cookie: councilCookie,
+      body: { title: 'Formularz samorządu', description: 'Test', category: 'Konsultacje', anonymous: true, questions: [{ id: 'q-feedback', type: 'text', label: 'Opinia', required: true }] },
+    });
+    assert.equal(councilFeedback.response.status, 201, 'Samorząd powinien móc tworzyć formularze opinii.');
+    const councilImpact = await request('/api/admin/impact', {
+      method: 'POST', cookie: councilCookie,
+      body: { title: 'Rezultat samorządu', description: 'Opis testowy', status: 'W TRAKCIE' },
+    });
+    assert.equal(councilImpact.response.status, 201, 'Samorząd powinien móc publikować rezultaty.');
+    const manageableIdeaId = (await db.prepare(
+      'INSERT INTO ideas(title,description,category,user_id) VALUES(?,?,?,?)'
+    ).run('Pomysł do zarządzania', 'Pomysł testowy ucznia', 'Kluby', studentA)).lastInsertRowid;
+    const councilIdeaUpdate = await request('/api/admin/ideas/' + manageableIdeaId, {
+      method: 'PATCH', cookie: councilCookie, body: { status: 'Analizujemy', reply: 'Samorząd analizuje ten pomysł.' },
+    });
+    assert.equal(councilIdeaUpdate.response.status, 200, 'Samorząd powinien móc zmieniać status i odpowiadać na pomysły.');
+
+    const councilCannotCreateStudent = await request('/api/admin/students', {
+      method: 'POST', cookie: councilCookie, body: { name: 'Nieuprawnione konto', className: '1A' },
+    });
+    assert.equal(councilCannotCreateStudent.response.status, 403, 'Samorząd nie może zakładać kont uczniów.');
+    const councilCannotResetPin = await request('/api/admin/students/' + studentA + '/reset-pin', {
+      method: 'POST', cookie: councilCookie, body: {},
+    });
+    assert.equal(councilCannotResetPin.response.status, 403, 'Samorząd nie może resetować PIN-ów.');
+    const councilCannotChangeEmail = await request('/api/admin/students/' + studentA + '/email', {
+      method: 'PATCH', cookie: councilCookie, body: { email: 'changed@example.test' },
+    });
+    assert.equal(councilCannotChangeEmail.response.status, 403, 'Samorząd nie może zmieniać e-maili odzyskiwania.');
+    const councilCannotArchive = await request('/api/admin/archive/event/' + councilEvent.data.id, {
+      method: 'PATCH', cookie: councilCookie, body: { archived: true },
+    });
+    assert.equal(councilCannotArchive.response.status, 403, 'Samorząd nie może wykonywać operacji archiwizacji.');
+    const refreshedAdminStateForRoles = await request('/api/state', { cookie: adminCookie });
+    const assignedStudent = refreshedAdminStateForRoles.data.students.find(item => Number(item.id) === Number(councilStudent));
+    assert.equal(Number(assignedStudent?.councilMember), 1, 'Administrator powinien widzieć aktualną rolę członka samorządu.');
+
 
     // Concurrent wrong PIN attempts must increment the lockout counter atomically.
     const lockoutStudent = (await db.prepare(
@@ -681,6 +795,63 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const ordinaryFeedbackMark = await db.prepare('SELECT created_at FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(ordinaryFeedbackForm.data.id, studentB);
     assert.ok(Number(ordinaryFeedbackMark.created_at) > 0, 'Nieanonimowy formularz zachowuje znacznik czasu.');
 
+    // A survey with any free-text question must not expose aggregates to council,
+    // even when a choice question appears first and the response cohort reaches five.
+    const mixedFreeTextSurvey = await db.prepare(
+      "INSERT INTO surveys(title,description,anonymous,points,status,questions_json,created_by) VALUES(?,?,1,0,'active',?,?)"
+    ).run(
+      'Ankieta mieszana — test prywatności',
+      'Fikcyjna ankieta z pytaniem wyboru i tekstowym.',
+      JSON.stringify([
+        { id: 'q-choice-first', type: 'single', label: 'Wybór', required: true, options: ['A', 'B'] },
+        { id: 'q-free-text-second', type: 'text', label: 'Dodatkowa wypowiedź', required: false },
+      ]),
+      adminId
+    );
+    for (let responseIndex = 0; responseIndex < 5; responseIndex += 1) {
+      await db.prepare(
+        'INSERT INTO survey_votes(survey_id,user_id,answers_json,created_at) VALUES(?,NULL,?,?)'
+      ).run(
+        mixedFreeTextSurvey.lastInsertRowid,
+        JSON.stringify([
+          { questionId: 'q-choice-first', answer: 'A' },
+          { questionId: 'q-free-text-second', answer: 'FIKCYJNA-ODPOWIEDZ-' + responseIndex },
+        ]),
+        Math.floor(Date.now() / 1000)
+      );
+    }
+
+    // Council data is pseudonymized/minimized: no voter lists, respondent text, names, classes, or small-group counts.
+    const councilPrivacyState = await request('/api/state', { cookie: councilCookie });
+    assert.equal(councilPrivacyState.response.status, 200);
+    const councilMixedSurvey = councilPrivacyState.data.surveys.find(item => Number(item.id) === Number(mixedFreeTextSurvey.lastInsertRowid));
+    assert.deepEqual(councilMixedSurvey?.votes, {}, 'Samorząd nie może otrzymywać agregatów ankiety zawierającej pytanie otwarte.');
+    assert.equal(councilMixedSurvey?.voteCount, 0, 'Samorząd nie może otrzymywać liczby odpowiedzi ankiety z pytaniem otwartym.');
+    assert.equal(JSON.stringify(councilPrivacyState.data).includes('FIKCYJNA-ODPOWIEDZ-'), false,
+      'Treści odpowiedzi otwartych nie mogą trafić do stanu samorządu.');
+    const councilOrdinarySurvey = councilPrivacyState.data.surveys.find(item => Number(item.id) === Number(ordinarySurvey.data.id));
+    assert.deepEqual(councilOrdinarySurvey?.votes, {}, 'Samorząd nie powinien otrzymać wyników ankiety przy grupie mniejszej niż pięć osób.');
+    assert.deepEqual(councilOrdinarySurvey?.voters, [], 'Samorząd nie może otrzymywać listy głosujących.');
+    assert.deepEqual(councilOrdinarySurvey?.classVotes, {}, 'Samorząd nie może otrzymywać wyników rozbitych na klasy.');
+    assert.equal(councilOrdinarySurvey?.voteCount, 0, 'Mała grupa powinna być ukryta.');
+    const councilEventView = councilPrivacyState.data.events.find(item => Number(item.id) === Number(event.data.id));
+    assert.equal(councilEventView?.registrationCount, 0, 'Liczba zapisów mniejsza niż pięć powinna być ukryta przed samorządem.');
+    assert.deepEqual(councilEventView?.registrations, [], 'Samorząd nie może otrzymywać danych uczestników wydarzenia.');
+    const councilEventWithRegistrationsView = councilPrivacyState.data.events.find(item => Number(item.id) === Number(councilEvent.data.id));
+    assert.equal(councilEventWithRegistrationsView?.registrationCount, 5, 'Samorząd może otrzymać wyłącznie zbiorczą liczbę od pięciu zapisów.');
+    assert.deepEqual(councilEventWithRegistrationsView?.registrations, [], 'Nawet przy pięciu lub większej liczbie zapisów samorząd nie może otrzymywać wierszy uczestników.');
+    const councilStateJson = JSON.stringify(councilPrivacyState.data);
+    assert.equal(councilStateJson.includes('Uczeń Testowy A'), false);
+    assert.equal(councilStateJson.includes('Uczeń Testowy B'), false);
+    const councilFeedbackView = councilPrivacyState.data.feedbackForms.find(item => Number(item.id) === Number(ordinaryFeedbackForm.data.id));
+    assert.equal(councilFeedbackView?.results?.responses, 0, 'Mała liczba odpowiedzi formularza powinna być ukryta przed samorządem.');
+    assert.deepEqual(councilFeedbackView?.results?.answers, {}, 'Samorząd nie może otrzymywać treści odpowiedzi tekstowych.');
+    assert.deepEqual(councilFeedbackView?.results?.responseRows, [], 'Samorząd nie może otrzymywać wierszy respondentów.');
+    assert.deepEqual(councilFeedbackView?.results?.classBreakdown, {}, 'Samorząd nie może otrzymywać rozbicia odpowiedzi na klasy.');
+    assert.equal(JSON.stringify(councilPrivacyState.data).includes('Więcej miejsc do nauki.'), false,
+      'Treść odpowiedzi formularza nie może pojawić się w stanie samorządu.');
+
+
     const duplicateFeedbackSubmission = await request(`/api/student/feedback/${feedbackForm.data.id}/submit`, {
       method: 'POST',
       cookie: studentCookieA,
@@ -1108,6 +1279,64 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(cohortRegistrationResponses.length, 110);
     assert.ok(cohortRegistrationResponses.every((item) => item.response.status === 201),
       'Wszystkie 110 poprawnych aktywacji z jednego IP muszą przejść bez odpowiedzi 429.');
+
+
+    // Revoking council membership invalidates the role session and restores normal student permissions.
+    const councilRevocation = await request('/api/admin/students/' + councilStudent + '/council-role', {
+      method: 'PATCH', cookie: adminCookie, body: { enabled: false },
+    });
+    assert.equal(councilRevocation.response.status, 200);
+    const revokedCouncilSession = await request('/api/state', { cookie: councilCookie });
+    assert.equal(revokedCouncilSession.response.status, 401, 'Odebranie roli musi unieważnić sesję samorządu.');
+    const postRevocationLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-TEST-004', pin: '123456' },
+    });
+    assert.equal(postRevocationLogin.response.status, 200);
+    assert.equal(postRevocationLogin.data.user.role, 'student', 'Po odebraniu roli konto powinno wrócić do poziomu ucznia.');
+    const revokedStudentCookie = postRevocationLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    const revokedStudentCannotManage = await request('/api/admin/events', {
+      method: 'POST', cookie: revokedStudentCookie,
+      body: { title: 'Po odebraniu roli', date: '2026-12-12', time: '15:00', place: 'Aula' },
+    });
+    assert.equal(revokedStudentCannotManage.response.status, 403);
+    const finalAdminStateForRoles = await request('/api/state', { cookie: adminCookie });
+    const revokedStudent = finalAdminStateForRoles.data.students.find(item => Number(item.id) === Number(councilStudent));
+    assert.equal(Number(revokedStudent?.councilMember), 0, 'Administrator powinien widzieć odebraną rolę.');
+    
+
+    // Pending accounts cannot be promoted; disabling an account revokes council membership permanently.
+    const pendingCouncilGrant = await request('/api/admin/students/' + pendingStudent + '/council-role', {
+      method: 'PATCH', cookie: adminCookie, body: { enabled: true },
+    });
+    assert.equal(pendingCouncilGrant.response.status, 409, 'Nieaktywowane konto nie może otrzymać roli samorządu.');
+
+    const councilRegrant = await request('/api/admin/students/' + councilStudent + '/council-role', {
+      method: 'PATCH', cookie: adminCookie, body: { enabled: true },
+    });
+    assert.equal(councilRegrant.response.status, 200);
+    const councilBeforeDeactivation = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-TEST-004', pin: '123456' },
+    });
+    assert.equal(councilBeforeDeactivation.data.user.role, 'council');
+    const councilCookieBeforeDeactivation = councilBeforeDeactivation.response.headers.get('set-cookie').split(';', 1)[0];
+    const deactivateCouncilAccount = await request('/api/admin/students/' + councilStudent + '/active', {
+      method: 'PATCH', cookie: adminCookie, body: { active: false },
+    });
+    assert.equal(deactivateCouncilAccount.response.status, 200);
+    const inactiveMembership = await db.prepare('SELECT active,revoked_at FROM council_memberships WHERE user_id=?').get(councilStudent);
+    assert.equal(Number(inactiveMembership.active), 0, 'Dezaktywacja konta musi automatycznie odebrać członkostwo samorządu.');
+    assert.ok(Number(inactiveMembership.revoked_at) > 0);
+    const inactiveCouncilSession = await request('/api/state', { cookie: councilCookieBeforeDeactivation });
+    assert.equal(inactiveCouncilSession.response.status, 401, 'Dezaktywacja musi unieważnić sesję członka samorządu.');
+    const reactivateCouncilAccount = await request('/api/admin/students/' + councilStudent + '/active', {
+      method: 'PATCH', cookie: adminCookie, body: { active: true },
+    });
+    assert.equal(reactivateCouncilAccount.response.status, 200);
+    const ordinaryAfterReactivation = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-TEST-004', pin: '123456' },
+    });
+    assert.equal(ordinaryAfterReactivation.data.user.role, 'student',
+      'Ponowna aktywacja konta nie może samoczynnie przywrócić odebranych uprawnień samorządu.');
 
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));

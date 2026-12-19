@@ -10,6 +10,7 @@ const nodemailer = require('nodemailer');
 const { normalizeSmtpPassword, buildSmtpTransportOptions, classifySmtpError, isSmtpConfigurationFailure } = require('./lib/smtp-config');
 const db = require('./db');
 const { isValidEventDateTime } = require('./lib/event-validation');
+const { hasPermission, permissionsForRole } = require('./lib/permissions');
 
 // Use bcryptjs' asynchronous APIs for request-time work so a cohort of students
 // cannot block the Express event loop while passwords/PINs are being checked or hashed.
@@ -150,12 +151,14 @@ function readCookie(req) {
 async function auth(req, res, next) {
   const token = readCookie(req);
   if (!token) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
-  const session = await db.prepare(`SELECT u.*,s.must_change_pin FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
+  const session = await db.prepare(`SELECT u.*,s.must_change_pin,CASE WHEN u.role='student' AND EXISTS (SELECT 1 FROM council_memberships cm WHERE cm.user_id=u.id AND cm.active=1) THEN 'council' ELSE u.role END AS effective_role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
   if (!session || !session.active) {
     if (session) await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha256(token));
     clearCookie(res);
     return res.status(401).json({ message: 'Sesja wygasła. Zaloguj się ponownie.' });
   }
+  session.role = session.effective_role || session.role;
+  delete session.effective_role;
   req.user = session;
   req.sessionHash = sha256(token);
   req.mustChangePin = Number(session.must_change_pin || 0) === 1;
@@ -172,6 +175,15 @@ function role(expected) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
     if (req.user.role !== expected) return res.status(403).json({ message: 'Brak uprawnień do tej czynności.' });
+    next();
+  };
+}
+function requirePermission(permission) {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
+    if (!hasPermission(req.user.role, permission)) {
+      return res.status(403).json({ message: 'Brak uprawnień do tej czynności.' });
+    }
     next();
   };
 }
@@ -556,16 +568,18 @@ async function logAudit(userId, action, entityType, entityId, details = {}) {
   await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
 }
 
-async function createAuthenticatedSession(user, rememberMe = false, auditDetails = {}, mustChangePin = false) {
-  // Temporary PIN sessions are short-lived/non-persistent and have no app permissions.
-  const persistent = !mustChangePin && user.role === 'student' && rememberMe === true;
+async function createAuthenticatedSession(user, rememberMe = false, sessionOptions = {}, legacyMustChangePin = false) {
+  const { effectiveRole = user.role, ...auditDetails } = sessionOptions;
+  const mustChangePin = legacyMustChangePin === true;
+  // Only ordinary students may use a persistent session; temporary PIN and council sessions are short-lived.
+  const persistent = !mustChangePin && effectiveRole === 'student' && rememberMe === true;
   const ttlMs = persistent ? REMEMBER_SESSION_MS : SESSION_MS;
   const token = crypto.randomBytes(32).toString('hex');
   const now = Math.floor(Date.now() / 1000);
   await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at,must_change_pin) VALUES(?,?,?,?)')
     .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000), mustChangePin ? 1 : 0);
   await logAudit(user.id, mustChangePin ? 'temporary_pin_login' : 'login', 'account', user.id, {
-    role: user.role,
+    role: effectiveRole,
     rememberMe: persistent,
     mustChangePin: Boolean(mustChangePin),
     ...auditDetails,
@@ -589,9 +603,11 @@ async function getClassRanking() {
     GROUP BY u.class_name ORDER BY points DESC, u.class_name ASC`).all();
   return rows.map(r => ({ className: r.className, studentCount: Number(r.studentCount), points: Number(r.points) }));
 }
-async function listSurveyAnswers(surveyId, questions) {
-  const rows = await db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
-    FROM survey_votes v LEFT JOIN users u ON u.id=v.user_id WHERE v.survey_id=? ORDER BY v.created_at DESC`).all(surveyId);
+async function listSurveyAnswers(surveyId, questions, includeIdentity = false) {
+  const rows = includeIdentity
+    ? await db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
+        FROM survey_votes v LEFT JOIN users u ON u.id=v.user_id WHERE v.survey_id=? ORDER BY v.created_at DESC`).all(surveyId)
+    : await db.prepare('SELECT answers_json FROM survey_votes WHERE survey_id=? ORDER BY created_at DESC').all(surveyId);
   const totals = {};
   const classVotes = {};
   const voters = [];
@@ -609,17 +625,24 @@ async function listSurveyAnswers(surveyId, questions) {
   }
   return { totals, classVotes, voters, total: rows.length, rows: answerSets };
 }
-async function surveyForClient(survey, userId, admin) {
+async function surveyForClient(survey, userId, viewerRole) {
+  const admin = viewerRole === 'admin';
+  const council = viewerRole === 'council';
   const questions = jparse(survey.questions_json, []);
-  const aggregate = await listSurveyAnswers(survey.id, questions);
+  const aggregate = await listSurveyAnswers(survey.id, questions, admin);
+  const aggregateAvailable = !council || aggregate.total >= 5;
+  // Do not expose response aggregates to council when any free-text question can identify a respondent.
+  const hasFreeTextQuestion = questions.some(question => question.type === 'text');
+  const councilAggregateAvailable = aggregateAvailable && !(council && hasFreeTextQuestion);
   const voted = !!await db.prepare('SELECT 1 FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(survey.id, userId);
   return {
     id: survey.id, title: survey.title, desc: survey.description, type: survey.anonymous ? 'OGRANICZONE POWIĄZANIE' : 'ZWYKŁA',
     anonymous: !!survey.anonymous, points: survey.anonymous ? 0 : survey.points, questions: questions.length, questionSet: questions,
-    status: survey.status === 'active' ? 'Aktywna' : 'Zamknięta', done: voted, votes: aggregate.totals,
+    status: survey.status === 'active' ? 'Aktywna' : 'Zamknięta', done: voted,
+    votes: councilAggregateAvailable ? aggregate.totals : {},
     classVotes: (!admin || survey.anonymous) ? {} : aggregate.classVotes,
     voters: (!admin || survey.anonymous) ? [] : aggregate.voters,
-    voteCount: aggregate.total, archived: Number(survey.archived) === 1,
+    voteCount: councilAggregateAvailable ? aggregate.total : 0, archived: Number(survey.archived) === 1,
   };
 }
 async function buildFeedbackResults(form) {
@@ -640,31 +663,59 @@ async function buildFeedbackResults(form) {
   }
   return { responses: rows.length, avg: ratingCount ? Math.round(totalRating / ratingCount * 10) / 10 : 0, classBreakdown: form.anonymous ? {} : classBreakdown, answers, responseRows: form.anonymous ? [] : rows.map(row => ({ name: row.displayName, class: row.className, rating: row.rating, createdAt: row.created_at })) };
 }
-async function feedbackForClient(form, userId, admin) {
+async function buildCouncilFeedbackSummary(form) {
+  const aggregate = await db.prepare('SELECT COUNT(*) AS responses, COUNT(rating) AS ratings, AVG(rating) AS avg FROM feedback_responses WHERE form_id=?').get(form.id);
+  const count = Number(aggregate.responses || 0);
+  const ratings = Number(aggregate.ratings || 0);
+  // Suppress small groups and never return answer text, respondent rows, or class data to council members.
+  return {
+    responses: count >= 5 ? count : 0,
+    avg: count >= 5 && ratings >= 5 && aggregate.avg != null ? Math.round(Number(aggregate.avg) * 10) / 10 : 0,
+    classBreakdown: {},
+    answers: {},
+    responseRows: [],
+  };
+}
+async function feedbackForClient(form, userId, viewerRole) {
+  const admin = viewerRole === 'admin';
+  const council = viewerRole === 'council';
   const questions = jparse(form.questions_json, []);
   const done = !!await db.prepare('SELECT 1 FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(form.id, userId);
+  const studentResults = async () => ({ responses: Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id)).n), avg: 0, classBreakdown: {}, answers: {} });
+  const results = admin ? await buildFeedbackResults(form) : council ? await buildCouncilFeedbackSummary(form) : await studentResults();
   return { id: form.id, title: form.title, description: form.description, event: form.related_event || 'Ogólna', relatedEvent: form.related_event,
     category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.anonymous ? 0 : form.points, archived: Number(form.archived) === 1,
-    anonymous: !!form.anonymous, questions, done, results: admin ? await buildFeedbackResults(form) : { responses: Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id)).n), avg: 0, classBreakdown: {}, answers: {} } };
+    anonymous: !!form.anonymous, questions, done, results };
 }
-async function eventForClient(event, userId, admin) {
-  const registrations = await db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
-    FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id);
+async function eventForClient(event, userId, viewerRole) {
+  const admin = viewerRole === 'admin';
+  const council = viewerRole === 'council';
+  // Read registration identities only for the administrator; council receives aggregate counts only.
+  const registrations = admin ? await db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
+    FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id) : [];
   const joined = !!await db.prepare('SELECT 1 FROM event_registrations WHERE event_id=? AND user_id=?').get(event.id, userId);
-  const registrationCount = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id)).n);
+  const rawRegistrationCount = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id)).n);
+  const registrationCount = council && rawRegistrationCount < 5 ? 0 : rawRegistrationCount;
   const feedbackAgg = await db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg FROM event_feedback WHERE event_id=?').get(event.id);
-  const feedback = event.feedback_enabled ? { avg: feedbackAgg.count ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0, count: Number(feedbackAgg.count) } : null;
+  const feedbackCount = Number(feedbackAgg.count || 0);
+  const feedback = event.feedback_enabled ? {
+    avg: (!council || feedbackCount >= 5) && feedbackCount ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0,
+    count: council && feedbackCount < 5 ? 0 : feedbackCount,
+  } : null;
   return { id: event.id, title: event.title, date: event.date, time: event.time, place: event.place, desc: event.description,
     capacity: event.capacity, joined, status: event.status === 'open' ? 'Otwarte' : 'Zamknięte', archived: Number(event.archived) === 1, feedback,
-    registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : Array.from({length: registrationCount}, () => ({ name: '', class: '' })) };
+    registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : [] };
 }
 async function buildWorkspace(user) {
   const admin = user.role === 'admin';
-  const surveysRows = await db.prepare(`SELECT * FROM surveys ${admin ? '' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
+  const council = user.role === 'council';
+  const surveysRows = await db.prepare(`SELECT * FROM surveys ${admin ? '' : council ? 'WHERE archived=0' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
   const eventRows = admin
     ? await db.prepare('SELECT * FROM events ORDER BY created_at DESC').all()
-    : await db.prepare("SELECT * FROM events WHERE archived=0 AND (status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?)) ORDER BY created_at DESC").all(user.id);
-  const feedbackRows = await db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
+    : council
+      ? await db.prepare('SELECT * FROM events WHERE archived=0 ORDER BY created_at DESC').all()
+      : await db.prepare("SELECT * FROM events WHERE archived=0 AND (status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?)) ORDER BY created_at DESC").all(user.id);
+  const feedbackRows = await db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : council ? 'WHERE archived=0' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
   const ideasRows = await db.prepare(`SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id ${admin ? '' : 'WHERE i.archived=0'} GROUP BY i.id ORDER BY i.created_at DESC`).all();
   const impactsRows = await db.prepare(`SELECT * FROM impacts ${admin ? '' : 'WHERE archived=0'} ORDER BY created_at DESC`).all();
   const votedIds = (await db.prepare('SELECT survey_id FROM survey_vote_marks WHERE user_id=?').all(user.id)).map(x => x.survey_id);
@@ -672,9 +723,9 @@ async function buildWorkspace(user) {
   const submittedIds = (await db.prepare('SELECT form_id FROM feedback_submission_marks WHERE user_id=?').all(user.id)).map(x => x.form_id);
   const myIdeaIds = (await db.prepare('SELECT id FROM ideas WHERE user_id=?').all(user.id)).map(x => x.id);
   const myEventIds = (await db.prepare('SELECT event_id FROM event_registrations WHERE user_id=?').all(user.id)).map(x => x.event_id);
-  const events = await Promise.all(eventRows.map(e => eventForClient(e, user.id, admin)));
-  const surveys = await Promise.all(surveysRows.map(s => surveyForClient(s, user.id, admin)));
-  const feedbackForms = await Promise.all(feedbackRows.map(f => feedbackForClient(f, user.id, admin)));
+  const events = await Promise.all(eventRows.map(e => eventForClient(e, user.id, user.role)));
+  const surveys = await Promise.all(surveysRows.map(s => surveyForClient(s, user.id, user.role)));
+  const feedbackForms = await Promise.all(feedbackRows.map(f => feedbackForClient(f, user.id, user.role)));
   // Public workspace data must not expose stable author IDs. The UI only needs
   // the per-viewer "own" flag; compare as strings for SQLite/PostgreSQL BIGINT parity.
   const ideas = ideasRows.map((i) => ({
@@ -694,15 +745,16 @@ async function buildWorkspace(user) {
       COALESCE((SELECT SUM(points) FROM points_log p WHERE p.user_id=u.id),0) AS points,
       (SELECT COUNT(*) FROM survey_vote_marks m JOIN surveys s ON s.id=m.survey_id WHERE m.user_id=u.id) AS surveys,
       (SELECT COUNT(*) FROM event_registrations er WHERE er.user_id=u.id) AS registrations,
-      (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks
-      ,u.registration_completed_at AS registrationCompletedAt
+      (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks,
+      u.registration_completed_at AS registrationCompletedAt,
+      COALESCE((SELECT cm.active FROM council_memberships cm WHERE cm.user_id=u.id),0) AS "councilMember"
       FROM users u WHERE u.role='student' ORDER BY u.class_name,u.display_name`).all() : [];
   const pointLog = admin ? await db.prepare('SELECT p.*,u.display_name AS name,u.class_name AS class FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200').all() : await db.prepare('SELECT * FROM points_log WHERE user_id=? ORDER BY created_at DESC').all(user.id);
   const audit = admin ? await db.prepare('SELECT a.id,a.user_id,a.action,a.entity_type,a.entity_id,a.created_at,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
   return {
-    user: { id: user.id, name: user.display_name, class: user.class_name || null, role: user.role, loginCode: user.login_code, points: await getPoints(user.id) },
+    user: { id: user.id, name: user.display_name, class: user.class_name || null, role: user.role, loginCode: admin ? user.login_code : null, points: await getPoints(user.id), permissions: permissionsForRole(user.role) },
     surveys, events, feedbackForms, ideas, impact, students, registrations, pointLog,
-    classRanking: await getClassRanking(), audit,
+    classRanking: council ? [] : await getClassRanking(), audit,
     votedSurveyIds: votedIds, supportedIdeaIds: supportedIds, submittedFeedbackIds: submittedIds, myIdeaIds, myEventIds,
   };
 }
@@ -824,6 +876,12 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     }).immediate();
   }
 
+  let effectiveRole = user.role;
+  if (!temporaryPinLogin && roleIn === 'student') {
+    const councilMembership = await db.prepare('SELECT active FROM council_memberships WHERE user_id=?').get(user.id);
+    if (Number(councilMembership?.active) === 1) effectiveRole = 'council';
+  }
+
   let session;
   if (temporaryPinLogin) {
     // Consume a temporary PIN in the same transaction that creates its single restricted session.
@@ -838,7 +896,7 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
       const claimed = await db.prepare("UPDATE pin_recovery_credentials SET login_used_at_ms=?,updated_at_ms=? WHERE user_id=? AND status='active' AND login_used_at_ms IS NULL AND expires_at_ms>?")
         .run(nowMs, nowMs, user.id, nowMs);
       if (!claimed.changes) return null;
-      return createAuthenticatedSession(user, false, {}, true);
+      return createAuthenticatedSession(user, false, { effectiveRole }, true);
     }).immediate();
     if (!claimedSession) {
       console.warn('[auth.login] rejected: temporary_pin_already_used_or_expired');
@@ -846,11 +904,11 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     }
     session = claimedSession;
   } else {
-    session = await createAuthenticatedSession(user, req.body?.rememberMe === true, {}, false);
+    session = await createAuthenticatedSession(user, req.body?.rememberMe === true, { effectiveRole }, false);
   }
   setCookie(res, session.token, session.rememberMe, session.ttlMs);
   res.json({
-    user: { id: user.id, name: user.display_name, role: user.role, class: user.class_name, loginCode: user.login_code },
+    user: { id: user.id, name: user.display_name, role: effectiveRole, class: user.class_name, loginCode: effectiveRole === 'admin' ? user.login_code : null, permissions: permissionsForRole(effectiveRole) },
     rememberMe: session.rememberMe,
     mustChangePin: temporaryPinLogin,
   });
@@ -1045,7 +1103,7 @@ app.post('/api/recovery/manual-pin-request', manualPinRecoveryLimiter, sameOrigi
   res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
 });
 
-app.get('/api/admin/pin-recovery', auth, role('admin'), async (_req, res) => {
+app.get('/api/admin/pin-recovery', auth, requirePermission('accounts:manage'), async (_req, res) => {
   const rows = await db.prepare(`SELECT r.id,r.first_name,r.last_name,r.class_name,r.match_status,r.status,r.notification_status,
     r.created_at_ms,r.reviewed_at_ms,r.reviewed_by,u.display_name AS student_name,u.email AS student_email,u.class_name AS student_class,
     c.status AS temporary_pin_status,c.sent_at_ms AS pin_sent_at_ms,c.expires_at_ms AS pin_expires_at_ms,
@@ -1066,7 +1124,7 @@ app.get('/api/admin/pin-recovery', auth, role('admin'), async (_req, res) => {
   })) });
 });
 
-app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.post('/api/admin/pin-recovery/:id/approve', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const requestId = Number(req.params.id);
   if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
   if (!recoveryConfigured()) return res.status(503).json({ message: 'Poczta SMTP nie jest jeszcze skonfigurowana. Zgłoszenie pozostaje oczekujące.' });
@@ -1117,7 +1175,7 @@ app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin,
   res.json({ ok: true, message: 'Zatwierdzono zgłoszenie. Tymczasowy PIN zostanie wysłany na adres zapisany na koncie ucznia.', recipientMasked: recipient.replace(/^(.).+(@.+)$/, '$1•••$2') });
 });
 
-app.post('/api/admin/pin-recovery/:id/reject', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.post('/api/admin/pin-recovery/:id/reject', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const requestId = Number(req.params.id);
   if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
   const nowMs = Date.now();
@@ -1135,7 +1193,7 @@ app.post('/api/admin/pin-recovery/:id/reject', auth, role('admin'), sameOrigin, 
   res.json({ ok: true });
 });
 
-app.post('/api/admin/pin-recovery/:id/cancel', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.post('/api/admin/pin-recovery/:id/cancel', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const requestId = Number(req.params.id);
   if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
   const nowMs = Date.now();
@@ -1157,7 +1215,7 @@ app.post('/api/admin/pin-recovery/:id/cancel', auth, role('admin'), sameOrigin, 
   res.json({ ok: true });
 });
 
-app.get('/api/admin/pin-recovery/:id/status', auth, role('admin'), async (req, res) => {
+app.get('/api/admin/pin-recovery/:id/status', auth, requirePermission('accounts:manage'), async (req, res) => {
   const requestId = Number(req.params.id);
   if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
   const request = await db.prepare('SELECT id,status,notification_status,created_at_ms FROM pin_recovery_requests WHERE id=?').get(requestId);
@@ -1208,7 +1266,7 @@ app.post('/api/recovery/temporary-pin/change', auth, role('student'), sameOrigin
   res.json({ ok: true, message: 'PIN został zmieniony. Możesz korzystać z aplikacji.' });
 });
 
-app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.post('/api/admin/students', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const name = bodyText(req.body?.name, 100), cls = bodyText(req.body?.className, 12).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), email = normEmail(req.body?.email);
   if (name.length < 2 || cls.length < 1 || (email && !validEmail(email))) return res.status(400).json({ message: 'Podaj imię i nazwisko, klasę oraz — opcjonalnie — prawidłowy e-mail.' });
   let code;
@@ -1224,7 +1282,65 @@ app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, a
   await logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid);
   res.status(201).json({ id: Number(info.lastInsertRowid), name, class: cls, loginCode: code, message: 'Konto utworzono. Przekaż uczniowi kod rejestracji; uczeń sam ustawi PIN i e-mail.' });
 });
-app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.patch('/api/admin/students/:id/council-role', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
+  const id = Number(req.params.id);
+  const enabled = req.body?.enabled;
+  if (!Number.isSafeInteger(id) || id < 1 || typeof enabled !== 'boolean') {
+    return res.status(400).json({ message: 'Nieprawidłowe żądanie zmiany roli samorządu.' });
+  }
+  let changed = false;
+  let validationError = null;
+  const now = Math.floor(Date.now() / 1000);
+  await db.transaction(async () => {
+    // Lock the account row in PostgreSQL so a concurrent deactivation cannot race with a role grant.
+    // SQLite uses BEGIN IMMEDIATE for this transaction and therefore serializes competing writes.
+    const student = await db.prepare(`SELECT id,role,active,registration_completed_at FROM users WHERE id=?${db.isPostgres ? ' FOR UPDATE' : ''}`).get(id);
+    if (!student || student.role !== 'student') {
+      validationError = 'NOT_FOUND';
+      return;
+    }
+    if (enabled && (Number(student.active) !== 1 || !student.registration_completed_at)) {
+      validationError = 'NOT_ELIGIBLE';
+      return;
+    }
+
+    const current = await db.prepare('SELECT active FROM council_memberships WHERE user_id=?').get(id);
+    const isActive = Number(current?.active) === 1;
+    if (enabled && !isActive) {
+      await db.prepare(`INSERT INTO council_memberships(user_id,active,assigned_by,assigned_at,revoked_at)
+        VALUES(?,1,?,?,NULL)
+        ON CONFLICT(user_id) DO UPDATE SET active=1,assigned_by=excluded.assigned_by,assigned_at=excluded.assigned_at,revoked_at=NULL`)
+        .run(id, req.user.id, now);
+      changed = true;
+    } else if (!enabled && isActive) {
+      await db.prepare('UPDATE council_memberships SET active=0,revoked_at=? WHERE user_id=? AND active=1').run(now, id);
+      changed = true;
+    }
+
+    if (changed) {
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+      await logAudit(req.user.id, enabled ? 'granted_council_role' : 'revoked_council_role',
+        'student_account', id, { role: 'council', active: enabled });
+    }
+  }).immediate();
+
+  if (validationError === 'NOT_FOUND') {
+    return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
+  }
+  if (validationError === 'NOT_ELIGIBLE') {
+    return res.status(409).json({ message: 'Rola samorządu może być przyznana wyłącznie aktywnemu, zarejestrowanemu uczniowi.' });
+  }
+
+  return res.json({
+    ok: true,
+    active: enabled,
+    changed,
+    message: enabled ? (changed ? 'Przyznano rolę samorządu. Uczeń musi zalogować się ponownie.' : 'Uczeń ma już aktywną rolę samorządu.')
+      : (changed ? 'Odebrano rolę samorządu. Uczeń musi zalogować się ponownie.' : 'Uczeń nie miał aktywnej roli samorządu.'),
+  });
+});
+
+app.post('/api/admin/students/:id/reset-pin', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), student = await db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
   const pin = randomPin();
@@ -1239,7 +1355,7 @@ app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, w
   }).immediate();
   res.json({ loginCode: student.login_code, pin, name: student.display_name, class: student.class_name, message: 'Nowy PIN zapisany. Poprzedni PIN przestał działać; uczeń musi zalogować się ponownie.' });
 });
-app.patch('/api/admin/students/:id/email', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.patch('/api/admin/students/:id/email', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), email = normEmail(req.body?.email);
   if (!validEmail(email)) return res.status(400).json({ message: 'Podaj prawidłowy adres e-mail.' });
   const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
@@ -1254,7 +1370,7 @@ app.patch('/api/admin/students/:id/email', auth, role('admin'), sameOrigin, writ
   res.json({ ok: true, message: 'Zaktualizowano e-mail odzyskiwania.' });
 });
 
-app.patch('/api/admin/students/:id/active', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.patch('/api/admin/students/:id/active', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), active = req.body?.active === true ? 1 : req.body?.active === false ? 0 : null;
   if (!active && active !== 0) return res.status(400).json({ message: 'Nieprawidłowy status.' });
   const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
@@ -1271,7 +1387,7 @@ app.patch('/api/admin/students/:id/active', auth, role('admin'), sameOrigin, wri
   res.json({ ok: true, message: active ? 'Konto aktywowano.' : 'Konto dezaktywowano.' });
 });
 
-app.post('/api/admin/surveys', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/surveys', auth, requirePermission('surveys:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), description=bodyText(req.body?.description,2000), type=req.body?.type==='ZWYKŁA'?'ZWYKŁA':'ANONIMOWA';
   const points=type==='ANONIMOWA'?0:bodyInt(req.body?.points,0,10,1), questions=Array.isArray(req.body?.questions)?req.body.questions.slice(0,12):[];
   if(title.length<2 || !questions.length) return res.status(400).json({message:'Podaj tytuł i co najmniej jedno pytanie.'});
@@ -1280,11 +1396,11 @@ app.post('/api/admin/surveys', auth, role('admin'), sameOrigin, writeLimiter, as
   const info=await db.prepare('INSERT INTO surveys(title,description,anonymous,points,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?)').run(title,description,type==='ANONIMOWA'?1:0,points,'active',JSON.stringify(normalized),req.user.id);
   await logAudit(req.user.id,'created','survey',info.lastInsertRowid); res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Ankietę opublikowano.'});
 });
-app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/surveys/:id/status', auth, requirePermission('surveys:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const status=req.body?.status==='active'?'active':req.body?.status==='closed'?'closed':null; if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
   const id=Number(req.params.id); const info=await db.prepare('UPDATE surveys SET status=? WHERE id=?').run(status,id); if(!info.changes)return res.status(404).json({message:'Nie znaleziono ankiety.'}); await logAudit(req.user.id,'updated','survey',id,{status}); res.json({ok:true});
 });
-app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/events', auth, requirePermission('events:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), date=bodyText(req.body?.date,80), time=bodyText(req.body?.time,20), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
   if(title.length<2||!date||!time||place.length<2)return res.status(400).json({message:'Uzupełnij nazwę, datę, godzinę i miejsce.'});
   if (!isValidEventDateTime(date, time)) return res.status(400).json({ message: 'Podaj prawidłową datę w formacie RRRR-MM-DD i godzinę w formacie HH:MM.' });
@@ -1303,19 +1419,19 @@ app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, asy
     return res.status(500).json({message:'Serwer nie zapisał wydarzenia. Spróbuj ponownie. Jeśli problem się powtarza, administrator może sprawdzić logi serwera.'});
   }
 });
-app.patch('/api/admin/events/:id/status', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/events/:id/status', auth, requirePermission('events:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id), status=req.body?.status==='open'?'open':req.body?.status==='closed'?'closed':null;if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
   const result=await db.prepare('UPDATE events SET status=? WHERE id=?').run(status,id);if(!result.changes)return res.status(404).json({message:'Nie znaleziono wydarzenia.'});await logAudit(req.user.id,'updated','event',id,{status});res.json({ok:true});
 });
-app.post('/api/admin/events/:id/feedback/open', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/events/:id/feedback/open', auth, requirePermission('events:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id), result=await db.prepare('UPDATE events SET feedback_enabled=1 WHERE id=?').run(id); if(!result.changes)return res.status(404).json({message:'Nie znaleziono wydarzenia.'});await logAudit(req.user.id,'opened_feedback','event',id);res.json({ok:true});
 });
-app.post('/api/admin/feedback', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/feedback', auth, requirePermission('feedback:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const form=normalizeFeedback(req.body);if(!form.ok)return res.status(400).json({message:form.message});
   const x=form.data; const info=await db.prepare('INSERT INTO feedback_forms(title,description,related_event,category,is_short,points,anonymous,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?,\'active\',?,?)').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),req.user.id);
   await logAudit(req.user.id,'created','feedback',info.lastInsertRowid);res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Formularz opinii opublikowano.'});
 });
-app.put('/api/admin/feedback/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.put('/api/admin/feedback/:id', auth, requirePermission('feedback:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const form=normalizeFeedback(req.body);if(!form.ok)return res.status(400).json({message:form.message});const x=form.data,id=Number(req.params.id);
   const info=await db.prepare('UPDATE feedback_forms SET title=?,description=?,related_event=?,category=?,is_short=?,points=?,anonymous=?,questions_json=? WHERE id=?').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),id);
   if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id);res.json({ok:true,message:'Formularz zaktualizowano.'});
@@ -1327,7 +1443,7 @@ function normalizeFeedback(body){
   const normalized=questions.map((q,i)=>({id:String(q.id||`q${i+1}`).slice(0,32),type:q.type,label:bodyText(q.label,240),required:q.required!==false,options:q.type==='single'?q.options.map(o=>bodyText(o,100)).filter(Boolean).slice(0,8):[]}));
   return {ok:true,data:{title,description,category,relatedEvent,points,questions:normalized,short,anonymous}};
 }
-app.patch('/api/admin/feedback/:id/status', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/feedback/:id/status', auth, requirePermission('feedback:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id),status=req.body?.status==='active'?'active':req.body?.status==='closed'?'closed':null;if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
   const info=await db.prepare('UPDATE feedback_forms SET status=? WHERE id=?').run(status,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id,{status});res.json({ok:true});
 });
@@ -1340,7 +1456,7 @@ const adminArchiveTables = Object.freeze({
   idea: { table: 'ideas', auditType: 'idea' },
   impact: { table: 'impacts', auditType: 'impact' },
 });
-app.patch('/api/admin/archive/:type/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/archive/:type/:id', auth, requirePermission('content:archive'), sameOrigin, writeLimiter, async (req,res)=>{
   const target = adminArchiveTables[String(req.params.type || '')];
   const id = Number(req.params.id);
   const archived = req.body?.archived === true ? 1 : req.body?.archived === false ? 0 : null;
@@ -1356,23 +1472,23 @@ app.patch('/api/admin/archive/:type/:id', auth, role('admin'), sameOrigin, write
   if (!result) return res.status(404).json({ message: 'Nie znaleziono elementu.' });
   res.json({ ok: true, archived: !!archived, message: archived ? 'Element przeniesiono do archiwum.' : 'Element przywrócono.' });
 });
-app.post('/api/admin/ideas', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/ideas', auth, requirePermission('ideas:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';
   if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
   const info=await db.prepare("INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,'Nowy','Dodano przez administratora.',?)").run(title,description,category,req.user.id);
   await logAudit(req.user.id,'created','idea',info.lastInsertRowid);res.status(201).json({ok:true,message:'Pomysł dodano do systemu.'});
 });
-app.patch('/api/admin/ideas/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/ideas/:id', auth, requirePermission('ideas:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id), status=bodyText(req.body?.status,50), reply=bodyText(req.body?.reply,2000); const allowed=['Nowy','Analizujemy','W trakcie','Zrealizowany','Nie możemy zrealizować'];
   if(!allowed.includes(status))return res.status(400).json({message:'Nieprawidłowy status pomysłu.'});const info=await db.prepare('UPDATE ideas SET status=?,council_reply=? WHERE id=?').run(status,reply,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono pomysłu.'});await logAudit(req.user.id,'updated','idea',id,{status,replyChanged:Boolean(reply)});res.json({ok:true,message:'Zapisano status i odpowiedź samorządu.'});
 });
-app.post('/api/admin/impact', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/impact', auth, requirePermission('impact:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),status=bodyText(req.body?.status,50);
   if(title.length<2||description.length<2||!['ZREALIZOWANY','W TRAKCIE','ANALIZUJEMY','NIE MOŻEMY ZREALIZOWAĆ'].includes(status))return res.status(400).json({message:'Uzupełnij tytuł, opis i status.'});
   const info=await db.prepare('INSERT INTO impacts(title,status,description,created_by) VALUES(?,?,?,?)').run(title,status,description,req.user.id);await logAudit(req.user.id,'created','impact',info.lastInsertRowid);res.status(201).json({ok:true});
 });
 
-app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/vote', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const surveyId=Number(req.body?.surveyId), survey=await db.prepare('SELECT * FROM surveys WHERE id=?').get(surveyId);
   if(!survey||survey.status!=='active'||Number(survey.archived)===1)return res.status(409).json({message:'Ankieta nie jest już aktywna.'});
   const answers=Array.isArray(req.body?.answers)?req.body.answers:[], questions=jparse(survey.questions_json,[]);
@@ -1401,7 +1517,7 @@ app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, a
   }
   res.json({ok:true,message:anonymous ? 'Głos zapisany. Ta anonimowa ankieta nie przyznaje punktów indywidualnych.' : `Głos oddany. +${pointsAwarded} pkt`,pointsAwarded});
 });
-app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/register', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const eventId=Number(req.body?.eventId), event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);if(!event||event.status!=='open'||Number(event.archived)===1)return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
   try { await db.transaction(async () => {
     await db.lockEventCapacity(eventId);
@@ -1422,7 +1538,7 @@ app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimite
   }
   res.json({ok:true,message:'Zapisano na wydarzenie. +3 pkt',pointsAwarded:3});
 });
-app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/event-feedback', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const eventId=Number(req.body?.eventId),rating=bodyInt(req.body?.rating,1,5,0),note=bodyText(req.body?.note,2000);
   const event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
   if(!event||!event.feedback_enabled||Number(event.archived)===1)return res.status(409).json({message:'Formularz opinii tego wydarzenia nie jest otwarty.'});
@@ -1442,16 +1558,16 @@ app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, write
   }
   res.json({ok:true,message:'Opinia wysłana. +2 pkt',pointsAwarded:2});
 });
-app.post('/api/student/ideas', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/ideas', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
   const info=await db.prepare('INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,\'Analizujemy\',\'Pomysł został przesłany do samorządu.\',?)').run(title,description,category,req.user.id);await addPoints(req.user.id,'Zgłoszenie pomysłu',2);await logAudit(req.user.id,'created','idea',info.lastInsertRowid);res.status(201).json({ok:true,message:'Pomysł zgłoszony. +2 pkt',pointsAwarded:2});
 });
-app.post('/api/student/ideas/:id/support', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/ideas/:id/support', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id),idea=await db.prepare('SELECT user_id,archived FROM ideas WHERE id=?').get(id);if(!idea||Number(idea.archived)===1)return res.status(404).json({message:'Nie znaleziono pomysłu.'});if(idea.user_id===req.user.id)return res.status(409).json({message:'Nie możesz poprzeć własnego pomysłu.'});
   try{await db.prepare('INSERT INTO idea_supports(idea_id,user_id) VALUES(?,?)').run(id,req.user.id);}catch(err){if(isConstraintError(err))return res.status(409).json({message:'Ten pomysł został już przez Ciebie poparty.'});throw err;}
   await logAudit(req.user.id,'supported','idea',id);res.json({ok:true,message:'Dziękujemy za poparcie pomysłu.'});
 });
-app.post('/api/student/feedback/:id/submit', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/feedback/:id/submit', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const formId=Number(req.params.id),form=await db.prepare('SELECT * FROM feedback_forms WHERE id=?').get(formId);if(!form||form.status!=='active'||Number(form.archived)===1)return res.status(409).json({message:'Ten formularz opinii nie jest już otwarty.'});
   const answers=Array.isArray(req.body?.answers)?req.body.answers:[],questions=jparse(form.questions_json,[]);
   if(!answers.length||!answers.some(a=>bodyText(a.answer,2000)))return res.status(400).json({message:'Uzupełnij przynajmniej jedną odpowiedź.'});
