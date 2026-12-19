@@ -78,3 +78,21 @@ Historyczny lokalny test odtworzenia archiwum z 21.11.2026, zakończony 19/19 ta
 ## Operacje zabronione bez odrębnej zgody
 
 Nie zmieniać DNS ani domen, nie przełączać produkcji na inną gałąź, nie zmieniać sekretów, nie usuwać usług lub baz, nie wykonywać migracji destrukcyjnych i nie kopiować prawdziwych danych na STAGING.
+
+
+## Dodatkowa usługa preview PR #23
+
+- Service ID: `srv-dcjd2v8u01pc73c26ck0`; nazwa: `glos-uczniow-pr23-preview`.
+- URL techniczny: `https://glos-uczniow-pr23-preview.onrender.com`.
+- Gałąź: `integrate/council-permissions-pin-recovery-2026-12-19`; ostatni sprawdzony commit: `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`.
+- Plan: Free; runtime Docker; region Frankfurt; health check `/api/health`; deploy status: `live`.
+- Konfiguracja wskazuje `DB_PATH` (SQLite); nie ma `DATABASE_URL`, SMTP ani sekretów produkcyjnych.
+- Jest to krótkotrwałe preview do testów interfejsu i syntetycznych kont. Nie zastępuje formalnego STAGING PostgreSQL; dane na Free/SQLite są nietrwałe i nie wolno wprowadzać tu prawdziwych danych uczniów.
+
+## Aktualizacja PRODUCTION — kontrola 19.12.2026
+
+- Gałąź GitHub `feat/manual-pin-recovery` ma obecnie HEAD `87945fa2e0e1187afb3c13518db1908abfdb3c29`.
+- Usługa PRODUCTION nadal obsługuje ostatni deploy `dep-dcj8o53l550s73c29vpg` z commitem `00c78bfdeb11525ea1d02a1462d2543523c56e5a`; auto-deploy jest wyłączony.
+- Porównanie HEAD gałęzi z live commitem: 6 commitów ahead, ale jedyna różnica w plikach to 4 dodatnie linie w `.github/workflows/postgres-integration.yml`. Nie zmieniono kodu runtime — brak potrzeby wymuszonego deployu wyłącznie dla tej zmiany CI.
+- Ostatni start aplikacji potwierdził `[recovery.mail] configured: yes`, ale SMTP verification i kolejka nadal raportują `SMTP_AUTH_FAILED` / odpowiedź 535. Dostawa e-maila jest niepotwierdzona.
+- Render MCP zwrócił status usługi i health-check path, ale nie udostępnił statusu domen niestandardowych. Weryfikacja przypisania i certyfikatu dla `xn--gos-uczniw-obb35g.pl` pozostaje otwarta w Render Dashboard.
