@@ -138,3 +138,13 @@ Wszystkie powyższe PR-y mają komentarz wyjaśniający zastąpienie. Ich gałę
 ### Granice wydania RC1
 
 RC1 obejmuje PostgreSQL, rolę Samorządu, ręczne odzyskiwanie PIN-u, poprawki prywatności wydarzeń, CSP Report-Only, testy i bezpieczne zamykanie procesu. **Obowiązkowe TOTP MFA z #15 pozostaje poza RC1.** Produkcja pozostaje na aktualnym live deployu, z wyłączonym auto-deploy; nie używać PR preview ani legacy/demo jako STAGING PostgreSQL.
+
+
+### Korekta CI po ostatniej aktualizacji dokumentacji — 19.12.2026
+
+Aktualny HEAD PR #20: `ef1f7de5778bbfd2e178627dc0cf1563a57d8f44`.
+
+- PR run `50540725163` — admin bootstrap: **success**.
+- PR run `50540725095` — workflow PostgreSQL: **success jako kontrola warunkowa**, ale kroki instalacji, npm audit, podstawowych kontroli, testów PostgreSQL i Docker zostały **skipped**, ponieważ bazowe `staging` nie zawiera wymaganych plików.
+- Tego wyniku nie wolno opisywać jako zaliczenia testów PostgreSQL ani pełnego CI aplikacji.
+- PR #20 nadal Open / Ready for review / mergeable. Formalne review i wątki review: 0. Niezależne zatwierdzenie nadal wymagane przed merge.
