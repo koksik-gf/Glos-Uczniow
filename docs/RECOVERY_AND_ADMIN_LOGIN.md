@@ -49,7 +49,7 @@ Nie ma już automatycznego odzyskiwania PIN-u ucznia przez 30-minutowy link. Sta
 
 ## 5. Gmail SMTP — konfiguracja Render
 
-Wymagane zmienne usługi `glos-uczniow-staging`:
+Zmienne wymagane przez funkcję (lista konfiguracji, nie potwierdzenie ich obecności ani poprawności na którejkolwiek usłudze):
 
 | Zmienna | Wartość |
 |---|---|
@@ -96,7 +96,9 @@ Stan zweryfikowany 19.12.2026:
 
 Odbiór wymaga osobnego STAGING z syntetycznymi kontami, izolowanej bazy testowej, poprawnego `npm run smtp:diagnose`, dostarczenia wiadomości do kontrolowanej skrzynki, niezależnej recenzji i pełnego E2E. Nie wykonuj testów SMTP/PIN na produkcyjnych kontach uczniów.
 
-## 8. Aktualizacja weryfikacji kodu — 18.12.2026
+## 8. Historyczna aktualizacja weryfikacji kodu — 18.12.2026
+
+Poniższy stan opisuje wyłącznie weryfikację z 18.12.2026. Dla bieżącego mapowania środowisk Render i statusu wdrożenia obowiązuje nowsza sekcja 10.
 
 Ta sekcja jest bieżącym stanem weryfikacji repozytorium i uzupełnia historyczne wpisy z 9–13.12.2026. Nie zastępuje potwierdzenia konfiguracji ani deployu w Render.
 
@@ -151,7 +153,7 @@ Kontrola odczytowa została wykonana w workspace `My Workspace` (`tea-dbdmjrvb9u
 
 ## 10. Aktualizacja kontroli Render — 19.12.2026
 
-Kontrola odczytowa usługi STAGING i repozytorium została powtórzona 19.12.2026. Poniższe wyniki zastępują wcześniejsze statusy wdrożenia opisane w sekcjach historycznych.
+Kontrola odczytowa usługi PRODUKCYJNEJ, usługi STAGING/TEST i repozytorium została powtórzona 19.12.2026. Poniższe wyniki zastępują wcześniejsze statusy wdrożenia opisane w sekcjach historycznych.
 
 - Usługa: `glos-uczniow-staging` (`srv-dbrj47t6e07s73bsl96g`), Frankfurt, plan `0.5c-512mb`, jedna instancja, health check `/api/health`.
 - Gałąź: `feat/manual-pin-recovery`; auto-deploy pozostaje wyłączony.
