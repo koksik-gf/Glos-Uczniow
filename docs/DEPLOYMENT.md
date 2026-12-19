@@ -40,6 +40,7 @@
 - Używa `DB_PATH` (SQLite), nie `DATABASE_URL` (PostgreSQL).
 - Nie znaleziono osobnej testowej instancji PostgreSQL.
 - GitHub Actions dla scalonego commita #21: Project checks i admin bootstrap — success.
+- Log startowy potwierdza utworzenie początkowego administratora z konfiguracji STAGING; wartości poświadczeń nie były odczytywane. Przed testami potwierdź, że bootstrap STAGING używa danych odrębnych od produkcyjnych.
 - Bieżące logi błędów po deployu nie wykazały wpisów; bezpośredni HTTP smoke test nie został potwierdzony.
 
 ### Decyzja wdrożeniowa
