@@ -80,13 +80,15 @@ HEAD: `262538fa722e37630d3ef54bb7df8c2d3f4dafce`.
 - Admin bootstrap run `50525654383`: success.
 - Dla tego HEAD nie znaleziono osobnego przebiegu zdarzenia `pull_request`; wynik push CI nie może być opisywany jako PR workflow.
 
-### D. Kontrola PR #20 — aktualny HEAD i CI (19.12.2026, 20:35 CET)
+### D. Kontrola PR #20 — CI i aktualność dowodów
 
-PR #20, aktualny HEAD: `f75ae3dd26ef670faae661a1fc52848e52864677`; base `staging`: `d1ded4601d279c6f64cc034c12955d5201540806`.
+Dokładny aktualny HEAD PR #20 oraz bazowy SHA gałęzi `staging` należy odczytywać z metadanych [PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20). Przed merge dopasuj przebiegi GitHub Actions do dokładnego `head_sha` z tych metadanych; nie traktuj wcześniejszych przebiegów jako potwierdzenia późniejszego commita.
 
-- Admin bootstrap run `50530141160`: **success**; checkout, setup Node.js, instalacja zależności, kontrola składni i test bootstrapu przeszły.
-- PostgreSQL workflow run `50530141050`: job zakończył się `success` jako kontrola warunkowa, ale instalacja zależności, audit, `npm run check`, integracyjne testy PostgreSQL i Docker zostały **skipped**. Workflow poprawnie wykrył, że bazowa gałąź `staging` nie zawiera jeszcze `package-lock.json` ani `tests/postgres.integration.test.js`.
-- Nie klasyfikować warunkowo pominiętego zestawu jako zaliczonych testów PostgreSQL.
+Ostatni kompletny snapshot automatyczny przed tą korektą dokumentacji:
+- HEAD `1527895abbad09484e9c9cfbeab895eaed902824`.
+- Admin bootstrap run `50530791589`: **success**; wszystkie kroki testowe przeszły.
+- PostgreSQL run `50530791532`: job **success** jako kontrola warunkowa, ale instalacja zależności, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped**. Brak `package-lock.json` i `tests/postgres.integration.test.js` w bazowym `staging` spowodował prawidłowe pominięcie właściwego zestawu.
+- Nie klasyfikować warunkowo pominiętego zestawu jako zaliczonych testów PostgreSQL. Po każdym kolejnym commicie wymagane jest ponowne sprawdzenie CI dla nowego HEAD.
 
 ### E. Komentarze audytowe w GitHub — 100% opublikowania
 
@@ -172,11 +174,11 @@ Stan odczytany z GitHub 19.12.2026:
 - Wszystkie konta testowe i testy manualne wyłącznie na danych syntetycznych.
 - Po każdym kolejnym etapie aktualizować ten rejestr i dołączać identyfikatory commitów, runów CI oraz deployów. Nie oznaczać „100%” bez dowodu.
 
-## 8. Kontrola końcowa PR #20 — 19.12.2026, 20:35 CET
+## 8. Kontrola końcowa PR #20 — 19.12.2026
 
-- PR: `staging ← chore/infrastructure-governance-2026-12-19`; HEAD `f75ae3dd26ef670faae661a1fc52848e52864677`; base SHA `d1ded4601d279c6f64cc034c12955d5201540806`.
-- GitHub: `Open`, Ready for review, `mergeable=true`, 9 zmienionych plików. Formalne recenzje: 0; wątki review: 0; zgłoszeni recenzenci: 0.
-- CI: admin bootstrap `50530141160` — success, wszystkie kroki testowe zaliczone. PostgreSQL `50530141050` — job success, ale właściwy zestaw PostgreSQL/audit/check/Docker pominięty warunkowo z powodu braku plików migracji na bazowym `staging`.
-- GitHub branch metadata zwróciło `protected=false` zarówno dla `main`, jak i `staging`. Endpoint z ustawieniami rulesets nie był dostępny przez podłączoną integrację (HTTP 403); nie zakładamy więc, że repo wymusza review lub checki przed merge.
+- PR: `staging ← chore/infrastructure-governance-2026-12-19`; status i aktualny HEAD należy pobierać z [metadanych PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20).
+- Ostatni odczyt przed tą korektą: Open / Ready for review / mergeable, 9 plików. Formalne recenzje: 0; wątki review: 0; zgłoszeni recenzenci: 0.
+- Ostatni snapshot CI przed tą korektą dotyczył HEAD `1527895abbad09484e9c9cfbeab895eaed902824`: admin bootstrap `50530791589` — success; PostgreSQL `50530791532` — warunkowy success, właściwe testy PostgreSQL/audit/check/Docker pominięte z powodu braku wymaganych plików na bazowym `staging`. Dla każdego późniejszego HEAD sprawdź nowe runy.
+- GitHub branch metadata zwróciło `protected=false` zarówno dla `main`, jak i `staging`. Endpoint rulesets nie był dostępny przez podłączoną integrację (HTTP 403); nie zakładaj, że repo wymusza review lub checki przed merge.
 - PR zawiera wyłącznie dokumentację i pliki workflow CI. Nie wymaga wdrożenia Render; w tej aktualizacji nie zmieniono usług, baz, sekretów, DNS ani domen.
 - **Decyzja:** etap pozostaje częściowy do czasu formalnego `APPROVE` od innej osoby z uprawnieniami do repozytorium i późniejszego merge do `staging`. Autor PR nie może zastąpić niezależnego recenzenta własnym zatwierdzeniem.
