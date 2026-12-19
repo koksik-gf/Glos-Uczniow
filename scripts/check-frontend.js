@@ -142,6 +142,10 @@ for (const [, method, route, middleware] of mutatingRoutes) {
     }
   }
 }
+if (!server.includes("UPDATE council_memberships SET active=0,revoked_at=? WHERE user_id=? AND active=1") ||
+    !server.includes("db.isPostgres ? ' FOR UPDATE' : ''")) {
+  throw new Error('Security check failed: deactivating an account must revoke council membership under the user-row lock.');
+}
 const permissionModule = fs.readFileSync(path.join(__dirname, '..', 'lib', 'permissions.js'), 'utf8');
 for (const required of ["admin: Object.freeze(['*'])", "'events:manage'", "'surveys:manage'", "'feedback:manage'", "'ideas:manage'", "'impact:manage'", "'student:participate'"]) {
   if (!permissionModule.includes(required)) throw new Error('RBAC check failed: missing permission declaration ' + required);
