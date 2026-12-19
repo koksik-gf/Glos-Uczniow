@@ -69,7 +69,7 @@ Render deploy jest asynchroniczny. Za zakończony odbiór uznawaj go dopiero wte
 - Auto-deploy nadal wyłączony. Pozostawienie tej kontroli ręcznej jest celowe.
 - SMTP jest skonfigurowane na poziomie obecności zmiennych, ale aplikacja nadal raportuje `SMTP_AUTH_FAILED` / 535. Nie uznawaj odzyskiwania PIN-u przez e-mail za odebrane, dopóki kontrolowana skrzynka nie otrzyma wiadomości i test jednorazowego PIN-u nie przejdzie.
 - Podczas wygaszania poprzedniej instancji po deployu 19.12 logi zawierały `npm error signal SIGTERM`. PR #23 zawiera poprawkę uruchamiania Node bez pośredniego procesu npm oraz test czystego zamknięcia; poprawka pozostaje w nie scalonym PR i nie jest jeszcze częścią produkcji.
-- Status dodania i weryfikacji domeny `xn--gos-uczniw-obb35g.pl` nie został potwierdzony w dostępnych metadanych Render. Sprawdź sekcję Custom Domains usługi przed uznaniem domeny za odebraną.
+- Log ostatniego deployu Render wskazał `https://xn--gos-uczniw-obb35g.pl` jako primary URL (`+ 2 more domains`). To potwierdza wpis w logu deployu, ale nie niezależny test HTTP/HTTPS hosta ani certyfikatu; wykonaj smoke test przeglądarkowy przed odbiorem domeny.
 
 ### PR #23 — preview i granice odbioru
 - CI PR i push dla `086ed540d0f44ebbd3461c2c8f1bed0850c4d919` zakończone sukcesem: 38/38 testów, 0 failures, 0 skipped, audit bez wykrytych podatności, Docker build success.
