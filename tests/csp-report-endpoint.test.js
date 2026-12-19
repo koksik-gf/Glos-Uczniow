@@ -47,4 +47,18 @@ test('CSP endpoint accepts browser reports, logs only allow-listed metadata and 
     body: JSON.stringify({ 'csp-report': { 'effective-directive': 'script-src', sample: 'x'.repeat(20 * 1024) } }),
   });
   assert.equal(oversized.status, 400);
+
+  const repeatedReport = () => fetch(url + '/api/security/csp-report', {
+    method: 'POST',
+    headers: { 'content-type': 'application/csp-report' },
+    body: JSON.stringify({ 'csp-report': { 'effective-directive': 'img-src', disposition: 'report' } }),
+  });
+  // The initial valid report and the oversized request have already consumed
+  // two slots. Fill the remaining 28 slots and verify that request 31 is rejected.
+  for (let index = 0; index < 28; index++) {
+    const accepted = await repeatedReport();
+    assert.equal(accepted.status, 204, 'Reports within the per-minute limit should be accepted.');
+  }
+  const rateLimited = await repeatedReport();
+  assert.equal(rateLimited.status, 429, 'The endpoint must reject reports above the per-minute limit.');
 });
