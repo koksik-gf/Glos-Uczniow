@@ -277,6 +277,9 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const manualStudent = (await db.prepare(
       "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
     ).run('Jan Kowalski', '2A', 'jan.kowalski@example.test', 'STU-MANUAL-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    // Exercise the cross-feature case: council membership must not bypass or block
+    // the mandatory temporary-PIN change flow before the effective council role applies.
+    await db.prepare('INSERT INTO council_memberships(user_id,active) VALUES(?,1)').run(manualStudent);
     const manualRequest = await request('/api/recovery/manual-pin-request', {
       method: 'POST',
       body: { firstName: 'Jan', lastName: 'Kowalski', className: '2A', email: 'attacker@example.test' },
@@ -363,6 +366,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const tempLogin = simultaneousTempLogins.find((result) => result.response.status === 200);
     assert.equal(tempLogin.response.status, 200);
     assert.equal(tempLogin.data.mustChangePin, true, 'Logowanie tymczasowym PIN-em musi uruchomić obowiązkową zmianę.');
+    assert.equal(tempLogin.data.user.role, 'student', 'Ograniczona sesja odzyskiwania musi zachować rolę student aż do ustawienia własnego PIN-u.');
     const temporaryCookie = tempLogin.response.headers.get('set-cookie').split(';', 1)[0];
     const claimedCredential = await db.prepare('SELECT status,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
     assert.equal(claimedCredential.status, 'active');
@@ -383,6 +387,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent)).status, 'used');
     const unlockedWorkspace = await request('/api/state', { cookie: temporaryCookie });
     assert.equal(unlockedWorkspace.response.status, 200, 'Po zmianie PIN-u sesja powinna uzyskać normalny dostęp.');
+    assert.equal(unlockedWorkspace.data.user.role, 'council', 'Po zmianie PIN-u aktywne członkostwo powinno przywrócić efektywną rolę samorządu.');
     const oldTemporaryPinLogin = await request('/api/login', {
       method: 'POST', body: { role: 'student', identifier: 'STU-MANUAL-001', pin: tempPin },
     });
@@ -392,6 +397,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     });
     assert.equal(personalPinLogin.response.status, 200);
     assert.equal(personalPinLogin.data.mustChangePin, false);
+    assert.equal(personalPinLogin.data.user.role, 'council', 'Następne logowanie osobistym PIN-em powinno zachować rolę samorządu.');
 
     // A later recovery for the same student must not make an older request cancel the current PIN.
     await db.prepare('UPDATE pin_recovery_requests SET created_at_ms=? WHERE id=?')
