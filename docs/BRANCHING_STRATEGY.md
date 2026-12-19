@@ -35,8 +35,8 @@
 | #15 | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | `59b97f89b45c2c1f807fca722f60d9f4a74e4af3` | Draft, mergeable; MFA wymaga decyzji właściciela i szkoły |
 | #18 | `feat/postgres-backend-migration ← feat/manual-pin-recovery` | `87945fa2e0e1187afb3c13518db1908abfdb3c29` | Draft, mergeable, CI zaliczone; SMTP zablokowane zewnętrznie |
 | #19 | `feat/manual-pin-recovery ← fix/recovery-smtp-log-safety-2026-12-19` | `1a55fc23fadadbfc522a34673c933d9d33472ac7` | Draft, mergeable, CI zaliczone; brak rzeczywistej dostawy SMTP |
-| #20 | `staging ← chore/infrastructure-governance-2026-12-19` | `2bbd4aaffac47f5c567d7c595065a150f12aa4dd` | Draft, mergeable, dokumentacja |
-| #21 | `main ← chore/main-ci-baseline-2026-12-19` | `16a83c41e32ba94391f7ea8905f8bc9760e8ed67` | Draft, mergeable, CI quality checks zaliczone |
+| #20 | `staging ← chore/infrastructure-governance-2026-12-19` | `59e63e1220a4740912ca1ced555b1be2296e643a` | Ready for review, mergeable; niezależne review nadal nieobecne |
+| #21 | `main ← chore/main-ci-baseline-2026-12-19` | `16a83c41e32ba94391f7ea8905f8bc9760e8ed67` | Ready for review, mergeable; CI quality checks zaliczone |
 
 Gałąź #14 została uaktualniona merge commitem `be35ee3...` z bazą #7. #18 i #19 otrzymały merge commity integrujące aktualną historię zależności. #15 został uaktualniony o aktualną bazę Samorządu i oznaczony jako Draft, ponieważ nie ma decyzji o obowiązkowym MFA. Żaden z tych PR-ów nie został scalony.
 
@@ -53,3 +53,12 @@ Gałąź #14 została uaktualniona merge commitem `be35ee3...` z bazą #7. #18 i
 - Nie scalaj PR automatycznie tylko dlatego, że CI jest zielone.
 - Nie łącz równolegle dwóch implementacji tej samej funkcji.
 - Nie zmieniaj domyślnej gałęzi repozytorium bez decyzji właściciela.
+
+
+## Korekta statusu PR #20/#21 — 19.12.2026
+
+- PR #20: HEAD `59e63e1220a4740912ca1ced555b1be2296e643a`, stan Open / Ready for review / mergeable. Brak zgłoszonych recenzentów, formalnych review i wątków review.
+- PR #21: HEAD `16a83c41e32ba94391f7ea8905f8bc9760e8ed67`, stan Open / Ready for review / mergeable. Brak zgłoszonych recenzentów, formalnych review i wątków review.
+- #20: run `50511366729` bootstrap success. Run `50511366706` zakończył się success jako workflow warunkowy, ale testy PostgreSQL, npm ci, audit i Docker zostały skipped z powodu braku migracji w bazowym `staging`.
+- #21: run `50508965425` Project checks success oraz `50508965413` admin bootstrap success dla wskazanego HEAD.
+- Status Ready for review nie oznacza zatwierdzenia przez niezależnego recenzenta ani zgody na merge.
