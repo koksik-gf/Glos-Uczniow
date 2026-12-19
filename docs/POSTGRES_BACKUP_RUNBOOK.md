@@ -90,7 +90,7 @@ npm run verify:postgres-backup -- "$HOME\GlosUczniowBackups\NAZWA-KOPII.dump"
 Remove-Item Env:RESTORE_DATABASE_URL -ErrorAction SilentlyContinue
 ```
 
-Skrypt wymusza host lokalny, nazwę bazy zawierającą `test`, poprawną sumę SHA-256 i pustą bazę docelową. Nie używa `DROP` ani `--clean`. Zaliczenie wymaga komunikatu `ODTWORZENIE ZALICZONE` i wyniku `25/25` tabel. Raportuje tylko liczbę kont według roli, bez danych osobowych.
+Skrypt wymusza host lokalny, nazwę bazy zawierającą `test`, poprawną sumę SHA-256 i pustą bazę docelową. Nie używa `DROP` ani `--clean`. Zaliczenie wymaga komunikatu `ODTWORZENIE ZALICZONE` i wyniku `26/26` tabel. Raportuje tylko liczbę kont według roli, bez danych osobowych.
 
 Po teście zatrzymaj kontener:
 
