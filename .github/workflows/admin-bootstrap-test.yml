@@ -19,6 +19,6 @@ jobs:
         with:
           node-version: 22
       - name: Instaluj zależności
-        run: npm ci
+        run: npm install
       - name: Sprawdź składnię serwera i test bootstrapu
         run: node --check server.js && node --test tests/admin-bootstrap.integration.test.js
