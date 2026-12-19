@@ -45,7 +45,7 @@ Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96
 
 Gałąź: `chore/infrastructure-governance-2026-12-19`  
 PR: [#20 — porządek środowisk, branchy i procesu wydań](https://github.com/koksik-gf/Glos-Uczniow/pull/20)  
-Aktualny HEAD zapisany po aktualizacji: `f565682304482ffc597475c0490c919f021fdc5b`.
+PR #20 pozostaje Open / Ready for review / mergeable; aktualny HEAD należy odczytywać bezpośrednio z [metadanych PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20), ponieważ kolejne porządkujące commity dokumentacji aktualizują tę gałąź.
 
 | Plik | Commit | Zakres |
 |---|---|---|
@@ -53,7 +53,7 @@ Aktualny HEAD zapisany po aktualizacji: `f565682304482ffc597475c0490c919f021fdc5
 | `docs/ENVIRONMENTS.md` | `b037d7cc23f7b0ea84bccecb2b7856052d8dcd3b` | Mapowanie produkcji, starego demo, preview i bazy |
 | `docs/DEPLOYMENT.md` | `f565682304482ffc597475c0490c919f021fdc5b` | Zasady deployu, obecne blokady i odbiór |
 
-Dodatkowo utworzono ten nadrzędny rejestr, a do README dodano odnośnik po zapisaniu go w GitHub. Dokumenty są zapisane na gałęzi PR #20; dopóki PR #20 nie zostanie scalony, nie są jeszcze częścią `staging` ani `main`.
+Dodatkowo utworzono ten nadrzędny rejestr (commit `536502c780ed8dfe6c6ae31fccd46cd205991037`), dodano odnośnik w README (commit `aedd5e69baec23ccfa234914c98816e504e3392c`) i dodano odnośniki do rejestru w trzech dokumentach operacyjnych (commity `7ed30a8d9c91aeb80c4cf56323934b17cdda2a31`, `2edac5f636f188efb7fdaf95108bec359000e294`, `f4485691205af14187dec834dfa234d1cac1f976`). Dokumenty są zapisane na gałęzi PR #20; dopóki PR #20 nie zostanie scalony, nie są jeszcze częścią `staging` ani `main`.
 
 ### B. CI pełnego zestawu PR #23 — 100% zaliczonych kontroli automatycznych dla wskazanego HEAD
 
