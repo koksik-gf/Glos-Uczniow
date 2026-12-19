@@ -130,13 +130,13 @@ Kontrola odczytowa została wykonana na koncie `kozapro10@gmail.com`, workspace 
 - [x] Ostatni aktywny deploy: `dep-dches4e1egvs739t7g2g`, status `live`, commit `2653445249256b034211b64435e4430a3d7985c2`, uruchomiony 16.12.2026.
 - [x] Render loguje start aplikacji na porcie 10000 i status usługi `live`.
 - [x] Logi z 18.12.2026 nadal zawierają odpowiedzi Gmail `535-5.7.8 Username and Password not accepted`; nie jest to dowód, że poprawiony kod z bieżącej gałęzi działa już na Render.
-- [x] Odpowiedź startowa Render wskazuje główny URL `https://xn--gos-uczniw-obb35g.pl` oraz dwa dodatkowe aliasy przypięte do tej usługi.
+- [x] Log aplikacji wymienia `https://xn--gos-uczniw-obb35g.pl` oraz dwa aliasy. To nie jest potwierdzenie konfiguracji Custom Domains w Render; metadane usługi zwracają URL `https://glos-uczniow-staging.onrender.com`.
 
 ### Blokada wdrożenia
 
-- [ ] Nie uruchomiono deployu nowego commita. Mimo nazwy `staging`, usługa ma wskazany główny adres domeny publicznej oraz dwa aliasy; przed wdrożeniem trzeba potwierdzić, czy ta usługa nie obsługuje aktualnie publicznej strony dla użytkowników.
+- [ ] Nie uruchomiono deployu nowego commita. Log aplikacji zawiera domenę publiczną i aliasy, ale nie dowodzi ich przypięcia do usługi. Przed deployem trzeba zweryfikować routing domen niestandardowych.
 - [ ] Nie odczytano wartości sekretów i nie potwierdzono poprawności `SMTP_PASS`; historia błędu 535 dowodzi tylko odrzucenia uwierzytelnienia przez Gmail.
 - [ ] Nie wykonano `npm run smtp:diagnose` na aktualnym wdrożeniu ani wiadomości do kontrolowanej skrzynki.
 - [ ] Nie wykonano pełnego E2E odzyskiwania PIN-u na fikcyjnym koncie w Render.
 
-**Decyzja:** wdrożenie nowego kodu na tej usłudze wymaga potwierdzenia, że podpięte domeny mogą bezpiecznie obsługiwać nowy deploy. W tej rundzie nie było deployu, zmiany sekretów, migracji ani operacji na danych. 
+**Decyzja:** przed wdrożeniem trzeba potwierdzić routing domen niestandardowych. W tej rundzie nie było deployu, zmiany sekretów, migracji ani operacji na danych. 
