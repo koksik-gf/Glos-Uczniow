@@ -90,6 +90,18 @@ test('backup utility refuses to run without DATABASE_URL', () => {
   assert.match(result.stderr, /Brak DATABASE_URL/);
 });
 
+test('PostgreSQL client child processes receive only an allow-listed environment', () => {
+  for (const scriptPath of [backupScript, restoreScript]) {
+    const source = fs.readFileSync(scriptPath, 'utf8');
+    assert.match(source, /function safeClientEnvironment\(\)/);
+    assert.match(source, /\.\.\.safeClientEnvironment\(\)/);
+    assert.doesNotMatch(source, /\.\.\.process\.env/);
+  }
+  const restoreSource = fs.readFileSync(restoreScript, 'utf8');
+  assert.equal((restoreSource.match(/'--no-password'/g) || []).length, 3,
+    'psql preflight, psql verification and pg_restore must not prompt for passwords.');
+});
+
 test('restore utility refuses a remote PostgreSQL host', () => {
   const dumpPath = fixtureBackup();
   const env = {
