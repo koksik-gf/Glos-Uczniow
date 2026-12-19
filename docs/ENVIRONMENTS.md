@@ -1,3 +1,5 @@
+> **Aktualny stan usług Render:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md), sekcja 1. Ten rejestr jest nadrzędny wobec wcześniejszych snapshotów w tym dokumencie. Korekta z 19.12.2026: log ostatniego deployu Render wskazuje `https://xn--gos-uczniw-obb35g.pl` jako primary URL głównej usługi; samodzielny test HTTP z przeglądarki nadal należy wykonać i zapisać.
+
 # Środowiska Render — Głos Uczniów SLO7
 
 **Stan audytu: 19.12.2026 po scaleniu PR #21.** Role usług poniżej wynikają z jednoznacznego przypisania Service ID przez właściciela. Nazwa, slug ani adres `onrender.com` nie nadpisują tego przypisania.
