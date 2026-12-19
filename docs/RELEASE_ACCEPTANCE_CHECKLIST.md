@@ -28,6 +28,7 @@ Mapowanie usług zgodne z decyzją właściciela projektu:
 - [ ] PR #20: niezależny review dokumentacji i strategii środowisk; potwierdzić, że warunkowo pominięte testy PostgreSQL nie są raportowane jako zaliczone.
 - [ ] PR #7: pełne CI PostgreSQL i Docker; niezależny review; odbiór migracji na odizolowanej bazie STAGING.
 - [ ] PR #23: pełne CI na najnowszym HEAD, w tym składnia, audyt npm, wszystkie testy SQLite/PostgreSQL, testy PIN-u, uprawnień, backupu, CSP oraz build obrazu Docker.
+- [ ] Kontrolowane zamknięcie po `SIGTERM`: zakończenie aktywnych żądań i zadań kolejki, zatrzymanie timerów oraz zamknięcie puli PostgreSQL.
 - [ ] Niezależny review PR #23 i rozwiązanie wszystkich uwag.
 - [ ] PR #15 / obowiązkowe TOTP MFA pozostaje poza zakresem wdrożenia do czasu osobnej zgody szkoły i właściciela.
 

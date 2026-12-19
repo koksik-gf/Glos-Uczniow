@@ -40,11 +40,20 @@ function startApp(env) {
 }
 
 async function stopApp(child) {
-  if (child.exitCode !== null) return;
-  const closed = new Promise(resolve => child.once('exit', resolve));
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const closed = new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
   child.kill('SIGTERM');
-  await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 3000))]);
-  if (child.exitCode === null) child.kill('SIGKILL');
+  let timer;
+  const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), 5000); });
+  const outcome = await Promise.race([closed, timeout]);
+  clearTimeout(timer);
+  if (!outcome) {
+    child.kill('SIGKILL');
+    await closed;
+    throw new Error('Serwer nie zakończył łagodnie pracy w ciągu 5 sekund po SIGTERM.');
+  }
+  assert.equal(outcome.signal, null, 'Serwer powinien zamknąć się obsługując SIGTERM, a nie zostać zabity sygnałem.');
+  assert.equal(outcome.code, 0, 'Łagodne zamknięcie serwera powinno zakończyć się kodem 0.');
 }
 
 async function login(port, email, password) {

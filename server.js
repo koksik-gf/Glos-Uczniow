@@ -365,6 +365,7 @@ async function expireStaleRecoveryMailJobs(now = Math.floor(Date.now() / 1000)) 
   return Number(result && result.changes || 0);
 }
 
+let shutdownRequested = false;
 let recoveryMailWorkerBusy = false;
 async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmail(message)) {
   if (recoveryMailWorkerBusy) return;
@@ -373,7 +374,7 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
     await expireStaleRecoveryMailJobs();
     if (!recoveryConfigured()) return;
     const batchSize = Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5));
-    for (let index = 0; index < batchSize; index += 1) {
+    for (let index = 0; index < batchSize && !shutdownRequested; index += 1) {
       const job = await claimRecoveryMailJob();
       if (!job) break;
       let rawToken = null;
@@ -501,7 +502,7 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
     await expireStalePinRecoveryMailJobs();
     if (!recoveryConfigured()) return;
     const batchSize = Math.max(1, Math.min(10, Number(process.env.PIN_RECOVERY_MAIL_BATCH_SIZE) || 5));
-    for (let index = 0; index < batchSize; index += 1) {
+    for (let index = 0; index < batchSize && !shutdownRequested; index += 1) {
       const job = await claimPinRecoveryMailJob();
       if (!job) break;
       const nowMs = Date.now();
@@ -1727,28 +1728,104 @@ async function ensureBootstrapAdministrator() {
 
 async function startServer() {
   await db.init();
+  shutdownRequested = false;
   console.info(`[recovery.mail] configured: ${recoveryConfigured() ? 'yes' : 'no'}`);
   await ensureBootstrapAdministrator();
   await rotateAdministratorCredentialsOnce();
   const admins = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (!admins) console.log('Brak administratora. Uruchom: npm run setup-admin');
+
+  const backgroundTimers = [];
+  const backgroundTasks = new Set();
+  const scheduleBackgroundTask = (task, label) => {
+    if (shutdownRequested) return;
+    let taskPromise;
+    taskPromise = Promise.resolve()
+      .then(task)
+      .catch((err) => {
+        const message = err && err.message ? String(err.message).slice(0, 120) : 'unknown error';
+        console.error(`[background] ${label} failed: ${message}`);
+      })
+      .finally(() => backgroundTasks.delete(taskPromise));
+    backgroundTasks.add(taskPromise);
+    return taskPromise;
+  };
+  const cleanupExpiredJobs = () => scheduleBackgroundTask(async () => {
+    await expireStaleRecoveryMailJobs();
+    await expireStalePinRecoveryMailJobs();
+  }, 'recovery queue cleanup');
+  const scheduleRecoveryWorkers = () => {
+    scheduleBackgroundTask(processRecoveryMailQueue, 'admin recovery mail worker');
+    scheduleBackgroundTask(processPinRecoveryMailQueue, 'student PIN recovery mail worker');
+  };
+
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
   });
-  setImmediate(() => { expireStaleRecoveryMailJobs(); expireStalePinRecoveryMailJobs(); });
-  const pinRecoveryCleanupTimer = setInterval(() => { expireStaleRecoveryMailJobs(); expireStalePinRecoveryMailJobs(); }, 60000);
+  setImmediate(() => {
+    cleanupExpiredJobs();
+    if (recoveryConfigured()) scheduleRecoveryWorkers();
+  });
+
+  const pinRecoveryCleanupTimer = setInterval(cleanupExpiredJobs, 60000);
+  backgroundTimers.push(pinRecoveryCleanupTimer);
   pinRecoveryCleanupTimer.unref?.();
+
   if (recoveryConfigured()) {
-    setImmediate(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); });
-    const recoveryWorkerTimer = setInterval(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); }, 2000);
+    const recoveryWorkerTimer = setInterval(scheduleRecoveryWorkers, 2000);
+    backgroundTimers.push(recoveryWorkerTimer);
     recoveryWorkerTimer.unref?.();
     console.info('[recovery.queue] SMTP workers started.');
   }
+
+  let shutdownPromise = null;
+  server.shutdown = (signal = 'SIGTERM') => {
+    if (shutdownPromise) return shutdownPromise;
+    shutdownRequested = true;
+    for (const timer of backgroundTimers) clearInterval(timer);
+    console.info(`[shutdown] draining requests and background workers (${signal}).`);
+
+    shutdownPromise = (async () => {
+      server.closeIdleConnections?.();
+      const forceCloseTimer = setTimeout(() => {
+        console.error('[shutdown] force-closing remaining HTTP connections after 15 seconds.');
+        server.closeAllConnections?.();
+      }, 15000);
+      forceCloseTimer.unref?.();
+
+      try {
+        if (server.listening) {
+          await new Promise((resolve, reject) => {
+            server.close((error) => error ? reject(error) : resolve());
+          });
+        }
+        while (backgroundTasks.size > 0) {
+          await Promise.allSettled([...backgroundTasks]);
+        }
+        await db.close();
+      } finally {
+        clearTimeout(forceCloseTimer);
+      }
+      console.info(`[shutdown] graceful shutdown complete (${signal}).`);
+    })();
+    return shutdownPromise;
+  };
+
   return server;
 }
 
 if (require.main === module) {
-  startServer().catch(async (err) => {
+  startServer().then((server) => {
+    const handleSignal = (signal) => {
+      server.shutdown(signal).catch((err) => {
+        const message = err && err.message ? String(err.message).slice(0, 200) : 'unknown error';
+        console.error(`[shutdown] graceful shutdown failed: ${message}`);
+        process.exitCode = 1;
+      });
+    };
+    process.once('SIGTERM', () => handleSignal('SIGTERM'));
+    process.once('SIGINT', () => handleSignal('SIGINT'));
+  }).catch(async (err) => {
     console.error('[startup] Nie udało się uruchomić aplikacji:', err.message);
     await db.close().catch(() => {});
     process.exit(1);
