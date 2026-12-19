@@ -11,7 +11,7 @@ Stan: 19.12.2026. Mergeability i CI odnoszą się do konkretnego HEAD; przed kol
 | #15 | MFA administratora TOTP i kody awaryjne | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | `59b97f89b45c2c1f807fca722f60d9f4a74e4af3` | Draft, mergeable; CI run `50510021535` success; obowiązkowe MFA nadal wymaga decyzji właściciela i szkoły |
 | #18 | ręczne odzyskiwanie PIN-u ucznia | `feat/postgres-backend-migration ← feat/manual-pin-recovery` | `87945fa2e0e1187afb3c13518db1908abfdb3c29` | Draft, mergeable; PR/push CI success; SMTP E2E zablokowane |
 | #19 | redakcja błędów SMTP i treść ważności PIN-u | `feat/manual-pin-recovery ← fix/recovery-smtp-log-safety-2026-12-19` | `1a55fc23fadadbfc522a34673c933d9d33472ac7` | Draft, mergeable; PR/push CI success; rzeczywistej dostawy SMTP nie potwierdzono |
-| #20 | dokumentacja środowisk, branchy i procesu wdrożeń | `staging ← chore/infrastructure-governance-2026-12-19` | `59e63e1220a4740912ca1ced555b1be2296e643a` | Ready for review; bootstrap success; workflow PostgreSQL warunkowo pominął testy |
+| #20 | dokumentacja środowisk, branchy i procesu wdrożeń | `staging ← chore/infrastructure-governance-2026-12-19` | aktualny HEAD widoczny w metadanych PR #20 | Open / Ready for review / mergeable; bootstrap success; testy PostgreSQL pominięte warunkowo, bo migracja nie jest jeszcze w bazowym `staging` |
 | #21 | bazowe kontrole jakości dla `main` | `main ← chore/main-ci-baseline-2026-12-19` | `16a83c41e32ba94391f7ea8905f8bc9760e8ed67` | Ready for review; Project checks i bootstrap success |
 
 ## Potwierdzone przebiegi CI — 19.12.2026
@@ -66,8 +66,11 @@ Dla HEAD `29b554258877206d1efe9912829d926abadfd0db`:
 - run `50511244634`, workflow PostgreSQL: **success jako kontrola warunkowa**, ale krok wykrywania kodu PostgreSQL na bazowym `staging` wybrał ścieżkę pominięcia. Instalacja, audit, testy aplikacji/PostgreSQL oraz Docker build zostały oznaczone jako skipped. Nie jest to zaliczenie tych testów.
 
 
-## Korekta statusu #20 i #21 — aktualny HEAD 19.12.2026
+## Korekta statusu #20 i #21 — snapshot audytu 19.12.2026
 
-- #20 jest Open, Ready for review, mergeable=true, nie scalony. Nie ma formalnych recenzji ani wątków review. Run `50511366729` — bootstrap success; run `50511366706` — workflow warunkowy success, ale `npm ci`, audit, testy aplikacji/PostgreSQL i Docker zostały skipped, ponieważ kod migracji nie znajdował się w bazowym `staging`.
-- #21 jest Open, Ready for review, mergeable=true, nie scalony. Nie ma formalnych recenzji ani wątków review. Run `50508965425` — `npm ci`, audit high, `npm run check` i Docker build success; run `50508965413` — bootstrap success.
-- Żaden z tych statusów nie zastępuje niezależnego review. Nie scalono ani nie wdrożono tych PR-ów.
+- #20: Open, Ready for review, mergeable=true, nie scalony; brak formalnych recenzji, review threads i przypisanego recenzenta. Przed ostatnią aktualizacją dokumentacji HEAD wynosił `408229868e553d4d45a2fd8d8c882fe0dccc0b91`.
+- Run `50514700222` — admin bootstrap: **success**.
+- Run `50514700231` — workflow PostgreSQL: job **success**, ale wykrycie gotowości wybrało warunkowe pominięcie, ponieważ bazowy `staging` nie zawierał `package-lock.json` ani `tests/postgres.integration.test.js`. Instalacja zależności, audit, kontrole projektu, testy PostgreSQL i Docker zostały **skipped**. Nie przedstawiać tego jako zaliczonych testów backendu.
+- #21: Open, Ready for review, mergeable=true, nie scalony; brak formalnych recenzji i review threads. HEAD `16a83c41e32ba94391f7ea8905f8bc9760e8ed67`; run `50508965425` zaliczył `npm ci`, audit high, `npm run check` i Docker build, a `50508965413` zaliczył admin bootstrap.
+- Ostatnia aktualizacja dokumentacji tworzy nowy HEAD #20 i powinna uruchomić CI ponownie. Przed integracją należy sprawdzić najnowsze workflow dla aktualnego HEAD; identyfikatory run powyżej są snapshotem poprzedniego HEAD.
+- Niezależne review pozostaje wymagane. CI ani Ready for review nie oznaczają zgody na merge lub deployment.
