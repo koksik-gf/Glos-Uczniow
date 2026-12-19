@@ -4,7 +4,7 @@ Stan odczytany 19.12.2026. CI i mergeability są chwilowym stanem konkretnego co
 
 ## Otwarte PR-y
 
-| PR | Zakres | Base → head | Status audytu |
+| PR | Zakres | Base ← head | Status audytu |
 |---|---|---|---|
 | #4 | profile agentów Programista/Recenzent | `main` ← `agents/programista-recenzent` | Otwarty, mergeable; bez wykrytego przebiegu CI. Niezależny, wymaga decyzji czy profile nadal są potrzebne. |
 | #5 | starsze poprawki prywatności/wydarzeń/testów | `main` ← `fix/audit-privacy-testing` | Draft, konfliktowy; nie zamykać przed porównaniem unikalnych poprawek z nowszymi zmianami. |
