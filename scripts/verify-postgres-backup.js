@@ -32,7 +32,7 @@ const EXPECTED_TABLES = [
   'survey_votes',
   'surveys',
   'users',
-
+];
 
 function fail(message) {
   throw new Error(message);
