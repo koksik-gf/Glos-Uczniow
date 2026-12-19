@@ -1373,17 +1373,26 @@ app.patch('/api/admin/students/:id/email', auth, requirePermission('accounts:man
 app.patch('/api/admin/students/:id/active', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), active = req.body?.active === true ? 1 : req.body?.active === false ? 0 : null;
   if (!active && active !== 0) return res.status(400).json({ message: 'Nieprawidłowy status.' });
-  const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
-  if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
+  let notFound = false;
   await db.transaction(async () => {
+    // Match the council-role grant/revoke lock so a concurrent activation change
+    // cannot leave an active council membership on a deactivated account.
+    const student = await db.prepare(`SELECT id FROM users WHERE id=? AND role='student'${db.isPostgres ? ' FOR UPDATE' : ''}`).get(id);
+    if (!student) {
+      notFound = true;
+      return;
+    }
     await db.prepare('UPDATE users SET active=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(active,id);
     if (!active) {
+      const revokedAt = Math.floor(Date.now() / 1000);
+      await db.prepare('UPDATE council_memberships SET active=0,revoked_at=? WHERE user_id=? AND active=1').run(revokedAt,id);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
       await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
       await cancelPendingPinResetMessages(id, 'account_deactivated');
     }
     await logAudit(req.user.id,'updated','student_account',id,{active:!!active});
   }).immediate();
+  if (notFound) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
   res.json({ ok: true, message: active ? 'Konto aktywowano.' : 'Konto dezaktywowano.' });
 });
 
