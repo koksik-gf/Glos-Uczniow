@@ -1,0 +1,62 @@
+name: Testy PostgreSQL backendu
+
+on:
+  push:
+    branches:
+      - staging
+      - feat/postgres-backend-migration
+      - feat/admin-archive-management
+      - feat/manual-pin-recovery
+      - fix/recovery-smtp-log-safety-2026-12-19
+  pull_request:
+    branches:
+      - main
+      - staging
+      - feat/postgres-backend-migration
+      - feat/council-role-permissions
+      - feat/manual-pin-recovery
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: glos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d glos_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Pobierz repozytorium
+        uses: actions/checkout@v7
+      - name: Ustaw Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Zainstaluj zależności
+        run: npm ci
+      - name: Raport podatności zależności
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e "const a=require('./npm-audit.json'); const v=a.vulnerabilities||{}; console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(v).map(([name,item])=>({name,severity:item.severity,isDirect:item.isDirect,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(v=>typeof v==='string'?v:{name:v.name,title:v.title,url:v.url,range:v.range})}))},null,2))"
+      - name: Zablokuj podatności wysokiego poziomu
+        run: npm audit --audit-level=high
+      - name: Testy składni i integracji z PostgreSQL
+        run: npm test
+        env:
+          NODE_ENV: test
+          APP_SECRET: ci-test-secret-that-is-not-used-in-production
+          GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
+      - name: Zbuduj produkcyjny obraz Docker
+        run: docker build --tag glos-uczniow:ci .
