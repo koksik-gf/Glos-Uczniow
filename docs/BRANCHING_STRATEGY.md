@@ -15,36 +15,41 @@
 5. Dopiero po odbiorze i akceptacji właściciela otwórz PR `staging → main`.
 6. Wdróż PRODUCTION po osobnej zgodzie właściciela, świeżej kopii bazy, planie odtworzenia i potwierdzeniu domeny.
 
-## Stan gałęzi i infrastruktury — 19.12.2026
+## Stan gałęzi i infrastruktury — 19.12.2026, po scaleniu PR #21
 
-- Domyślna gałąź GitHub pozostaje `main`, HEAD `d1ded4601d279c6f64cc034c12955d5201540806`.
-- GitHub `staging` również wskazuje obecnie `d1ded4601d279c6f64cc034c12955d5201540806`.
-- PR #7 kieruje `feat/postgres-backend-migration` do `staging`. Jego HEAD `b53501e1ecd0ab2ffacde8070484f7ce2a122838` zawiera merge commit z historią `staging`; PR pozostaje otwarty i Draft.
-- Render STAGING (ID `srv-dbdn91mq1p3s739708u0`) jest jednak skonfigurowany na gałąź `main` z auto-deploy po commicie, nie na GitHub `staging`.
-- Render PRODUCTION (ID `srv-dbrj47t6e07s73bsl96g`) działa z `feat/manual-pin-recovery`, a auto-deploy pozostaje wyłączony.
-- Nie wykonano merge żadnego PR do `main` ani `staging`, nie wykonano force-push i nie usuwano gałęzi.
+- Domyślna gałąź GitHub `main`: `075c1e11c4b4fc81f461e49dc0fde2db65d117ac` (merge PR #21).
+- GitHub `staging`: `d1ded4601d279c6f64cc034c12955d5201540806`; nie zawiera jeszcze migracji PostgreSQL ani PR #20.
+- PR #7 kieruje `feat/postgres-backend-migration` do `staging`. HEAD: `b53501e1ecd0ab2ffacde8070484f7ce2a122838`; PR nadal Draft.
+- Render STAGING (ID `srv-dbdn91mq1p3s739708u0`) jest skonfigurowany na `main`, auto-deploy po commicie. Po scaleniu #21 wdrożono commit `075c1e11...`; deployment `dep-dcjbnhbl550s73aa7e30` ma status `live`.
+- Render STAGING nadal używa SQLite (`DB_PATH`), bez skonfigurowanego HTTP health-check path. W kodzie `main` istnieje endpoint `GET /api/health`, ale odpowiedź HTTP nie została niezależnie potwierdzona.
+- Render PRODUCTION (ID `srv-dbrj47t6e07s73bsl96g`) działa z `feat/manual-pin-recovery`; auto-deploy pozostaje wyłączony. Ostatni potwierdzony live deployment: `dep-dcj8o53l550s73c29vpg`, commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`.
+- Nie wykonano force-push ani zmian konfiguracji Render, baz, sekretów, DNS lub domen.
 
-**Ważne:** nazwa gałęzi GitHub nie jest dowodem, że właściwa usługa Render ją wdraża. Obecny układ nie zapewnia jeszcze ścieżki `staging → Render STAGING` dla PR #7. Nie zmieniaj konfiguracji usługi bez osobnego planu, odizolowanej bazy i akceptacji właściciela.
+**Ważne:** nazwa gałęzi GitHub nie dowodzi, którą gałąź wdraża usługa Render. Obecne STAGING wdraża `main`, nie `staging`, i nie jest jeszcze środowiskiem odbioru backendu PostgreSQL. Nie podłączaj go do jedynej istniejącej instancji PostgreSQL bez wcześniejszego potwierdzenia izolacji danych.
 
-## Zależności i aktualne HEAD-y PR
+## Zależności i aktywne PR-y
 
 | PR | Base ← head | HEAD gałęzi | Stan |
 |---|---|---|---|
-| #7 | `staging ← feat/postgres-backend-migration` | `b53501e1ecd0ab2ffacde8070484f7ce2a122838` | Draft, mergeable, CI PostgreSQL/Docker zaliczone |
-| #14 | `feat/postgres-backend-migration ← feat/council-role-permissions` | `be35ee3db5996bc1c404395d316cc5f4bbbfad5a` | Otwarty, mergeable, CI zaliczone |
-| #15 | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | `59b97f89b45c2c1f807fca722f60d9f4a74e4af3` | Draft, mergeable; MFA wymaga decyzji właściciela i szkoły |
-| #18 | `feat/postgres-backend-migration ← feat/manual-pin-recovery` | `87945fa2e0e1187afb3c13518db1908abfdb3c29` | Draft, mergeable, CI zaliczone; SMTP zablokowane zewnętrznie |
-| #19 | `feat/manual-pin-recovery ← fix/recovery-smtp-log-safety-2026-12-19` | `1a55fc23fadadbfc522a34673c933d9d33472ac7` | Draft, mergeable, CI zaliczone; brak rzeczywistej dostawy SMTP |
-| #20 | `staging ← chore/infrastructure-governance-2026-12-19` | aktualny HEAD widoczny w metadanych PR #20 | Open / Ready for review / mergeable; workflow bootstrap zaliczony, testy PostgreSQL warunkowo pominięte do integracji migracji #7 |
-| #21 | `main ← chore/main-ci-baseline-2026-12-19` | `16a83c41e32ba94391f7ea8905f8bc9760e8ed67` | Ready for review, mergeable; CI quality checks zaliczone |
+| #7 | `staging ← feat/postgres-backend-migration` | `b53501e1ecd0ab2ffacde8070484f7ce2a122838` | Open / Draft / mergeable; wcześniejsze CI PostgreSQL i Docker zaliczone; odbiór Render STAGING nadal wymagany |
+| #14 | `feat/postgres-backend-migration ← feat/council-role-permissions` | `be35ee3db5996bc1c404395d316cc5f4bbbfad5a` | Open / Ready for review / mergeable; CI zaliczone; ręczny odbiór uprawnień wymagany |
+| #15 | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | `59b97f89b45c2c1f807fca722f60d9f4a74e4af3` | Open / Draft / mergeable; obowiązkowe MFA wymaga decyzji właściciela i szkoły |
+| #18 | `feat/postgres-backend-migration ← feat/manual-pin-recovery` | `87945fa2e0e1187afb3c13518db1908abfdb3c29` | Open / Draft / mergeable; CI zaliczone; SMTP E2E zablokowane błędem uwierzytelnienia |
+| #19 | `feat/manual-pin-recovery ← fix/recovery-smtp-log-safety-2026-12-19` | `1a55fc23fadadbfc522a34673c933d9d33472ac7` | Open / Draft / mergeable; CI zaliczone; rzeczywistej dostawy SMTP nie potwierdzono |
+| #20 | `staging ← chore/infrastructure-governance-2026-12-19` | aktualny HEAD w metadanych PR #20 | Open / Ready for review / mergeable; bootstrap success; workflow PostgreSQL warunkowo pomija testy, bo baza `staging` nie zawiera migracji |
+| #9 | `feat/postgres-backend-migration ← fix/csp-reporting-and-privacy-safe-logging` | `67fe3dc9114975ce62b79931fc9297e74da1a81e` | Open / Draft / mergeable; CI CSP/PostgreSQL/Docker zaliczone; review i odbiór STAGING wymagane |
+| #4 | `main ← agents/programista-recenzent` | `0c5ca52052884402dbfa1fae1a9d6050182496bc` | Open; mergeability i aktualne CI niepotwierdzone; nie scalać bez decyzji, czy narzędzia agentów są nadal potrzebne |
+| #5 | `main ← fix/audit-privacy-testing` | `1d93b28fadc5f5b1508ab3d79ac2424c8cbb4bd5` | Open / Draft; mergeability niepotwierdzone; konfliktowy stan był zgłaszany wcześniej; wymaga osobnego porównania unikalnych zmian |
 
-Gałąź #14 została uaktualniona merge commitem `be35ee3...` z bazą #7. #18 i #19 otrzymały merge commity integrujące aktualną historię zależności. #15 został uaktualniony o aktualną bazę Samorządu i oznaczony jako Draft, ponieważ nie ma decyzji o obowiązkowym MFA. Żaden z tych PR-ów nie został scalony.
+PR #14 został zaktualizowany względem gałęzi #7, a #18/#19 są PR-ami zależnymi od migracji. Merge commity aktualizujące historię gałęzi zależnych nie oznaczają scalenia ich PR-ów do `staging` lub `main`.
 
-## Pozostałe PR-y
+## Zintegrowane prace
 
-- #4 — otwarty do `main`, mergeable, brak potwierdzonego aktualnego CI; osobna decyzja, czy profile agentów są nadal potrzebne.
-- #5 — Draft do `main`, konfliktowy; nie zamykać automatycznie.
-- #9 — Draft zależny od #7, obecnie konfliktowy; osobny przegląd CSP i aktualizacja względem nowego HEAD #7 są nadal potrzebne.
+- PR #21 został scalony do `main` 19.12.2026 o 17:15:48 UTC. Merge commit: `075c1e11c4b4fc81f461e49dc0fde2db65d117ac`.
+- GitHub Actions dla scalonego commita: run `50516085060` (Project checks) i `50516084971` (admin bootstrap) — oba zakończone sukcesem.
+- Render STAGING automatycznie wdrożył ten commit: `dep-dcjbnhbl550s73aa7e30`, status `live`.
+- PR #1, #2, #3 i #6 zostały wcześniej scalone do `main`.
+- PR #8, #10, #11, #12, #13, #16 i #17 zostały scalone do gałęzi migracyjnej, nie bezpośrednio do `main`.
 
 ## Zasady bezpieczeństwa Git
 
@@ -53,12 +58,3 @@ Gałąź #14 została uaktualniona merge commitem `be35ee3...` z bazą #7. #18 i
 - Nie scalaj PR automatycznie tylko dlatego, że CI jest zielone.
 - Nie łącz równolegle dwóch implementacji tej samej funkcji.
 - Nie zmieniaj domyślnej gałęzi repozytorium bez decyzji właściciela.
-
-
-## Korekta statusu PR #20/#21 — 19.12.2026 (snapshot audytu)
-
-- PR #20 pozostaje Open / Ready for review / mergeable, bez formalnego review i bez przypisanego recenzenta. Aktualny HEAD należy sprawdzać w metadanych PR #20 — ta dokumentacja nie zastępuje odczytu bieżącego SHA.
-- Dla HEAD #20 przed ostatnią aktualizacją dokumentacji: run `50514700222` (admin bootstrap) zakończył się **success**. Run `50514700231` (PostgreSQL) zakończył się statusem workflow **success**, ale kontrola gotowości wykryła brak `package-lock.json` i `tests/postgres.integration.test.js` w bazowym `staging`; instalacja, audit, kontrole projektu, testy integracyjne i Docker zostały **skipped**. Nie jest to zaliczenie testów PostgreSQL.
-- PR #21 pozostaje Open / Ready for review / mergeable, bez formalnego review i bez przypisanego recenzenta. HEAD `16a83c41e32ba94391f7ea8905f8bc9760e8ed67`: run `50508965425` zaliczył `npm ci`, audit high, `npm run check` i Docker build; run `50508965413` zaliczył admin bootstrap.
-- Aktualizacja dokumentacji PR #20 zmienia HEAD i powinna uruchomić CI ponownie. Przed merge należy sprawdzić wyniki workflow przypisane do **bieżącego** HEAD, a nie polegać wyłącznie na historycznych run ID powyżej.
-- Ready for review nie oznacza zatwierdzenia przez niezależnego recenzenta ani zgody na merge.
