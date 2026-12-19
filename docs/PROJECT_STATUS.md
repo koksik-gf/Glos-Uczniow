@@ -47,13 +47,17 @@ Gałąź: `chore/infrastructure-governance-2026-12-19`
 PR: [#20 — porządek środowisk, branchy i procesu wydań](https://github.com/koksik-gf/Glos-Uczniow/pull/20)  
 PR #20 pozostaje Open / Ready for review / mergeable; aktualny HEAD należy odczytywać bezpośrednio z [metadanych PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20), ponieważ kolejne porządkujące commity dokumentacji aktualizują tę gałąź.
 
-| Plik | Commit | Zakres |
-|---|---|---|
-| `docs/PULL_REQUESTS.md` | `fc8e86af9c47f6a258fa6d500c21460ca52cddfb` | Aktualne PR-y, CI, statusy i zależności |
-| `docs/ENVIRONMENTS.md` | `b037d7cc23f7b0ea84bccecb2b7856052d8dcd3b` | Mapowanie produkcji, starego demo, preview i bazy |
-| `docs/DEPLOYMENT.md` | `f565682304482ffc597475c0490c919f021fdc5b` | Zasady deployu, obecne blokady i odbiór |
+| Plik | Rola w pakiecie dokumentacji |
+|---|---|
+| `docs/PROJECT_STATUS.md` | Kanoniczny rejestr wykonanych prac, dowodów CI i blokad |
+| `docs/ENVIRONMENTS.md` | Mapowanie produkcji, legacy/demo, preview i baz danych |
+| `docs/BRANCHING_STRATEGY.md` | Strategia gałęzi, zależności PR i zasady integracji |
+| `docs/DEPLOYMENT.md` | Kontrolowana procedura testów i wdrożeń |
+| `docs/PULL_REQUESTS.md` | Rejestr aktywnych PR-ów i kolejności integracji |
+| `CONTRIBUTING.md` | Zasady pracy kolejnych programistów i recenzentów |
+| `README.md` | Odsyłacz do aktualnego rejestru i ostrzeżenie o historycznej instrukcji 1.3 |
 
-Dodatkowo utworzono ten nadrzędny rejestr (commit `536502c780ed8dfe6c6ae31fccd46cd205991037`), dodano odnośnik w README (commit `aedd5e69baec23ccfa234914c98816e504e3392c`) i dodano odnośniki do rejestru w trzech dokumentach operacyjnych (commity `7ed30a8d9c91aeb80c4cf56323934b17cdda2a31`, `2edac5f636f188efb7fdaf95108bec359000e294`, `f4485691205af14187dec834dfa234d1cac1f976`). Dokumenty są zapisane na gałęzi PR #20; dopóki PR #20 nie zostanie scalony, nie są jeszcze częścią `staging` ani `main`.
+Początkowe commity tworzące poszczególne dokumenty oraz dodające odsyłacze pozostają w historii gałęzi. Powyższa tabela celowo nie przedstawia ich jako aktualnych commitów plików: kolejne poprawki i synchronizacje zmieniały ich zawartość. Wszystkie dokumenty są nadal wyłącznie na gałęzi PR #20; dopóki PR nie zostanie scalony, nie są częścią `staging` ani `main`.
 
 ### B. CI pełnego zestawu PR #23 — 100% zaliczonych kontroli automatycznych dla wskazanego HEAD
 
@@ -84,10 +88,10 @@ HEAD: `262538fa722e37630d3ef54bb7df8c2d3f4dafce`.
 
 Dokładny aktualny HEAD PR #20 oraz bazowy SHA gałęzi `staging` należy odczytywać z metadanych [PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20). Przed merge dopasuj przebiegi GitHub Actions do dokładnego `head_sha` z tych metadanych; nie traktuj wcześniejszych przebiegów jako potwierdzenia późniejszego commita.
 
-Ostatni kompletny snapshot automatyczny przed tą korektą dokumentacji:
-- HEAD `1527895abbad09484e9c9cfbeab895eaed902824`.
-- Admin bootstrap run `50530791589`: **success**; wszystkie kroki testowe przeszły.
-- PostgreSQL run `50530791532`: job **success** jako kontrola warunkowa, ale instalacja zależności, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped**. Brak `package-lock.json` i `tests/postgres.integration.test.js` w bazowym `staging` spowodował prawidłowe pominięcie właściwego zestawu.
+Ostatni kompletny snapshot automatyczny przed aktualizacją zapisu domeny:
+- HEAD `9af9b5d07f6b41a4adee6858cf155ebdaf22f010`.
+- Admin bootstrap run `50531769344`: **success**; wszystkie kroki testowe przeszły.
+- PostgreSQL run `50531769501`: job **success** jako kontrola warunkowa, ale instalacja zależności, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped**. Brak `package-lock.json` i `tests/postgres.integration.test.js` w bazowym `staging` spowodował prawidłowe pominięcie właściwego zestawu.
 - Nie klasyfikować warunkowo pominiętego zestawu jako zaliczonych testów PostgreSQL. Po każdym kolejnym commicie wymagane jest ponowne sprawdzenie CI dla nowego HEAD.
 
 ### E. Komentarze audytowe w GitHub — 100% opublikowania
@@ -177,8 +181,9 @@ Stan odczytany z GitHub 19.12.2026:
 ## 8. Kontrola końcowa PR #20 — 19.12.2026
 
 - PR: `staging ← chore/infrastructure-governance-2026-12-19`; status i aktualny HEAD należy pobierać z [metadanych PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20).
-- Ostatni odczyt przed tą korektą: Open / Ready for review / mergeable, 9 plików. Formalne recenzje: 0; wątki review: 0; zgłoszeni recenzenci: 0.
-- Ostatni snapshot CI przed tą korektą dotyczył HEAD `1527895abbad09484e9c9cfbeab895eaed902824`: admin bootstrap `50530791589` — success; PostgreSQL `50530791532` — warunkowy success, właściwe testy PostgreSQL/audit/check/Docker pominięte z powodu braku wymaganych plików na bazowym `staging`. Dla każdego późniejszego HEAD sprawdź nowe runy.
+- Ostatni odczyt review: PR Open / Ready for review / mergeable; formalne recenzje: 0; wątki review: 0; zgłoszeni recenzenci: 0. Żądanie dodania Copilot code reviewer nie pojawiło się w GitHub `requested_reviewers`; brak dowodu, że GitHub je przyjął.
+- Ostatni kompletny snapshot CI przed tą aktualizacją to HEAD `9af9b5d07f6b41a4adee6858cf155ebdaf22f010`: admin bootstrap `50531769344` — success; PostgreSQL `50531769501` — warunkowy success, właściwe testy PostgreSQL/audit/check/Docker pominięte z powodu braku wymaganych plików na bazowym `staging`.
 - GitHub branch metadata zwróciło `protected=false` zarówno dla `main`, jak i `staging`. Endpoint rulesets nie był dostępny przez podłączoną integrację (HTTP 403); nie zakładaj, że repo wymusza review lub checki przed merge.
-- PR zawiera wyłącznie dokumentację i pliki workflow CI. Nie wymaga wdrożenia Render; w tej aktualizacji nie zmieniono usług, baz, sekretów, DNS ani domen.
-- **Decyzja:** etap pozostaje częściowy do czasu formalnego `APPROVE` od innej osoby z uprawnieniami do repozytorium i późniejszego merge do `staging`. Autor PR nie może zastąpić niezależnego recenzenta własnym zatwierdzeniem.
+- Niezależny przegląd techniczny asystenta objął wszystkie 9 zmienionych plików. Wykryte sprzeczności dotyczące statusu domeny oraz nieaktualne odniesienia do commitów zostały poprawione. Nie wykryto zmiany kodu runtime ani bezpośredniego ryzyka dla danych produkcyjnych w diffie.
+- PR nie wymaga wdrożenia Render; nie zmieniono usług, baz, sekretów, DNS ani danych.
+- **Decyzja:** etap pozostaje częściowy do czasu formalnej recenzji przez niezależny podmiot z uprawnieniami do repozytorium i późniejszego merge do `staging`. Sam przegląd asystenta nie tworzy formalnego GitHub `APPROVE` ani nie spełnia wymogu recenzji przez inną osobę.
