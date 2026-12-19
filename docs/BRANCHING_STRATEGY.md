@@ -32,7 +32,7 @@
 - #18: `feat/manual-pin-recovery → feat/postgres-backend-migration`.
 - #19: `fix/recovery-smtp-log-safety-2026-12-19 → feat/manual-pin-recovery` (zależny od #18).
 
-Po zintegrowaniu #7 kolejne PR-y można kolejno retargetować na `staging), ale dopiero po porównaniu commitów i upewnieniu się, że nie tracą zależności ani nie dublują zmian.
+Po zintegrowaniu #7 kolejne PR-y można kolejno retargetować na `staging`, ale dopiero po porównaniu commitów i upewnieniu się, że nie tracą zależności ani nie dublują zmian.
 
 ## Zasady bezpieczeństwa Git
 
