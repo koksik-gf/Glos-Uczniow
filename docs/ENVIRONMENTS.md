@@ -1,69 +1,76 @@
 # Środowiska Render — Głos Uczniów SLO7
 
-**Właściciel określił role usług 19.12.2026.** Ten dokument rozdziela role docelowe od faktycznej konfiguracji odczytanej z Render. Nie wolno uznawać samej nazwy usługi ani adresu `onrender.com` za dowód roli.
+**Stan audytu: 19.12.2026.** Role usług poniżej wynikają z jednoznacznego przypisania Service ID przez właściciela. Nazwa, slug ani adres `onrender.com` nie nadpisują tego przypisania.
 
 ## Role docelowe
 
-| Rola | Service ID | Kanoniczny adres |
+| Rola | Render Service ID | Adres kanoniczny zadeklarowany przez właściciela |
 |---|---|---|
 | PRODUCTION — główna strona | `srv-dbrj47t6e07s73bsl96g` | `https://xn--gos-uczniw-obb35g.pl` |
-| STAGING — testy | `srv-dbdn91mq1p3s739708u0` | techniczny adres Render; domena testowa do potwierdzenia |
+| STAGING — środowisko testowe | `srv-dbdn91mq1p3s739708u0` | adres techniczny Render; domena testowa niepotwierdzona |
 
-ID usług i role powyżej są decyzją właściciela projektu. Nie zmieniaj ich na podstawie nazw slugów.
+## PRODUCTION — usługa wskazana przez właściciela jako główna
 
-## Stan faktyczny odczytany 19.12.2026
-
-### PRODUCTION — usługa wskazana przez właściciela jako główna
-
-- Service ID: `srv-dbrj47t6e07s73bsl96g`
-- Workspace Render: `My Workspace`, region Frankfurt.
-- Nazwa/slug techniczny: `glos-uczniow` / `glos-uczniow-staging`.
-- Adres techniczny zwracany przez Render: `https://glos-uczniow-staging.onrender.com`.
+- Service ID: `srv-dbrj47t6e07s73bsl96g`.
+- Workspace: `My Workspace`; region Frankfurt.
+- Nazwa/slug zwrócony przez Render: `glos-uczniow` / `glos-uczniow-staging`.
+- Adres techniczny Render: `https://glos-uczniow-staging.onrender.com`.
 - Repozytorium: `koksik-gf/Glos-Uczniow`.
-- Aktualna gałąź: `feat/manual-pin-recovery`.
-- Auto-deploy: wyłączony (`off`).
-- Plan usługi: `0.5c-512mb`, jedna instancja.
+- Gałąź: `feat/manual-pin-recovery`.
+- Auto-deploy: wyłączony.
+- Plan usługi: `0.5c-512mb`.
 - Health check: `/api/health`.
-- Ostatni live deploy w chwili audytu: `dep-dcj8o53l550s73c29vpg`, commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`.
-- Klucze zmiennych środowiskowych obejmują m.in. `DATABASE_URL`, `APP_BASE_URL`, `APP_SECRET` i konfigurację SMTP. Wartości nie są dokumentowane.
-- Logi z 19.12 potwierdzają start serwera i kolejki SMTP, ale kontrola SMTP zwraca `SMTP_AUTH_FAILED` / kod 535. Rzeczywista dostawa e-maila nie jest potwierdzona.
-- Render nie zwrócił w metadanych potwierdzenia przypięcia domeny niestandardowej. Domeny i DNS nie były zmieniane.
+- Ostatni potwierdzony live deployment: `dep-dcj8o53l550s73c29vpg`, commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`.
+- Nazwy kluczy środowiskowych obejmują `DATABASE_URL`, `APP_BASE_URL`, `APP_SECRET` oraz ustawienia SMTP. Wartości sekretów nie były odczytywane.
+- Log z 19.12.2026: `[smtp] verify failed: SMTP_AUTH_FAILED responseCode=535`. Dostawa wiadomości nie jest potwierdzona.
+- Render nie potwierdził w metadanych mapowania domeny niestandardowej. Nie zmieniano domen ani DNS.
 
-**Wniosek:** usługa działa, ale techniczne oznaczenia wskazują na staging. Nie zmieniaj gałęzi, sluga, domen ani konfiguracji bazy bez osobnego planu i potwierdzenia routingu.
+**Ocena:** usługa jest `live`, ale nie ma odbioru wydaniowego. Nie zmieniaj gałęzi, sluga, domen, sekretów ani bazy bez osobnego planu i zgody właściciela.
 
-### STAGING — usługa wskazana przez właściciela jako testowa
+## STAGING — usługa wskazana przez właściciela jako testowa
 
 - Service ID: `srv-dbdn91mq1p3s739708u0`.
 - Nazwa/slug: `glos-uczniow-slo7-demo`.
+- Adres techniczny: `https://glos-uczniow-slo7-demo.onrender.com`.
 - Repozytorium: `koksik-gf/Glos-Uczniow`.
-- Aktualna gałąź: `main`.
+- Gałąź: `main`.
 - Auto-deploy: włączony po commicie.
 - Plan: `free`, jedna instancja, Frankfurt.
 - Health check: brak skonfigurowanej ścieżki.
-- Klucze zmiennych środowiskowych obejmują `DB_PATH`, `NODE_ENV` i `APP_SECRET`; nie ma klucza `DATABASE_URL`.
-- Ostatni live deploy odczytany w audycie: `dep-dc5k7smtlv9c739gmn1g`, commit `d1ded4601d279c6f64cc034c12955d5201540806`.
+- Klucze środowiskowe obejmują `DB_PATH`, `NODE_ENV` i `APP_SECRET`; nie ma `DATABASE_URL` ani skonfigurowanego transportu SMTP.
+- Ostatni potwierdzony live deployment: `dep-dc5k7smtlv9c739gmn1g`, commit `d1ded4601d279c6f64cc034c12955d5201540806`.
 
-**Wniosek:** obecna konfiguracja nie spełnia docelowej roli izolowanego STAGING na PostgreSQL. Nie podłączaj tej usługi do bazy produkcyjnej ani nie kopiuj do niej danych uczniów.
+**Ocena:** ta usługa nie testuje architektury PostgreSQL z kandydata wydania. Nie podłączaj jej do produkcyjnej bazy i nie kopiuj do niej danych uczniów. Nie wdrażaj tam kodu wymagającego PostgreSQL przed zapewnieniem izolowanej bazy testowej.
 
-### PostgreSQL
+## PostgreSQL
 
-W workspace `My Workspace` znaleziono jedną instancję PostgreSQL:
+W workspace znaleziono jedną instancję:
 
 - ID: `dpg-dbrj0mtbedkc73dopnk0-a`.
 - PostgreSQL 16, Frankfurt, status `available`.
 - Plan: `0.1c-256mb`, dysk 1 GB.
-- Nazwa logiczna: `glos_uczniow`.
-- Allowlista zewnętrznych adresów IP jest pusta.
+- Zewnętrzna allowlista IP: pusta.
+- Brak read replicas i High Availability.
 
-Nie znaleziono odrębnej instancji PostgreSQL dla STAGING. Nie udało się potwierdzić dokładnego mapowania `DATABASE_URL` z usługi web do tej instancji — wartości sekretów nie były odczytywane. Zewnętrzny konektor SQL był blokowany przez pustą allowlistę; nie dodano adresów ani nie otwarto dostępu.
+Nie potwierdzono odrębnej instancji PostgreSQL dla STAGING. Odczytowe zapytanie przez Render MCP zostało zablokowane przez pustą allowlistę. Nie dodano żadnych adresów IP ani nie otwarto dostępu. Wartość `DATABASE_URL` nie była odczytywana, więc dokładne mapowanie usługi do instancji pozostaje niepotwierdzone.
+
+## Kontrole, których nie zaliczono
+
+- Bezpośrednia odpowiedź HTTP `GET /api/health` nie została niezależnie potwierdzona.
+- Nie wykonano świeżego eksportu logicznego z Render Recovery w tym audycie.
+- Nie wykonano nowego odtworzenia świeżej kopii na odizolowanej bazie testowej.
+- Nie potwierdzono dostarczenia wiadomości SMTP do kontrolowanej skrzynki.
+- Nie wykonano manualnego testu Android/iPhone/PWA na aktualnym kandydacie.
+
+Historyczny lokalny test odtworzenia archiwum z 21.11.2026, zakończony 19/19 tabelami, nie jest dowodem wykonania świeżej kopii ani aktualnego testu odtworzenia.
 
 ## Warunki przed dalszą konfiguracją
 
 1. Potwierdzić w Render, że domena `xn--gos-uczniw-obb35g.pl` jest przypisana do usługi PRODUCTION wskazanej przez właściciela.
-2. Ustalić osobną bazę PostgreSQL dla STAGING albo zatwierdzić inne odizolowane rozwiązanie testowe.
-3. Potwierdzić powiązanie produkcyjnego `DATABASE_URL` z właściwą bazą bez ujawniania wartości sekretu.
-4. Przełączyć STAGING na gałąź `staging` dopiero wtedy, gdy gałąź zawiera kod zgodny z PostgreSQL i po potwierdzeniu izolacji bazy.
-5. Ustalić, czy nazwa/slug techniczny głównej usługi może zostać bezpiecznie zmieniony. Do tego czasu pozostawić bez zmian.
+2. Zapewnić osobną, odizolowaną bazę PostgreSQL dla STAGING albo zatwierdzić równoważne bezpieczne środowisko testowe.
+3. Potwierdzić mapowanie produkcyjnego `DATABASE_URL` bez odczytywania ani publikowania jego wartości.
+4. Przełączyć STAGING na zaakceptowaną gałąź PostgreSQL dopiero po potwierdzeniu izolacji bazy i ścieżki wycofania.
+5. Ustalić, czy nazwa/slug techniczny głównej usługi może zostać zmieniony. Do tego czasu pozostawić bez zmian.
 
 ## Operacje zabronione bez odrębnej zgody
 
