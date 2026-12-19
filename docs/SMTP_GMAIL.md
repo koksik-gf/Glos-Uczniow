@@ -26,7 +26,13 @@ Dla Gmail SMTP używaj ustawień zgodnych z wybranym portem:
 
 W aplikacji jawna wartość SMTP_SECURE ma pierwszeństwo. Gdy nie jest ustawiona, kod przyjmuje true dla portu 465 i false dla 587.
 
-W Render ustawiaj wartości wyłącznie w Environment usługi STAGING. SMTP_PASS musi pozostać sekretem. Właściciel konta sam zarządza poświadczeniami Google i wprowadza sekret bezpośrednio w Render — nie należy wklejać go do czatu, GitHuba, plików projektu ani logów.
+Wartości do kontrolowanego testu należy ustawiać wyłącznie w Environment usługi **STAGING**, po wcześniejszym potwierdzeniu, że wdrożono tam gałąź z funkcją odzyskiwania PIN-u i że usługa korzysta z odizolowanej bazy testowej.
+
+**Mapowanie Render przyjęte przez właściciela projektu (19.12.2026):**
+- `glos-uczniow-slo7-demo` (`srv-dbdn91mq1p3s739708u0`) jest STAGING/TEST; obecnie działa z gałęzi `main`, SQLite i auto-deploy włączonym. Dopóki nie zostanie tam wdrożony kod tej funkcji i zapewniona izolacja danych, nie wykonuj na tej usłudze testu E2E PIN-u ani SMTP.
+- `glos-uczniow-staging` (`srv-dbrj47t6e07s73bsl96g`) jest według właściciela **PRODUKCJĄ**, mimo technicznej nazwy; działa z gałęzi `feat/manual-pin-recovery` i ma auto-deploy wyłączony. Nie używaj tej usługi do testowych wiadomości ani testowych kont.
+
+SMTP_PASS musi pozostać sekretem. Właściciel konta sam zarządza poświadczeniami Google i wprowadza sekret bezpośrednio w Render — nie należy wklejać go do czatu, GitHuba, plików projektu ani logów. Nie podłączaj STAGING do jedynej bazy produkcyjnej PostgreSQL.
 
 | Zmienna | Ustawienie |
 |---|---|
@@ -40,7 +46,7 @@ W Render ustawiaj wartości wyłącznie w Environment usługi STAGING. SMTP_PASS
 | APP_BASE_URL | kanoniczny adres HTTPS aplikacji |
 | RECOVERY_ADMIN_EMAIL | opcjonalny adres administratora powiadomień |
 
-Zmiana sekretu w Render wymaga uruchomienia nowej instancji aplikacji. W tym projekcie auto-deploy STAGING jest wyłączony, dlatego należy ręcznie zaplanować kontrolowany deploy lub restart po zmianie ustawień. Nie zmieniaj sekretów bez zgody właściciela.
+Zmiana zmiennych środowiskowych może uruchomić nowy deploy. W tym projekcie auto-deploy STAGING/TEST (`glos-uczniow-slo7-demo`) jest włączony, a auto-deploy PRODUKCJI (`glos-uczniow-staging`) jest wyłączony. Przed każdą zmianą sprawdź nazwę i ID usługi w Render Dashboard; nie wykonuj restartu ani deployu produkcji w ramach testu. Po zapisaniu ustawień na STAGING zaplanuj świadomy deploy tej gałęzi testowej.
 
 ## 3. Bezpieczna diagnostyka
 
