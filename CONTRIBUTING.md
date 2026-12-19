@@ -4,7 +4,7 @@
 
 - Jedna gałąź robocza = jedno jasno opisane zadanie.
 - Nowe prace kieruj do `staging`, chyba że jest to jawnie udokumentowany PR zależny od innego otwartego PR.
-- Nie programuj bezpośrednio na `main) ani `staging`.
+- Nie programuj bezpośrednio na `main` ani `staging`.
 - PR musi opisywać cel, zakres, ryzyko, migracje, testy i pozostałe blokery.
 - Nie zmieniaj sekretów ani nie umieszczaj ich w repozytorium.
 - Używaj wyłącznie fikcyjnych danych testowych.
