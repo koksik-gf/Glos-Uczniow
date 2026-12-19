@@ -1,3 +1,5 @@
+> **Aktualna procedura wydania i blokady produkcyjne:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md), sekcje 1, 3, 4, 6 i 7. Poniższe snapshoty są historią audytową; nie uruchamiaj wdrożenia na podstawie starszych commitów lub tabel, jeżeli kanoniczny rejestr podaje nowszy stan.
+
 # Proces wdrożeń — Głos Uczniów SLO7
 
 ## Docelowa kolejność wydania
