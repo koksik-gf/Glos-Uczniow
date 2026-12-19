@@ -1,9 +1,14 @@
 # Logowanie administratora i ręczne odzyskiwanie PIN-u ucznia
 
-**Aktualizacja kodu:** 9 grudnia 2026 r.  
-**Gałąź implementacyjna:** `feat/manual-pin-recovery`  
-**Baza zgodności:** `feat/postgres-backend-migration`  
-**Staging (weryfikacja 19.12.2026):** `glos-uczniow-staging` działa z gałęzi `feat/manual-pin-recovery`, commit `00c78bf` (`dep-dcj8o53l550s73c29vpg`, status `LIVE`). Funkcja odzyskiwania PIN-u nie jest jednak odebrana: kontrola SMTP kończy się `SMTP_AUTH_FAILED` / `535`; PR #18 pozostaje Draft i nie jest scalony.
+**Aktualizacja kodu i dokumentacji:** 19 grudnia 2026 r.  
+**Gałąź integracyjna:** `integrate/council-permissions-pin-recovery-2026-12-19` (PR #23, Draft).  
+**Baza integracji:** `feat/manual-pin-recovery` — stos zawierający migrację PostgreSQL #7 oraz odzyskiwanie PIN-u.  
+**Mapowanie środowisk Render zgodne z decyzją właściciela projektu (19.12.2026):**
+- **PRODUKCJA:** usługa o technicznej nazwie `glos-uczniow-staging` (`srv-dbrj47t6e07s73bsl96g`). Mimo nazwy jest to usługa produkcyjna. Działa z gałęzi `feat/manual-pin-recovery`, ma wyłączony auto-deploy i ostatni potwierdzony deploy `dep-dcj8o53l550s73c29vpg` / commit `00c78bf`.
+- **STAGING / TEST:** usługa `glos-uczniow-slo7-demo` (`srv-dbdn91mq1p3s739708u0`), gałąź `main`, auto-deploy włączony, plan Free i SQLite. Nie jest obecnie odizolowanym środowiskiem PostgreSQL i nie zawiera jeszcze kodu PR #23.
+- W Render potwierdzono jedną instancję PostgreSQL; nie potwierdzono osobnej bazy PostgreSQL dla STAGING. Nie wolno używać produkcyjnej bazy do testów STAGING.
+- Powiązanie domeny docelowej z usługą wymaga osobnego sprawdzenia w Custom Domains. Nie zmieniano DNS ani routingu.  
+**Stan SMTP:** ostatnia kontrola usługi produkcyjnej zakończyła się `SMTP_AUTH_FAILED` / Gmail `535-5.7.8`. Nie potwierdzono dostarczenia prawdziwej wiadomości testowej. PR #18 i integracyjny PR #23 pozostają nie scalone.
 
 ## 1. Logowanie
 
@@ -81,13 +86,15 @@ Wiadomość do administratora nie zawiera PIN-u. Wiadomość ucznia zawiera tymc
 
 ## 7. Aktualny stan wdrożenia
 
-Stan zweryfikowany na podstawie repozytorium (commit bazowy `2653445`):
+Stan zweryfikowany 19.12.2026:
 
-- gałąź `feat/manual-pin-recovery` była wdrożona na STAGING (`glos-uczniow-staging`, auto-deploy wyłączony) — wcześniejsza informacja o braku deployu jest nieaktualna;
-- rzeczywista wysyłka Gmail SMTP **nie jest jeszcze potwierdzona** — logi Render pokazywały `535-5.7.8 Username and Password not accepted` (błędne dane uwierzytelniające, nie błąd kodu);
+- gałąź `feat/manual-pin-recovery` znajduje się na usłudze **PRODUKCYJNEJ** `glos-uczniow-staging` (nazwa techniczna nie odpowiada mapowaniu środowisk przyjętemu przez właściciela projektu); ostatni potwierdzony deploy to commit `00c78bf`;
+- integracyjny kod PR #23 nie został jeszcze wdrożony na żadną usługę Render;
+- rzeczywista wysyłka Gmail SMTP **nie jest potwierdzona** — kontrola uwierzytelnienia na usłudze produkcyjnej zwróciła `SMTP_AUTH_FAILED` / Gmail `535-5.7.8`. Sam ten wynik nie rozstrzyga, czy przyczyną jest nieprawidłowy sekret, konto lub metoda uwierzytelnienia;
+- właściwą usługą STAGING/TEST jest `glos-uczniow-slo7-demo`; obecnie działa ona na `main` z SQLite i nie jest odizolowanym środowiskiem PostgreSQL;
 - szczegółowa diagnostyka i instrukcja: `docs/SMTP_GMAIL.md`.
 
-Funkcję można uznać za gotową dopiero po: poprawnym `npm run smtp:diagnose` na STAGINGU, odebraniu wiadomości testowej na kontrolowanej skrzynce, niezależnej recenzji PR #18 i pełnym odbiorze E2E.
+Odbiór wymaga osobnego STAGING z syntetycznymi kontami, izolowanej bazy testowej, poprawnego `npm run smtp:diagnose`, dostarczenia wiadomości do kontrolowanej skrzynki, niezależnej recenzji i pełnego E2E. Nie wykonuj testów SMTP/PIN na produkcyjnych kontach uczniów.
 
 ## 8. Aktualizacja weryfikacji kodu — 18.12.2026
 
@@ -120,12 +127,12 @@ Ta sekcja jest bieżącym stanem weryfikacji repozytorium i uzupełnia historycz
 
 **Decyzja na 18.12.2026:** warstwa kodu i CI tego etapu jest zweryfikowana pozytywnie. Etap odzyskiwania PIN-u nie może być jeszcze oznaczony jako w pełni odebrany, dopóki nie przejdzie kontrolowanego testu STAGING z prawdziwym SMTP i niezależnej recenzji PR.
 
-## 9. Aktualizacja kontroli Render — 18.12.2026
+## 9. Historyczna kontrola usługi produkcyjnej Render — 18.12.2026
 
-Kontrola odczytowa została wykonana na koncie `kozapro10@gmail.com`, workspace `My Workspace` (`tea-dbdmjrvb9u1s73a7hfa0`). Nie odczytywano wartości sekretów, nie zmieniano zmiennych, nie dotykano danych PostgreSQL i nie uruchamiano deployu.
+Kontrola odczytowa została wykonana w workspace `My Workspace` (`tea-dbdmjrvb9u1s73a7hfa0`). Nie zapisujemy identyfikatora ani adresu prywatnego konta. Nie odczytywano wartości sekretów, nie zmieniano zmiennych, nie dotykano danych PostgreSQL i nie uruchamiano deployu.
 
-- [x] Odnaleziono właściwą usługę `glos-uczniow-staging` (`srv-dbrj47t6e07s73bsl96g`).
-- [x] Usługa wskazuje repozytorium `koksik-gf/Glos-Uczniow`, gałąź `feat/manual-pin-recovery`, plan `0.5c-512mb`, region Frankfurt, jedną instancję i health check `/api/health`.
+- [x] Odnaleziono usługę `glos-uczniow-staging` (`srv-dbrj47t6e07s73bsl96g`), którą właściciel projektu wyznaczył jako PRODUKCJĘ mimo technicznej nazwy.
+- [x] Usługa produkcyjna wskazuje repozytorium `koksik-gf/Glos-Uczniow`, gałąź `feat/manual-pin-recovery`, plan `0.5c-512mb`, region Frankfurt, jedną instancję i health check `/api/health`.
 - [x] Auto-deploy jest wyłączony (`autoDeploy=no`).
 - [x] Ostatni aktywny deploy: `dep-dches4e1egvs739t7g2g`, status `live`, commit `2653445249256b034211b64435e4430a3d7985c2`, uruchomiony 16.12.2026.
 - [x] Render loguje start aplikacji na porcie 10000 i status usługi `live`.
@@ -152,10 +159,12 @@ Kontrola odczytowa usługi STAGING i repozytorium została powtórzona 19.12.202
 - Logi aktualnego uruchomienia potwierdzają start serwera na porcie 10000 i uruchomienie kolejki SMTP. Aplikacja zgłosiła `recovery.mail configured: yes`, ale kontrola `mailer.verify()` zakończyła się `SMTP_AUTH_FAILED`, `responseCode=535`. Sama obecność kluczy zmiennych środowiskowych nie dowodzi poprawności ich wartości; wartości sekretów nie były odczytywane.
 - Wykresy Render pokazują pojedyncze żądanie HTTP z kodem 200 w badanym oknie; nie jest to dowód pełnego scenariusza API/E2E ani potwierdzenie dostarczenia poczty.
 - PostgreSQL 16 `glos_uczniow` pozostaje w stanie `available`. Zewnętrzne zapytanie audytowe zostało zablokowane przez pustą allowlistę IP. Nie zmieniano tej listy ani dostępu do bazy.
-- GitHub Actions dla commita `00c78bf`: workflow `Testy PostgreSQL backendu` zakończony sukcesem dla `push` i `pull_request`; log testów raportuje 26 zaliczonych, 0 błędów, `npm audit` — 0 wykrytych podatności, a obraz Docker zbudowano poprawnie.
-- PR #18 nadal ma status Draft i nie jest scalony. CI nie potwierdza rzeczywistej dostawy SMTP ani kompletnego testu E2E na STAGING.
-- Nie znaleziono odrębnej usługi webowej produkcyjnej w zweryfikowanym wykazie usług Render. Powiązanie domeny docelowej z usługą nie zostało potwierdzone; nie zmieniano DNS, domen ani ruchu.
+- GitHub Actions dla commita `00c78bf`: workflow `Testy PostgreSQL backendu` zakończony sukcesem dla `push` i `pull_request`; historyczny log testów raportuje 26 zaliczonych, 0 błędów, `npm audit` — 0 wykrytych podatności, a obraz Docker zbudowano poprawnie.
+- PR #18 nadal ma status Draft i nie jest scalony. PR #23 integrujący role samorządu, odzyskiwanie PIN-u i poprawki backupu również pozostaje Draft; nie został wdrożony.
+- Usługą STAGING/TEST jest `glos-uczniow-slo7-demo` (`srv-dbdn91mq1p3s739708u0`), gałąź `main`, auto-deploy włączony, plan Free i SQLite. Nie jest to odizolowane środowisko PostgreSQL.
+- Nie znaleziono oddzielnej bazy PostgreSQL dla STAGING. Nie wolno podłączać usługi testowej do jedynej bazy produkcyjnej.
+- Powiązanie domeny docelowej z usługą nie zostało potwierdzone w Custom Domains; nie zmieniano DNS, domen ani ruchu.
 - Nie wykonano świeżego eksportu PostgreSQL ani nowego odtworzenia. Udokumentowany test z 22.11.2026 pozostaje dowodem historycznym, nie odbiorem świeżej kopii.
-- Nie zmieniano zmiennych środowiskowych, danych bazy, konfiguracji DNS ani ustawień produkcyjnych.
+- Nie zmieniano zmiennych środowiskowych, danych bazy, konfiguracji DNS ani ustawień usługi produkcyjnej.
 
-**Wniosek:** aktualny kod odzyskiwania PIN-u znajduje się na STAGING, lecz nie można odebrać go jako działającego, dopóki SMTP nie przejdzie kontroli uwierzytelnienia, wiadomość nie dotrze do kontrolowanej skrzynki i cały przepływ nie przejdzie testu E2E.
+**Wniosek:** usługa produkcyjna działa, ale integracja SMTP nie przechodzi uwierzytelnienia. PR #23 nie jest jeszcze wdrożony. Nie można uznać odzyskiwania PIN-u, uprawnień samorządu ani testów całej aplikacji za odebrane, dopóki kod nie zostanie sprawdzony na odizolowanym STAGING, SMTP nie dostarczy wiadomości do kontrolowanej skrzynki i test E2E nie zakończy się powodzeniem.
