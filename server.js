@@ -151,7 +151,7 @@ function readCookie(req) {
 async function auth(req, res, next) {
   const token = readCookie(req);
   if (!token) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
-  const session = await db.prepare(`SELECT u.*,s.must_change_pin,CASE WHEN u.role='student' AND EXISTS (SELECT 1 FROM council_memberships cm WHERE cm.user_id=u.id AND cm.active=1) THEN 'council' ELSE u.role END AS effective_role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
+  const session = await db.prepare(`SELECT u.*,s.must_change_pin,CASE WHEN u.role='student' AND COALESCE(s.must_change_pin,0)=0 AND EXISTS (SELECT 1 FROM council_memberships cm WHERE cm.user_id=u.id AND cm.active=1) THEN 'council' ELSE u.role END AS effective_role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
   if (!session || !session.active) {
     if (session) await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha256(token));
     clearCookie(res);
