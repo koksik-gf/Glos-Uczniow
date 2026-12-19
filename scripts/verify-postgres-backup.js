@@ -38,6 +38,20 @@ function fail(message) {
   throw new Error(message);
 }
 
+function safeClientEnvironment() {
+  const allowed = [
+    'PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
+    'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+    'APPDATA', 'LOCALAPPDATA', 'LANG', 'LC_ALL', 'TZ',
+    'SSL_CERT_FILE', 'SSL_CERT_DIR', 'PGSSLROOTCERT', 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH',
+  ];
+  const env = {};
+  for (const key of allowed) {
+    if (typeof process.env[key] === 'string') env[key] = process.env[key];
+  }
+  return env;
+}
+
 function run(command, args, env, captureStdout = false) {
   const result = spawnSync(command, args, {
     env,
@@ -119,7 +133,7 @@ async function main() {
   }
 
   const restoreEnv = {
-    ...process.env,
+    ...safeClientEnvironment(),
     PGHOST: hostname,
     PGPORT: target.port || '5432',
     PGUSER: decodeURIComponent(target.username),
@@ -134,6 +148,7 @@ async function main() {
 
   const preflight = run('psql', [
     '--no-psqlrc',
+    '--no-password',
     '--set=ON_ERROR_STOP=1',
     '--tuples-only',
     '--no-align',
@@ -170,6 +185,7 @@ async function main() {
 
   const result = run('psql', [
     '--no-psqlrc',
+    '--no-password',
     '--set=ON_ERROR_STOP=1',
     '--tuples-only',
     '--no-align',
