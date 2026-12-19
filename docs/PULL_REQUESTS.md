@@ -55,3 +55,33 @@ Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wsk
 7. #4/#5 — decyzja, czy zachować, poprawić czy zamknąć po sprawdzeniu unikalnych commitów.
 
 Nie scalaj PR automatycznie tylko dlatego, że CI jest zielone. Nie usuwaj branchy, nie zmieniaj base bez porównania commitów i nie traktuj testów CI jako manualnego odbioru na Render.
+
+
+## Stan operacyjny — audyt wieczorny 19.12.2026
+
+Ta sekcja uzupełnia wcześniejszy snapshot o stan zweryfikowany bezpośrednio w GitHub i Render wieczorem 19.12.2026.
+
+### PR #20 — dokumentacja i CI
+- HEAD: `1e59bdaea0cdea94c497cf7854e2b1c14b4902cf`; PR: Open / Ready for review / mergeable.
+- Brak formalnych recenzji i nierozwiązanych wątków review — wymagane niezależne review przed merge.
+- Workflow administratora `50516831555`: success; składnia serwera i test bootstrapu przeszły.
+- Workflow PostgreSQL `50516831663`: conclusion success, ale kontrola wykryła brak plików wymaganych przez migrację w bazowym `staging`; instalacja, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped**. Nie klasyfikować tego jako zaliczonych testów integracyjnych.
+
+### PR #7 — migracja PostgreSQL
+- HEAD: `262538fa722e37630d3ef54bb7df8c2d3f4dafce`; PR: Open / Draft / mergeable.
+- Najnowszy workflow push PostgreSQL `50525654385` oraz bootstrap administratora `50525654383`: success. PostgreSQL CI: 23/23 testów, 0 błędów, 0 pominiętych; audit i Docker build zaliczone.
+- Dla bieżącego HEAD nie uzyskano osobnego przebiegu zdarzenia `pull_request`; nie należy dopisywać takiego potwierdzenia.
+- Brakuje odizolowanej testowej instancji PostgreSQL na Render i odbioru przeglądarkowego. PR pozostaje Draft.
+
+### PR #23 — integracja uprawnień Samorządu z ręcznym odzyskiwaniem PIN-u
+- HEAD: `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`; base: `feat/manual-pin-recovery`; PR: Open / Draft / mergeable.
+- CI PR `50525685441` i CI push `50525680897`: success. Potwierdzono 38/38 testów, 0 błędów, 0 skipped, `npm audit` bez wykrytych podatności i udany build Docker.
+- Brak formalnych recenzji i wątków review. Zmiany obejmują 28 plików, w tym backend, role, logowanie i PIN — niezależny review oraz test ręczny trzech ról nadal wymagane.
+- Preview Render `srv-dcjd2v8u01pc73c26ck0` (`glos-uczniow-pr23-preview`) jest live na gałęzi integracyjnej, ale działa na Free i SQLite z `DB_PATH`; nie ma `DATABASE_URL` ani SMTP. To preview UI/testów syntetycznych, **nie formalny STAGING PostgreSQL** i nie miejsce na prawdziwe dane uczniów.
+
+### Główna usługa PRODUCTION — stan zweryfikowany
+- Usługa: `srv-dbrj47t6e07s73bsl96g`; aktywna, region Frankfurt, plan `0.5c-512mb`, health check `/api/health`, auto-deploy wyłączony.
+- Ostatni live deploy: `dep-dcj8o53l550s73c29vpg`, commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`.
+- HEAD gałęzi `feat/manual-pin-recovery`: `87945fa2e0e1187afb3c13518db1908abfdb3c29`. Porównanie z live commitem wykazało 6 commitów ahead i wyłącznie 4 dodatnie linie w `.github/workflows/postgres-integration.yml`; nie ma różnic w kodzie aplikacji. Nie ma powodu uruchamiać produkcyjnego deployu wyłącznie po to, aby dostarczyć zmianę workflow CI.
+- Najnowsze logi nadal pokazują `SMTP_AUTH_FAILED` (535); skonfigurowanie transportu nie oznacza poprawnego uwierzytelnienia ani dostarczenia wiadomości.
+- Domena `xn--gos-uczniw-obb35g.pl` pozostaje przypisana docelowo przez właściciela, ale status jej dodania/weryfikacji w Render nie został potwierdzony w dostępnych metadanych.
