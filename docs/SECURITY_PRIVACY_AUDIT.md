@@ -1,5 +1,8 @@
 # Wstępny audyt prywatności i bezpieczeństwa — Głos Uczniów SLO7
 
+> **Stan kontrolny na 19.12.2026:** aktualna gałąź `feat/manual-pin-recovery` jest wdrożona na STAGING (commit `00c78bf`, deploy `dep-dcj8o53l550s73c29vpg`, status `LIVE`). Nie oznacza to odbioru funkcji: startowa kontrola Gmail SMTP kończy się `SMTP_AUTH_FAILED` / `535`, a pełnego E2E i rzeczywistego odbioru wiadomości nie potwierdzono. PR #18 pozostaje Draft. Zewnętrzne zapytanie do PostgreSQL jest blokowane pustą allowlistą IP; nie poszerzano dostępu. Projekt retencji danych aplikacyjnych pozostaje w repozytorium oznaczony jako `NIEZATWIERDZONY`. Historyczne wzmianki o braku wdrożenia i statusie sekretu należy interpretować według daty opisanej sekcji; aktualny status jest podany w tej notatce.
+
+
 **Data aktualizacji:** 27 listopada 2026 r. (audyt pierwotny: 14 listopada 2026 r.)
 **Zakres:** przegląd statyczny gałęzi `feat/postgres-backend-migration` oraz aktualizacje kodu na gałęzi `feat/manual-pin-recovery`, backendu Express, adaptera PostgreSQL/SQLite, frontendu i testów integracyjnych. Ten raport nie jest audytem prawnym, testem penetracyjnym ani potwierdzeniem bezpieczeństwa wdrożonej produkcji.
 
