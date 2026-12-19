@@ -72,6 +72,27 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
   throw new Error('Frontend security check failed: anonymous survey class names must be HTML-escaped.');
 }
 
+const rendererStart = html.indexOf('function render(){');
+const rendererEnd = html.indexOf('function renderPinResetView(token)', rendererStart);
+if (rendererStart < 0 || rendererEnd <= rendererStart) {
+  throw new Error('Frontend router check failed: the role-aware render() function is missing.');
+}
+const renderer = html.slice(rendererStart, rendererEnd);
+for (const required of [
+  "if(state.role==='admin')",
+  "else if(state.role==='council')",
+  "else{",
+  "'pin-recovery':pinRecoveryPage",
+  'councilPages',
+  'studentPages',
+  "document.getElementById('root').innerHTML=content",
+]) {
+  if (!renderer.includes(required)) throw new Error('Frontend router check failed: missing ' + required);
+}
+for (const required of ['function adminDashboard()', 'function studentsPage()', 'function pinRecoveryPage()', 'function surveysPage()', 'function eventsPage()', 'function feedbackPage()', 'function ideasPage()', 'function impactPage()', 'function profilePage()']) {
+  if (!html.includes(required)) throw new Error('Frontend router check failed: missing page component ' + required);
+}
+
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
 const envExample = fs.readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8');
