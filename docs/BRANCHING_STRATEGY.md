@@ -63,3 +63,43 @@ PR #14 został zaktualizowany względem gałęzi #7, a #18/#19 są PR-ami zależ
 ## Ochrona gałęzi — kontrola GitHub 19.12.2026
 
 Metadane GitHub dla gałęzi `main` i `staging` zwróciły `protected=false`. Nie zakładaj, że repozytorium wymusza wymagane review lub status checks przed merge. Należy skonfigurować ochronę gałęzi/rulesets w ustawieniach repozytorium (z kontrolą uprawnień i dostępności planu); do tego czasu każda integracja wymaga ręcznej kontroli aktualnego CI i niezależnej akceptacji.
+
+---
+
+## Aktualizacja struktury PR i RC1 — 19.12.2026
+
+Niniejszy rozdział zastępuje starszą tabelę „Zależności i aktywne PR-y” powyżej.
+
+### Docelowy stos
+
+```text
+main
+  ↑ osobny PR staging → main po pełnym odbiorze
+staging
+  ↑ PR #7 — fundament PostgreSQL
+feat/postgres-backend-migration
+  ↑ PR #23 — zbiorczy kandydat funkcjonalny RC1
+integrate/council-permissions-pin-recovery-2026-12-19
+```
+
+PR #23 został przestawiony z base `feat/manual-pin-recovery` na `feat/postgres-backend-migration`. Aktualny stan GitHub po odświeżeniu: Open / Draft / mergeable, `mergeable_state=clean`; HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`.
+
+### Aktualnie otwarte PR-y
+
+- #20 — governance/dokumentacja/CI, base `staging`, Ready for review; niezależna recenzja wymagana.
+- #7 — fundament PostgreSQL, base `staging`, Draft; push CI dla bieżącego HEAD success (23/23), bez potwierdzonego PR-event CI dla tego HEAD.
+- #23 — RC1: rola Samorządu + PIN recovery + poprawki SMTP + CSP + prywatność; base `feat/postgres-backend-migration`, Draft; PR CI dla HEAD success (38/38) przed retargetowaniem, po zmianie base wymagany świeży PR CI.
+- #15 — opcjonalne TOTP MFA, pozostaje Draft i poza RC1 do osobnej decyzji.
+- #4 — profile agentów; pozostaje Draft i poza RC1.
+
+### PR-y zamknięte jako zastąpione
+
+PR #14, #18, #19, #9 i #5 zamknięto po potwierdzeniu, że ich funkcjonalne zmiany są obecne w późniejszym kandydacie RC1. Zamknięcie nie oznacza merge. Nie usunięto żadnej z ich gałęzi ani commitów.
+
+### Zasady przed integracją
+
+- Najpierw niezależny review #20; nie traktować warunkowo pominiętych testów PostgreSQL jako zaliczonych.
+- Następnie odizolować bazę PostgreSQL dla STAGING i odbierać #7.
+- Potem niezależny review, świeży CI i manualny odbiór #23.
+- Nie scalać #7 ani #23 tylko na podstawie statusu mergeable lub zielonego CI.
+- Produkcja pozostaje bez zmian; deploy dopiero po osobnej akceptacji i świeżym backup/restore.
