@@ -32,7 +32,7 @@
 | PR | Base ← head | HEAD gałęzi | Stan |
 |---|---|---|---|
 | #7 | `staging ← feat/postgres-backend-migration` | `b53501e1ecd0ab2ffacde8070484f7ce2a122838` | Open / Draft / mergeable; wcześniejsze CI PostgreSQL i Docker zaliczone; odbiór Render STAGING nadal wymagany |
-| #14 | `feat/postgres-backend-migration ← feat/council-role-permissions` | `be35ee3db5996bc1c404395d316cc5f4bbbfad5a` | Open / Ready for review / mergeable; CI zaliczone; ręczny odbiór uprawnień wymagany |
+| #14 | `feat/postgres-backend-migration ← feat/council-role-permissions` | `be35ee3db5996bc1c404395d316cc5f4bbbfad5a` | Open / Draft / mergeable; CI zaliczone; ręczny odbiór uprawnień wymagany |
 | #15 | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | `59b97f89b45c2c1f807fca722f60d9f4a74e4af3` | Open / Draft / mergeable; obowiązkowe MFA wymaga decyzji właściciela i szkoły |
 | #18 | `feat/postgres-backend-migration ← feat/manual-pin-recovery` | `87945fa2e0e1187afb3c13518db1908abfdb3c29` | Open / Draft / mergeable; CI zaliczone; SMTP E2E zablokowane błędem uwierzytelnienia |
 | #19 | `feat/manual-pin-recovery ← fix/recovery-smtp-log-safety-2026-12-19` | `1a55fc23fadadbfc522a34673c933d9d33472ac7` | Open / Draft / mergeable; CI zaliczone; rzeczywistej dostawy SMTP nie potwierdzono |
@@ -58,3 +58,8 @@ PR #14 został zaktualizowany względem gałęzi #7, a #18/#19 są PR-ami zależ
 - Nie scalaj PR automatycznie tylko dlatego, że CI jest zielone.
 - Nie łącz równolegle dwóch implementacji tej samej funkcji.
 - Nie zmieniaj domyślnej gałęzi repozytorium bez decyzji właściciela.
+
+
+## Ochrona gałęzi — kontrola GitHub 19.12.2026
+
+Metadane GitHub dla gałęzi `main` i `staging` zwróciły `protected=false`. Nie zakładaj, że repozytorium wymusza wymagane review lub status checks przed merge. Należy skonfigurować ochronę gałęzi/rulesets w ustawieniach repozytorium (z kontrolą uprawnień i dostępności planu); do tego czasu każda integracja wymaga ręcznej kontroli aktualnego CI i niezależnej akceptacji.
