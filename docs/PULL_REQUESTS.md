@@ -9,7 +9,7 @@ Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wsk
 | PR | Zakres | Base ← head | Aktualny HEAD | Status |
 |---|---|---|---|---|
 | #7 | migracja PostgreSQL i utwardzenie | `staging ← feat/postgres-backend-migration` | `b53501e1ecd0ab2ffacde8070484f7ce2a122838` | Open / Draft / mergeable; CI PostgreSQL + audit + Docker success; brak odbioru Render STAGING |
-| #14 | rola Samorządu i granice uprawnień | `feat/postgres-backend-migration ← feat/council-role-permissions` | `be35ee3db5996bc1c404395d316cc5f4bbbfad5a` | Open / Ready for review / mergeable; CI success; wymaga manualnego odbioru |
+| #14 | rola Samorządu i granice uprawnień | `feat/postgres-backend-migration ← feat/council-role-permissions` | `be35ee3db5996bc1c404395d316cc5f4bbbfad5a` | Open / Draft / mergeable; CI success; wymaga manualnego odbioru |
 | #15 | MFA administratora TOTP i kody awaryjne | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | `59b97f89b45c2c1f807fca722f60d9f4a74e4af3` | Open / Draft / mergeable; obowiązkowe MFA wymaga decyzji właściciela i szkoły |
 | #18 | ręczne odzyskiwanie PIN-u ucznia | `feat/postgres-backend-migration ← feat/manual-pin-recovery` | `87945fa2e0e1187afb3c13518db1908abfdb3c29` | Open / Draft / mergeable; CI success; SMTP E2E zablokowane |
 | #19 | redakcja błędów SMTP i treść ważności PIN-u | `feat/manual-pin-recovery ← fix/recovery-smtp-log-safety-2026-12-19` | `1a55fc23fadadbfc522a34673c933d9d33472ac7` | Open / Draft / mergeable; CI success; brak potwierdzonej dostawy SMTP |
@@ -63,11 +63,12 @@ Nie scalaj PR automatycznie tylko dlatego, że CI jest zielone. Nie usuwaj branc
 
 Ta sekcja uzupełnia wcześniejszy snapshot o stan zweryfikowany bezpośrednio w GitHub i Render wieczorem 19.12.2026.
 
-### PR #20 — dokumentacja i CI
-- HEAD: `1e59bdaea0cdea94c497cf7854e2b1c14b4902cf`; PR: Open / Ready for review / mergeable.
-- Brak formalnych recenzji i nierozwiązanych wątków review — wymagane niezależne review przed merge.
-- Workflow administratora `50516831555`: success; składnia serwera i test bootstrapu przeszły.
-- Workflow PostgreSQL `50516831663`: conclusion success, ale kontrola wykryła brak plików wymaganych przez migrację w bazowym `staging`; instalacja, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped**. Nie klasyfikować tego jako zaliczonych testów integracyjnych.
+### PR #20 — dokumentacja i CI (aktualizacja 19.12.2026, 20:35 CET)
+- HEAD: `f75ae3dd26ef670faae661a1fc52848e52864677`; base SHA `d1ded4601d279c6f64cc034c12955d5201540806`; PR Open / Ready for review / mergeable.
+- Brak formalnych recenzji, wątków review i zgłoszonych recenzentów — niezależne review nadal wymagane przed merge.
+- Workflow administratora `50530141160`: success; wszystkie kroki testowe przeszły.
+- Workflow PostgreSQL `50530141050`: job success jako kontrola warunkowa, ale instalacja, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped** z powodu braku `package-lock.json` oraz `tests/postgres.integration.test.js` w bazowym `staging`. To nie jest zaliczenie testów integracyjnych.
+- GitHub branch metadata zgłasza `protected=false` dla `main` i `staging`; standardowe zabezpieczenie gałęzi nie jest obecnie potwierdzone.
 
 ### PR #7 — migracja PostgreSQL
 - HEAD: `262538fa722e37630d3ef54bb7df8c2d3f4dafce`; PR: Open / Draft / mergeable.
@@ -87,3 +88,8 @@ Ta sekcja uzupełnia wcześniejszy snapshot o stan zweryfikowany bezpośrednio w
 - HEAD gałęzi `feat/manual-pin-recovery`: `87945fa2e0e1187afb3c13518db1908abfdb3c29`. Porównanie z live commitem wykazało 6 commitów ahead i wyłącznie 4 dodatnie linie w `.github/workflows/postgres-integration.yml`; nie ma różnic w kodzie aplikacji. Nie ma powodu uruchamiać produkcyjnego deployu wyłącznie po to, aby dostarczyć zmianę workflow CI.
 - Najnowsze logi nadal pokazują `SMTP_AUTH_FAILED` (535); skonfigurowanie transportu nie oznacza poprawnego uwierzytelnienia ani dostarczenia wiadomości.
 - Domena `xn--gos-uczniw-obb35g.pl` pozostaje przypisana docelowo przez właściciela, ale status jej dodania/weryfikacji w Render nie został potwierdzony w dostępnych metadanych.
+
+
+## Aktualny stan kontroli PR #20
+
+Zapis powyżej odzwierciedla stan PR po ostatniej aktualizacji gałęzi. Nie uznawaj etapu za ukończony, dopóki formalnego zatwierdzenia nie wystawi niezależna osoba z uprawnieniami do repozytorium. `mergeable=true` oznacza wyłącznie techniczną możliwość scalenia i nie zastępuje review ani odbioru.
