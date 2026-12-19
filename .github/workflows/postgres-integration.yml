@@ -5,6 +5,7 @@ on:
     branches:
       - feat/postgres-backend-migration
       - feat/admin-archive-management
+      - feat/manual-pin-recovery
   pull_request:
     branches:
       - main

@@ -2,6 +2,7 @@ process.env.NODE_ENV = 'test';
 const configureIsolatedTestDatabase = require('./test-database-guard');
 configureIsolatedTestDatabase();
 process.env.APP_SECRET = process.env.APP_SECRET || 'test-only-secret-32-characters-long';
+process.env.APP_BASE_URL = 'http://localhost';
 // Enable the recovery route in integration tests with a local, intentionally closed SMTP port.
 // No real email is sent; the test verifies that eligible requests reserve the recovery flow.
 process.env.SMTP_HOST = '127.0.0.1';
@@ -16,7 +17,7 @@ const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { test } = require('node:test');
 const db = require('../db');
-const { app, processRecoveryMailQueue } = require('../server');
+const { app, processRecoveryMailQueue, processPinRecoveryMailQueue } = require('../server');
 
 test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapisy', async () => {
   assert.equal(db.isPostgres, true, 'Test musi działać na PostgreSQL, a nie na lokalnym SQLite.');
@@ -158,20 +159,192 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.ok(Number(lockoutState.failed_attempts) >= 5 && Number(lockoutState.failed_attempts) <= 8, 'Równoczesne błędne logowania muszą doprowadzić do blokady bez utraty aktualizacji licznika.');
     assert.ok(Number(lockoutState.locked_until) > Math.floor(Date.now() / 1000), 'Po pięciu nieudanych próbach konto musi zostać zablokowane.');
 
-    // Student PIN recovery uses only the email linked during activation; no school code is required.
-    const recoveryEventsBefore = Number((await db.prepare(
-      "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id=? AND purpose='pin_reset'"
-    ).get(studentA)).n);
-    const emailOnlyPinRecovery = await request('/api/recovery/forgot-pin', {
+    // Manual PIN recovery: public requests are generic and only the account email is used.
+    const manualStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Jan Kowalski', '2A', 'jan.kowalski@example.test', 'STU-MANUAL-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const manualRequest = await request('/api/recovery/manual-pin-request', {
       method: 'POST',
-      body: { role: 'student', email: '  STUDENT-A@EXAMPLE.TEST  ' },
+      body: { firstName: 'Jan', lastName: 'Kowalski', className: '2A', email: 'attacker@example.test' },
     });
-    assert.equal(emailOnlyPinRecovery.response.status, 200, 'Uczeń powinien móc rozpocząć reset PIN-u samym przypisanym e-mailem.');
-    const recoveryEventsAfter = Number((await db.prepare(
-      "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id=? AND purpose='pin_reset'"
-    ).get(studentA)).n);
-    assert.equal(recoveryEventsAfter, recoveryEventsBefore + 1, 'Jednoznaczny e-mail ucznia powinien uruchomić odzyskiwanie PIN-u.');
+    assert.equal(manualRequest.response.status, 200);
+    assert.equal(manualRequest.data.message, 'Jeśli podane informacje pozwalają odnaleźć konto, zgłoszenie zostanie przekazane administratorowi do weryfikacji.');
+    const manualRequestRow = await db.prepare("SELECT id,user_id,match_status,status,notification_status FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1")
+      .get(manualStudent);
+    assert.ok(manualRequestRow, 'Zgłoszenie powinno zostać zapisane w bazie.');
+    assert.equal(manualRequestRow.match_status, 'matched');
+    assert.equal(manualRequestRow.status, 'pending');
+    assert.equal(manualRequestRow.notification_status, 'queued', 'Powiadomienie administratora powinno trafić do kolejki SMTP.');
+    const manualRequestId = Number(manualRequestRow.id);
 
+    const manualRetry = await request('/api/recovery/manual-pin-request', {
+      method: 'POST',
+      body: { firstName: 'Jan', lastName: 'Kowalski', className: '2A' },
+    });
+    assert.equal(manualRetry.data.message, manualRequest.data.message, 'Odpowiedź przy powtórnym zgłoszeniu musi pozostać neutralna.');
+    assert.equal(Number((await db.prepare('SELECT COUNT(*) AS n FROM pin_recovery_requests WHERE user_id=?').get(manualStudent)).n), 1,
+      'Limit per konto powinien blokować ponowne zgłoszenie w okresie 15 minut.');
+
+    const unmatchedRequest = await request('/api/recovery/manual-pin-request', {
+      method: 'POST',
+      body: { firstName: 'Nieistniejący', lastName: 'Uczeń', className: '2A' },
+    });
+    assert.equal(unmatchedRequest.data.message, manualRequest.data.message, 'Formularz nie może ujawniać, czy konto istnieje.');
+    const unmatchedRow = await db.prepare("SELECT match_status,status FROM pin_recovery_requests WHERE match_status='unmatched' ORDER BY id DESC LIMIT 1").get();
+    assert.equal(unmatchedRow.match_status, 'unmatched');
+    assert.equal(unmatchedRow.status, 'unmatched');
+
+    const studentAdminList = await request('/api/admin/pin-recovery', { cookie: studentCookieA });
+    assert.equal(studentAdminList.response.status, 403, 'Uczeń nie może przeglądać zgłoszeń odzyskiwania PIN-u.');
+    const pendingList = await request('/api/admin/pin-recovery', { cookie: adminCookie });
+    assert.equal(pendingList.response.status, 200);
+    assert.ok(pendingList.data.requests.some((item) => Number(item.id) === manualRequestId && item.email === 'jan.kowalski@example.test'),
+      'Administrator powinien widzieć wyłącznie adres e-mail zapisany na koncie ucznia.');
+    const forbiddenApproval = await request('/api/admin/pin-recovery/' + manualRequestId + '/approve', {
+      method: 'POST', cookie: studentCookieA, body: {},
+    });
+    assert.equal(forbiddenApproval.response.status, 403, 'Uczeń nie może zatwierdzić własnego ani cudzego zgłoszenia.');
+
+    const approval = await request('/api/admin/pin-recovery/' + manualRequestId + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(approval.response.status, 200, 'Administrator powinien móc zatwierdzić zgłoszenie.');
+    const queuedPinMail = await db.prepare("SELECT recipient_email,pin_ciphertext,pin_iv,pin_tag,pin_hash,status FROM pin_recovery_mail_queue WHERE request_id=? AND mail_type='student_temporary_pin'")
+      .get(manualRequestId);
+    assert.equal(queuedPinMail.recipient_email, 'jan.kowalski@example.test', 'Adres odbiorcy musi pochodzić z konta ucznia, nie z formularza.');
+    assert.ok(queuedPinMail.pin_ciphertext && queuedPinMail.pin_iv && queuedPinMail.pin_tag && queuedPinMail.pin_hash,
+      'Przed dostarczeniem PIN może istnieć tylko zaszyfrowany sekret i jego hash.');
+    assert.equal(queuedPinMail.status, 'queued');
+
+    const recoveryMessages = [];
+    await processPinRecoveryMailQueue(async (message) => {
+      recoveryMessages.push(message);
+      return { accepted: [message.to], rejected: [] };
+    });
+    const studentMessage = recoveryMessages.find((message) => message.to === 'jan.kowalski@example.test');
+    const adminMessage = recoveryMessages.find((message) => message.to === 'admin@example.test');
+    assert.ok(studentMessage, 'Tymczasowy PIN powinien trafić na zapisany adres ucznia.');
+    assert.ok(adminMessage && /nowe zgłoszenie/i.test(adminMessage.text), 'Administrator powinien otrzymać krótkie powiadomienie bez PIN-u.');
+    assert.equal(/\b\d{12}\b/.test(adminMessage.text), false, 'Powiadomienie administratora nie może zawierać tymczasowego PIN-u.');
+    const tempPin = studentMessage.text.match(/Tymczasowy PIN:\s*(\d{12})/)?.[1];
+    assert.match(tempPin || '', /^\d{12}$/, 'System powinien wygenerować 12-cyfrowy PIN.');
+    assert.match(studentMessage.text, /72 godziny/, 'Wiadomość ucznia powinna informować o ważności 72 godzin.');
+    assert.match(studentMessage.text, /ustawienie nowego|ustawienia nowego|ustawić nowy/i, 'Wiadomość powinna przypominać o zmianie PIN-u.');
+    const sentCredential = await db.prepare('SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
+    assert.equal(sentCredential.status, 'active');
+    assert.equal(Number(sentCredential.expires_at_ms), Number(sentCredential.sent_at_ms) + 72 * 60 * 60 * 1000,
+      'Ważność tymczasowego PIN-u musi wynosić dokładnie 72 godziny od przyjęcia wiadomości przez SMTP.');
+    const clearedQueue = await db.prepare("SELECT pin_ciphertext,pin_iv,pin_tag,pin_hash,status FROM pin_recovery_mail_queue WHERE request_id=? AND mail_type='student_temporary_pin'")
+      .get(manualRequestId);
+    assert.equal(clearedQueue.status, 'sent');
+    assert.equal(clearedQueue.pin_ciphertext, null);
+    assert.equal(clearedQueue.pin_hash, null, 'Po przyjęciu wiadomości hash tymczasowego PIN-u przenosi się do rekordu konta.');
+
+    const simultaneousTempLogins = await Promise.all([0, 1].map(() => request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-MANUAL-001', pin: tempPin },
+    })));
+    assert.deepEqual(simultaneousTempLogins.map((result) => result.response.status).sort(), [200, 401],
+      'Równoczesne próby muszą atomowo dopuścić tylko jedno użycie tymczasowego PIN-u.');
+    const tempLogin = simultaneousTempLogins.find((result) => result.response.status === 200);
+    assert.equal(tempLogin.response.status, 200);
+    assert.equal(tempLogin.data.mustChangePin, true, 'Logowanie tymczasowym PIN-em musi uruchomić obowiązkową zmianę.');
+    const temporaryCookie = tempLogin.response.headers.get('set-cookie').split(';', 1)[0];
+    const claimedCredential = await db.prepare('SELECT status,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
+    assert.equal(claimedCredential.status, 'active');
+    assert.ok(Number(claimedCredential.login_used_at_ms) > 0, 'Pierwsze logowanie musi atomowo oznaczyć PIN jako wykorzystany.');
+    const blockedWorkspace = await request('/api/state', { cookie: temporaryCookie });
+    assert.equal(blockedWorkspace.response.status, 403, 'Ograniczona sesja nie może otwierać panelu aplikacji.');
+    assert.equal(blockedWorkspace.data.code, 'PIN_CHANGE_REQUIRED');
+    const temporaryStatus = await request('/api/recovery/temporary-pin/status', { cookie: temporaryCookie });
+    assert.equal(temporaryStatus.data.required, true);
+    const samePinAttempt = await request('/api/recovery/temporary-pin/change', {
+      method: 'POST', cookie: temporaryCookie, body: { pin: tempPin, confirmPin: tempPin },
+    });
+    assert.equal(samePinAttempt.response.status, 400, 'Uczeń nie może ponownie ustawić tymczasowego PIN-u jako własnego PIN-u.');
+    const changedPin = await request('/api/recovery/temporary-pin/change', {
+      method: 'POST', cookie: temporaryCookie, body: { pin: '654321', confirmPin: '654321' },
+    });
+    assert.equal(changedPin.response.status, 200);
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent)).status, 'used');
+    const unlockedWorkspace = await request('/api/state', { cookie: temporaryCookie });
+    assert.equal(unlockedWorkspace.response.status, 200, 'Po zmianie PIN-u sesja powinna uzyskać normalny dostęp.');
+    const oldTemporaryPinLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-MANUAL-001', pin: tempPin },
+    });
+    assert.equal(oldTemporaryPinLogin.response.status, 401, 'Tymczasowy PIN musi przestać działać natychmiast po zmianie.');
+    const personalPinLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-MANUAL-001', pin: '654321' },
+    });
+    assert.equal(personalPinLogin.response.status, 200);
+    assert.equal(personalPinLogin.data.mustChangePin, false);
+
+    // A later recovery for the same student must not make an older request cancel the current PIN.
+    await db.prepare('UPDATE pin_recovery_requests SET created_at_ms=? WHERE id=?')
+      .run(Date.now() - 16 * 60 * 1000, manualRequestId);
+    const reissuedRequest = await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Jan', lastName: 'Kowalski', className: '2A' },
+    });
+    assert.equal(reissuedRequest.response.status, 200);
+    const latestRequest = await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(manualStudent);
+    const latestRequestId = Number(latestRequest.id);
+    assert.notEqual(latestRequestId, manualRequestId);
+    const reissueApproval = await request('/api/admin/pin-recovery/' + latestRequestId + '/approve', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(reissueApproval.response.status, 200);
+    const reissueMessages = [];
+    await processPinRecoveryMailQueue(async (message) => { reissueMessages.push(message); return { accepted: [message.to], rejected: [] }; });
+    const currentCredential = await db.prepare('SELECT status,request_id FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
+    assert.equal(currentCredential.status, 'active');
+    assert.equal(Number(currentCredential.request_id), latestRequestId);
+    const staleCancel = await request('/api/admin/pin-recovery/' + manualRequestId + '/cancel', {
+      method: 'POST', cookie: adminCookie, body: {},
+    });
+    assert.equal(staleCancel.response.status, 404, 'Starsze zgłoszenie nie może unieważnić PIN-u przyznanego w nowszym zgłoszeniu.');
+    const currentAfterStaleCancel = await db.prepare('SELECT status,request_id FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
+    assert.equal(currentAfterStaleCancel.status, 'active');
+    assert.equal(Number(currentAfterStaleCancel.request_id), latestRequestId);
+
+    // An expired temporary PIN must be denied at the exact persisted deadline.
+    const expiredStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Anna Wygasła', '2B', 'anna.expired@example.test', 'STU-EXPIRED-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const expiredRequest = await request('/api/recovery/manual-pin-request', {
+      method: 'POST', body: { firstName: 'Anna', lastName: 'Wygasła', className: '2B' },
+    });
+    const expiredRequestId = Number((await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(expiredStudent)).id);
+    assert.equal(expiredRequest.response.status, 200);
+    const expiredApprove = await request('/api/admin/pin-recovery/' + expiredRequestId + '/approve', { method: 'POST', cookie: adminCookie, body: {} });
+    assert.equal(expiredApprove.response.status, 200);
+    const expiredMessages = [];
+    await processPinRecoveryMailQueue(async (message) => { expiredMessages.push(message); return { accepted: [message.to], rejected: [] }; });
+    const expiredPin = expiredMessages.find((message) => message.to === 'anna.expired@example.test').text.match(/Tymczasowy PIN:\s*(\d{12})/)?.[1];
+    await db.prepare("UPDATE pin_recovery_credentials SET expires_at_ms=? WHERE user_id=?").run(Date.now() - 1, expiredStudent);
+    const expiredLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-EXPIRED-001', pin: expiredPin },
+    });
+    assert.equal(expiredLogin.response.status, 401, 'PIN musi przestać działać po upływie zapisanego terminu.');
+    assert.equal((await db.prepare('SELECT status FROM pin_recovery_credentials WHERE user_id=?').get(expiredStudent)).status, 'expired');
+
+    // An administrator can immediately revoke an active temporary PIN and its sessions.
+    const cancelledStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Piotr Anulowany', '2B', 'piotr.cancelled@example.test', 'STU-CANCEL-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    await request('/api/recovery/manual-pin-request', { method: 'POST', body: { firstName: 'Piotr', lastName: 'Anulowany', className: '2B' } });
+    const cancelledRequestId = Number((await db.prepare('SELECT id FROM pin_recovery_requests WHERE user_id=? ORDER BY id DESC LIMIT 1').get(cancelledStudent)).id);
+    const cancelledApprove = await request('/api/admin/pin-recovery/' + cancelledRequestId + '/approve', { method: 'POST', cookie: adminCookie, body: {} });
+    assert.equal(cancelledApprove.response.status, 200);
+    const cancelledMessages = [];
+    await processPinRecoveryMailQueue(async (message) => { cancelledMessages.push(message); return { accepted: [message.to], rejected: [] }; });
+    const cancelledPin = cancelledMessages.find((message) => message.to === 'piotr.cancelled@example.test').text.match(/Tymczasowy PIN:\s*(\d{12})/)?.[1];
+    const cancelPin = await request('/api/admin/pin-recovery/' + cancelledRequestId + '/cancel', { method: 'POST', cookie: adminCookie, body: {} });
+    assert.equal(cancelPin.response.status, 200);
+    const cancelledLogin = await request('/api/login', {
+      method: 'POST', body: { role: 'student', identifier: 'STU-CANCEL-001', pin: cancelledPin },
+    });
+    assert.equal(cancelledLogin.response.status, 401, 'Unieważniony PIN nie może umożliwiać logowania.');
+
+    const resetWinner = { pin: '123456' };
     // Student-code reminders must resolve exactly one matching account.
     const uniqueCodeRecovery = await request('/api/recovery/forgot-student-code', {
       method: 'POST',
@@ -198,85 +371,6 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id IN (?,?) AND purpose='student_code'"
     ).get(duplicateCodeStudentA, duplicateCodeStudentB)).n);
     assert.equal(ambiguousCodeRecoveryEvents, 0, 'Niejednoznaczne dopasowanie nie może wysłać kodu żadnemu z kont.');
-
-    // Load test: 110 different students request a PIN reset from the same school-network IP.
-    // The route limiter must allow the whole cohort; durable queue entries must be created in PostgreSQL.
-    const bulkRecoveryStudentIds = [];
-    for (let index = 1; index <= 110; index += 1) {
-      const suffix = String(index).padStart(3, '0');
-      const info = await db.prepare(
-        "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
-      ).run('Uczeń obciążeniowy ' + suffix, '1B', 'bulk-' + suffix + '@example.test', 'STU-BULK-' + suffix, pinHash, Math.floor(Date.now() / 1000));
-      bulkRecoveryStudentIds.push(info.lastInsertRowid);
-    }
-    const bulkRecoveryRequests = await Promise.all(bulkRecoveryStudentIds.map((_, index) => {
-      const suffix = String(index + 1).padStart(3, '0');
-      return request('/api/recovery/forgot-pin', {
-        method: 'POST',
-        body: { role: 'student', email: 'bulk-' + suffix + '@example.test' },
-      });
-    }));
-    assert.equal(bulkRecoveryRequests.length, 110);
-    assert.ok(bulkRecoveryRequests.every((item) => item.response.status === 200),
-      'Wszystkie 110 zgłoszeń z jednego IP powinny przejść przez limit żądań.');
-    const bulkPlaceholders = bulkRecoveryStudentIds.map(() => '?').join(',');
-    const bulkQueueRows = await db.prepare(
-      'SELECT status,token_ciphertext,token_iv,token_tag,attempts FROM recovery_mail_queue WHERE user_id IN (' + bulkPlaceholders + ')'
-    ).all(...bulkRecoveryStudentIds);
-    assert.equal(bulkQueueRows.length, 110, 'Każdy uczeń powinien otrzymać osobny wpis w trwałej kolejce.');
-    assert.ok(bulkQueueRows.every((job) => job.status === 'queued' && job.token_ciphertext && job.token_iv && job.token_tag && Number(job.attempts) === 0),
-      'Nowe zgłoszenia powinny czekać w kolejce z zaszyfrowanym tokenem i bez prób wysyłki.');
-
-    // Run the real queue processor with a deterministic mail transport, not a live SMTP server.
-    const deliveredRecoveryMessages = [];
-    for (let batch = 0; batch < 20; batch += 1) {
-      await processRecoveryMailQueue(async (message) => { deliveredRecoveryMessages.push(message); });
-    }
-    assert.equal(deliveredRecoveryMessages.length, 111, 'Worker powinien dostarczyć wcześniejsze zgłoszenie i wszystkie 110 nowych wiadomości.');
-    const deliveredBulkRows = await db.prepare(
-      'SELECT status,token_ciphertext,attempts FROM recovery_mail_queue WHERE user_id IN (' + bulkPlaceholders + ')'
-    ).all(...bulkRecoveryStudentIds);
-    assert.equal(deliveredBulkRows.length, 110);
-    assert.ok(deliveredBulkRows.every((job) => job.status === 'sent' && job.token_ciphertext === null && Number(job.attempts) === 1),
-      'Po wysłaniu kolejka musi oznaczyć zadanie jako sent i usunąć szyfrogram tokenu.');
-    const sampleRecoveryMessage = deliveredRecoveryMessages.find((message) => message.to === 'bulk-001@example.test');
-    assert.ok(sampleRecoveryMessage, 'Worker powinien wysłać wiadomość na przypisany adres ucznia.');
-    const resetLink = sampleRecoveryMessage.text.slice(sampleRecoveryMessage.text.indexOf('http')).split('\n')[0].split(' ')[0];
-    assert.ok(resetLink, 'Wiadomość powinna zawierać link odzyskiwania.');
-    const deliveredToken = new URL(resetLink).searchParams.get('reset');
-    assert.ok(deliveredToken, 'Link powinien zawierać token odzyskiwania.');
-    assert.match(deliveredToken, /^[A-Za-z0-9_-]{32,100}$/, 'Token w wysłanym linku powinien zachować format tokenu jednorazowego.');
-    const storedDeliveredToken = await db.prepare('SELECT user_id FROM recovery_tokens WHERE token_hash=?').get(crypto.createHash('sha256').update(deliveredToken).digest('hex'));
-    assert.equal(Number(storedDeliveredToken?.user_id), Number(bulkRecoveryStudentIds[0]), 'Token z e-maila musi być powiązany dokładnie z kontem adresata.');
-    const deliveredReset = await request('/api/recovery/reset-pin', {
-      method: 'POST',
-      body: { token: deliveredToken, pin: '357951' },
-    });
-    assert.equal(deliveredReset.response.status, 200, 'Token z wysłanej wiadomości powinien umożliwiać jednorazową zmianę PIN-u.');
-
-    // A transient mail-provider error must leave a job queued for retry, not silently discard it.
-    const retryStudent = (await db.prepare(
-      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
-    ).run('Uczeń testu ponowień', '1B', 'retry-student@example.test', 'STU-RETRY-001', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
-    const retryRequest = await request('/api/recovery/forgot-pin', {
-      method: 'POST',
-      body: { role: 'student', email: 'retry-student@example.test' },
-    });
-    assert.equal(retryRequest.response.status, 200);
-    await processRecoveryMailQueue(async () => { throw new Error('Temporary SMTP outage'); });
-    let retryJob = await db.prepare('SELECT id,status,attempts FROM recovery_mail_queue WHERE user_id=?').get(retryStudent);
-    assert.equal(retryJob.status, 'queued', 'Przejściowy błąd SMTP powinien pozostawić zadanie w kolejce.');
-    assert.equal(Number(retryJob.attempts), 1, 'Worker powinien odnotować pierwszą próbę wysyłki.');
-    await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?')
-      .run(Math.floor(Date.now() / 1000) - 1, retryJob.id);
-    let retriedMessageCount = 0;
-    await processRecoveryMailQueue(async () => { retriedMessageCount += 1; });
-    retryJob = await db.prepare('SELECT status,attempts,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(retryJob.id);
-    assert.equal(retriedMessageCount, 1, 'Worker powinien ponowić próbę po udostępnieniu zadania.');
-    assert.equal(retryJob.status, 'sent', 'Ponowiona wiadomość powinna zostać oznaczona jako wysłana.');
-    assert.equal(Number(retryJob.attempts), 2, 'Licznik prób powinien uwzględnić ponowienie.');
-    assert.equal(retryJob.token_ciphertext, null, 'Po udanym ponowieniu szyfrogram tokenu musi zostać usunięty.');
-
     // A queued email must be dropped if its bearer token was revoked before the worker sends it.
     const invalidatedQueueStudent = (await db.prepare(
       "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
@@ -294,7 +388,73 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(invalidatedQueueRow.token_iv, null);
     assert.equal(invalidatedQueueRow.token_tag, null);
 
+    // Legacy administrator-reset queue: SMTP configuration failures must not consume the six delivery attempts.
+    const authRetryJob = await queuePinResetForTest(adminId, 'admin@example.test');
+    const capturedQueueErrors = [];
+    const originalConsoleError = console.error;
+    console.error = (...args) => { capturedQueueErrors.push(args.join(' ')); };
+    try {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, authRetryJob.jobId);
+        await processRecoveryMailQueue(async () => {
+          throw Object.assign(new Error('Invalid login: 535-5.7.8 Username and Password not accepted.'), { code: 'EAUTH', responseCode: 535 });
+        });
+      }
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, authRetryJob.jobId);
+        await processRecoveryMailQueue(async () => {
+          throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+        });
+      }
+    } finally {
+      console.error = originalConsoleError;
+    }
+    const authRetryRow = await db.prepare('SELECT status,attempts,last_error,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(authRetryJob.jobId);
+    assert.equal(authRetryRow.status, 'queued', 'Błędy EAUTH/535 i połączenia nie mogą trwale zakończyć starszego zadania SMTP.');
+    assert.ok(Number(authRetryRow.attempts) >= 16, 'Test powinien przekroczyć sześć prób dla błędów konfiguracyjnych.');
+    assert.equal(authRetryRow.last_error, 'SMTP_CONNECTION_FAILED');
+    assert.ok(authRetryRow.token_ciphertext, 'Zaszyfrowany token musi pozostać możliwy do ponowienia przed wygaśnięciem.');
+    assert.ok(!capturedQueueErrors.some((line) => line.includes(authRetryJob.rawToken)), 'Surowy token resetujący nie może trafiać do logów.');
+    await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, authRetryJob.jobId);
+    await processRecoveryMailQueue(async (message) => ({ accepted: [message.to], rejected: [] }));
+    const deliveredAuthRetryRow = await db.prepare('SELECT status,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(authRetryJob.jobId);
+    assert.equal(deliveredAuthRetryRow.status, 'sent', 'Starsza kolejka powinna wysłać wiadomość po naprawieniu konfiguracji SMTP.');
+    assert.equal(deliveredAuthRetryRow.token_ciphertext, null, 'Po wysyłce szyfrogram tokenu musi zostać wyczyszczony.');
 
+    // Permanent recipient rejection continues to use the normal six-attempt limit.
+    const recipientRetryJob = await queuePinResetForTest(adminId, 'admin@example.test');
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, recipientRetryJob.jobId);
+      await processRecoveryMailQueue(async () => {
+        throw Object.assign(new Error('All recipients were rejected'), { code: 'EENVELOPE', responseCode: 550 });
+      });
+    }
+    const recipientRetryRow = await db.prepare('SELECT status,attempts,last_error,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(recipientRetryJob.jobId);
+    assert.equal(recipientRetryRow.status, 'failed');
+    assert.equal(Number(recipientRetryRow.attempts), 6);
+    assert.equal(recipientRetryRow.last_error, 'SMTP_RECIPIENT_REJECTED');
+    assert.equal(recipientRetryRow.token_ciphertext, null);
+
+    // Nodemailer may resolve when a recipient is listed as rejected; do not mark that job sent.
+    const rejectedInfoJob = await queuePinResetForTest(adminId, 'admin@example.test');
+    await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, rejectedInfoJob.jobId);
+    await processRecoveryMailQueue(async (message) => ({ accepted: [], rejected: [message.to] }));
+    const rejectedInfoRow = await db.prepare('SELECT status,attempts,last_error,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(rejectedInfoJob.jobId);
+    assert.equal(rejectedInfoRow.status, 'queued', 'Odrzucony odbiorca w odpowiedzi Nodemailera nie może zostać oznaczony jako wysłany.');
+    assert.equal(Number(rejectedInfoRow.attempts), 1);
+    assert.equal(rejectedInfoRow.last_error, 'SMTP_RECIPIENT_NOT_ACCEPTED');
+    assert.ok(rejectedInfoRow.token_ciphertext, 'Token musi pozostać zaszyfrowany do kolejnej próby.');
+
+    // Expired legacy queue jobs are terminal and their encrypted bearer material is cleared.
+    const expiredLegacyJob = await queuePinResetForTest(adminId, 'admin@example.test');
+    await db.prepare('UPDATE recovery_mail_queue SET expires_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) - 1, expiredLegacyJob.jobId);
+    await processRecoveryMailQueue(async () => { throw new Error('Expired job must not be sent'); });
+    const expiredLegacyRow = await db.prepare('SELECT status,last_error,token_ciphertext,token_iv,token_tag FROM recovery_mail_queue WHERE id=?').get(expiredLegacyJob.jobId);
+    assert.equal(expiredLegacyRow.status, 'failed');
+    assert.equal(expiredLegacyRow.last_error, 'mail_queue_expired');
+    assert.equal(expiredLegacyRow.token_ciphertext, null);
+    assert.equal(expiredLegacyRow.token_iv, null);
+    assert.equal(expiredLegacyRow.token_tag, null);
 
 
     // The same activated student account must accept either the school-issued code or its linked email.
@@ -662,21 +822,17 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(deactivatedSession.response.status, 401, 'Dezaktywacja konta musi odebrać dostęp istniejącym sesjom.');
 
 
-    // Two simultaneous requests using one reset token must result in exactly one successful reset.
+    // Legacy automated PIN-reset tokens are rejected; student recovery must use administrator approval.
     const rawResetToken = crypto.randomBytes(32).toString('base64url');
     const tokenHash = crypto.createHash('sha256').update(rawResetToken).digest('hex');
     await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
       .run(tokenHash, studentA, Math.floor(Date.now() / 1000) + 1800);
-    const resetAttempts = await Promise.all([
-      request('/api/recovery/reset-pin', { method: 'POST', body: { token: rawResetToken, pin: '135790' } })
-        .then((result) => ({ ...result, pin: '135790' })),
-      request('/api/recovery/reset-pin', { method: 'POST', body: { token: rawResetToken, pin: '246810' } })
-        .then((result) => ({ ...result, pin: '246810' })),
-    ]);
-    assert.deepEqual(resetAttempts.map((item) => item.response.status).sort(), [200, 400], 'Jednorazowy token resetowania PIN-u może zostać wykorzystany tylko raz.');
-    const resetWinner = resetAttempts.find((item) => item.response.status === 200);
-    const resetAccount = await db.prepare('SELECT pin_hash FROM users WHERE id=?').get(studentA);
-    assert.equal(bcrypt.compareSync(resetWinner.pin, resetAccount.pin_hash), true, 'Zapisany PIN musi pochodzić z jedynego udanego resetu.');
+    const retiredStudentReset = await request('/api/recovery/reset-pin', {
+      method: 'POST', body: { token: rawResetToken, pin: '135790' },
+    });
+    assert.equal(retiredStudentReset.response.status, 400, 'Automatyczny link resetujący PIN ucznia powinien zostać wycofany.');
+    const untouchedStudentA = await db.prepare('SELECT pin_hash FROM users WHERE id=?').get(studentA);
+    assert.equal(bcrypt.compareSync('123456', untouchedStudentA.pin_hash), true, 'Odrzucony stary token nie może zmienić PIN-u ucznia.');
 
     // An administrator PIN reset must invalidate active sessions and outstanding email reset links.
     const oldStudentBRecoveryToken = crypto.randomBytes(32).toString('base64url');
@@ -743,7 +899,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     // Reversible archive: preserve submitted data, hide archived objects from students,
     // reject student actions while archived, and allow the administrator to restore them.
     // The earlier PIN-reset test deliberately revoked studentCookieA.
-    // Authenticate again with the new PIN returned by the successful one-time reset.
+    // Authenticate with the unchanged personal PIN; legacy student reset links are disabled.
     const archiveStudentLogin = await request('/api/login', {
       method: 'POST',
       body: { role: 'student', code: 'STU-TEST-001', pin: resetWinner.pin },
