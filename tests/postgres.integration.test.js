@@ -17,7 +17,6 @@ const bcrypt = require('bcryptjs');
 const { test } = require('node:test');
 const db = require('../db');
 const { app, processRecoveryMailQueue } = require('../server');
-const { generateTotp } = require('../lib/admin-mfa');
 
 test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapisy', async () => {
   assert.equal(db.isPostgres, true, 'Test musi działać na PostgreSQL, a nie na lokalnym SQLite.');
@@ -75,7 +74,6 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       return { response, data };
     }
 
-    let adminRecoveryCodes = [];
     async function login(role, identifier) {
       const body = role === 'admin'
         ? { role, email: identifier, pin: '123456' }
@@ -83,23 +81,14 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       const initial = await request('/api/login', { method: 'POST', body });
       assert.equal(initial.response.status, 200, `Logowanie ${role} powinno się udać: ${JSON.stringify(initial.data)}`);
 
-      let result = initial;
       if (role === 'admin') {
-        const code = initial.data.mfaSetupRequired
-          ? generateTotp(initial.data.totpSecret)
-          : adminRecoveryCodes.shift();
-        assert.ok(code, 'Logowanie administratora musi wymagać konfiguracji lub weryfikacji MFA.');
-        const verified = await request('/api/login/mfa', {
-          method: 'POST',
-          body: { challengeToken: initial.data.challengeToken, code },
-        });
-        assert.equal(verified.response.status, 200, `MFA administratora powinno przejść: ${JSON.stringify(verified.data)}`);
-        if (Array.isArray(verified.data.recoveryCodes)) adminRecoveryCodes = verified.data.recoveryCodes;
-        result = verified;
+        assert.equal(initial.data.mfaSetupRequired, undefined, 'pierwsze logowanie administratora nie może wymagać konfiguracji TOTP');
+        assert.equal(initial.data.mfaRequired, undefined, 'logowanie administratora nie może wymagać drugiego składnika');
+        assert.equal(initial.data.user.role, 'admin');
       }
 
-      const setCookie = result.response.headers.get('set-cookie');
-      assert.ok(setCookie, 'Serwer powinien wystawić cookie sesyjne dopiero po weryfikacji.');
+      const setCookie = initial.response.headers.get('set-cookie');
+      assert.ok(setCookie, 'Serwer powinien wystawić cookie sesyjne bez dodatkowego etapu.');
       return setCookie.split(';', 1)[0];
     }
 
@@ -126,51 +115,28 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     }
 
     let adminCookie = await login('admin', 'ADMIN@EXAMPLE.TEST');
-    assert.equal(adminRecoveryCodes.length, 10, 'Pierwsza konfiguracja MFA powinna zwrócić 10 jednorazowych kodów awaryjnych.');
+    const adminState = await request('/api/state', { cookie: adminCookie });
+    assert.equal(adminState.response.status, 200, 'administrator should access the workspace immediately after e-mail and PIN');
 
-    const mfaStatus = await request('/api/admin/mfa/status', { cookie: adminCookie });
-    assert.equal(mfaStatus.response.status, 200);
-    assert.equal(mfaStatus.data.enabled, true);
-    assert.equal(mfaStatus.data.recoveryCodesRemaining, 10);
+    // Previous MFA endpoints are retired; administrator login is intentionally one step.
+    const retiredMfaStatus = await request('/api/admin/mfa/status', { cookie: adminCookie });
+    assert.equal(retiredMfaStatus.response.status, 404, 'admin MFA management endpoint must be retired');
+    const retiredMfaLogin = await request('/api/login/mfa', { method: 'POST', body: {} });
+    assert.equal(retiredMfaLogin.response.status, 404, 'admin second-factor login endpoint must be retired');
 
-    // The admin cannot reuse the same recovery code twice. Admin sessions remain short-lived
-    // even if a client submits the student-only rememberMe flag.
+    // Administrator sessions remain short-lived even if a client submits the student-only rememberMe flag.
     const adminLogout = await request('/api/logout', { method: 'POST', cookie: adminCookie, body: {} });
     assert.equal(adminLogout.response.status, 200);
-    const mfaChallenge = await request('/api/login', {
+    const directAdminLogin = await request('/api/login', {
       method: 'POST',
       body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456', rememberMe: true },
     });
-    assert.equal(mfaChallenge.response.status, 200);
-    assert.equal(mfaChallenge.data.mfaRequired, true);
-    const backupCode = adminRecoveryCodes[0];
-    const backupLogin = await request('/api/login/mfa', {
-      method: 'POST',
-      body: { challengeToken: mfaChallenge.data.challengeToken, code: backupCode },
-    });
-    assert.equal(backupLogin.response.status, 200);
-    assert.equal(backupLogin.data.recoveryCodeUsed, true);
-    assert.equal(backupLogin.response.headers.get('set-cookie').includes('Max-Age='), false,
+    assert.equal(directAdminLogin.response.status, 200);
+    assert.equal(directAdminLogin.data.mfaSetupRequired, undefined);
+    assert.equal(directAdminLogin.data.mfaRequired, undefined);
+    assert.equal(directAdminLogin.response.headers.get('set-cookie').includes('Max-Age='), false,
       'Sesja administratora nie może być utrwalona przez rememberMe.');
-
-    await request('/api/logout', { method: 'POST', cookie: backupLogin.response.headers.get('set-cookie').split(';',1)[0], body: {} });
-    const replayChallenge = await request('/api/login', {
-      method: 'POST',
-      body: { role: 'admin', email: 'ADMIN@EXAMPLE.TEST', pin: '123456' },
-    });
-    assert.equal(replayChallenge.data.mfaRequired, true);
-    const replayedBackup = await request('/api/login/mfa', {
-      method: 'POST',
-      body: { challengeToken: replayChallenge.data.challengeToken, code: backupCode },
-    });
-    assert.equal(replayedBackup.response.status, 401, 'Zużyty kod awaryjny nie może ponownie uwierzytelnić administratora.');
-    const secondBackup = await request('/api/login/mfa', {
-      method: 'POST',
-      body: { challengeToken: replayChallenge.data.challengeToken, code: adminRecoveryCodes[1] },
-    });
-    assert.equal(secondBackup.response.status, 200, 'Drugi kod awaryjny powinien pozostać dostępny.');
-    assert.equal(secondBackup.data.recoveryCodeUsed, true);
-    adminCookie = secondBackup.response.headers.get('set-cookie').split(';',1)[0];
+    adminCookie = directAdminLogin.response.headers.get('set-cookie').split(';', 1)[0];
     const legacyAdminLogin = await request('/api/login', {
       method: 'POST',
       body: { role: 'admin', code: 'ADM-TEST-001', pin: '123456' },
@@ -426,6 +392,20 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(String(ordinaryVoteRow.user_id), String(studentB), 'Ankieta zwykła może zachować identyfikację głosującego.');
     const ordinaryVoteMark = await db.prepare('SELECT created_at FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(ordinarySurvey.data.id, studentB);
     assert.ok(Number(ordinaryVoteMark.created_at) > 0, 'Ankieta zwykła zachowuje znacznik czasu udziału.');
+
+    const invalidCalendarDate = await request('/api/admin/events', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { title: 'Nieprawidłowa data', date: '2026-02-30', time: '15:00', place: 'Aula' },
+    });
+    assert.equal(invalidCalendarDate.response.status, 400, 'Nieistniejąca data kalendarzowa musi zostać odrzucona.');
+
+    const invalidClockTime = await request('/api/admin/events', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { title: 'Nieprawidłowa godzina', date: '2026-11-20', time: '24:00', place: 'Aula' },
+    });
+    assert.equal(invalidClockTime.response.status, 400, 'Godzina spoza zakresu 00:00–23:59 musi zostać odrzucona.');
 
     const event = await request('/api/admin/events', {
       method: 'POST',
@@ -890,6 +870,87 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       'Przywrócona ankieta powinna wrócić do widoku ucznia.');
     assert.ok(restoredStudentState.data.events.some(item => Number(item.id) === Number(archiveEventId)),
       'Przywrócone wydarzenie powinno wrócić do widoku ucznia.');
+
+    // Account existence must not be disclosed by the login response.
+    const pendingStudentCode = 'STU-PENDING-CHECK-001';
+    await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)"
+    ).run('Uczeń nieaktywny test', '1C', null, pendingStudentCode, pinHash);
+    const pendingAccountLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: pendingStudentCode, pin: '123456' },
+    });
+    const unknownAccountLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: 'STU-DOES-NOT-EXIST-001', pin: '123456' },
+    });
+    const lockedStudentCode = 'STU-LOCKED-CHECK-001';
+    await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Uczeń zablokowany test', '1C', null, lockedStudentCode, pinHash, Math.floor(Date.now() / 1000));
+    await db.prepare('UPDATE users SET locked_until=? WHERE login_code=?')
+      .run(Math.floor(Date.now() / 1000) + 600, lockedStudentCode);
+    const lockedAccountLogin = await request('/api/login', {
+      method: 'POST',
+      body: { role: 'student', identifier: lockedStudentCode, pin: '123456' },
+    });
+    assert.equal(pendingAccountLogin.response.status, 401);
+    assert.equal(unknownAccountLogin.response.status, 401);
+    assert.equal(lockedAccountLogin.response.status, 401);
+    assert.deepEqual(pendingAccountLogin.data, unknownAccountLogin.data,
+      'Konto nieaktywowane i nieistniejące muszą zwracać identyczną odpowiedź.');
+    assert.deepEqual(lockedAccountLogin.data, unknownAccountLogin.data,
+      'Konto zablokowane i nieistniejące muszą zwracać identyczną odpowiedź.');
+
+    // A real school network can put the whole cohort behind one IP.
+    // Use the production bcrypt cost to keep this a meaningful capacity test.
+    const cohortPinHash = await new Promise((resolve, reject) => {
+      bcrypt.hash('123456', 12, (error, hash) => error ? reject(error) : resolve(hash));
+    });
+    // 110 accounts use one shared source IP in 11 waves of 10 realistic requests.
+    // The test validates cohort traffic, while respecting the small PostgreSQL pool.
+    const loginCohort = [];
+    for (let index = 1; index <= 110; index += 1) {
+      const suffix = String(index).padStart(3, '0');
+      const code = 'STU-LOGIN-BURST-' + suffix;
+      await db.prepare(
+        "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+      ).run('Uczeń logowania testowego ' + suffix, '1B', 'login-burst-' + suffix + '@example.test', code, cohortPinHash, Math.floor(Date.now() / 1000));
+      loginCohort.push(code);
+    }
+    const cohortLoginResponses = [];
+    for (let offset = 0; offset < loginCohort.length; offset += 10) {
+      const batch = loginCohort.slice(offset, offset + 10);
+      cohortLoginResponses.push(...await Promise.all(batch.map((code) => request('/api/login', {
+        method: 'POST',
+        body: { role: 'student', identifier: code, pin: '123456' },
+      }))));
+    }
+    assert.equal(cohortLoginResponses.length, 110);
+    assert.ok(cohortLoginResponses.every((item) => item.response.status === 200),
+      'Wszystkie 110 poprawnych logowań z jednego IP muszą przejść bez odpowiedzi 429.');
+
+    // The same shared-IP condition must permit 110 first-time activations in controlled waves.
+    const registrationCohort = [];
+    for (let index = 1; index <= 110; index += 1) {
+      const suffix = String(index).padStart(3, '0');
+      const code = 'STU-REGISTER-BURST-' + suffix;
+      await db.prepare(
+        "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)"
+      ).run('Uczeń aktywacji testowej ' + suffix, '1B', null, code, pinHash);
+      registrationCohort.push({ code, email: 'register-burst-' + suffix + '@example.test' });
+    }
+    const cohortRegistrationResponses = [];
+    for (let offset = 0; offset < registrationCohort.length; offset += 10) {
+      const batch = registrationCohort.slice(offset, offset + 10);
+      cohortRegistrationResponses.push(...await Promise.all(batch.map(({ code, email }) => request('/api/register-student', {
+        method: 'POST',
+        body: { code, pin: '654321', email, emailConfirm: email },
+      }))));
+    }
+    assert.equal(cohortRegistrationResponses.length, 110);
+    assert.ok(cohortRegistrationResponses.every((item) => item.response.status === 201),
+      'Wszystkie 110 poprawnych aktywacji z jednego IP muszą przejść bez odpowiedzi 429.');
 
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));

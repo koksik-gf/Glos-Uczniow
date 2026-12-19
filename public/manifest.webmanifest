@@ -1,0 +1,41 @@
+{
+  "id": "/",
+  "name": "Głos Uczniów — SLO7",
+  "short_name": "Głos Uczniów",
+  "description": "Szkolna platforma SLO7 do ankiet, wydarzeń, pomysłów i informacji zwrotnej.",
+  "lang": "pl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#f6f6f4",
+  "theme_color": "#b5121b",
+  "categories": [
+    "education",
+    "social"
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

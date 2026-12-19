@@ -133,6 +133,7 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 - Dla wcześniejszego HEAD `83d52c01ce3d19b9dafe0ecdff70e1041f4202b3` workflow PR PostgreSQL, bootstrap administratora i workflow push zakończyły się **success** (uruchomienia historyczne: 45059974539, 45059974583 i 45059969300).
 - Dla wcześniejszego kodowego HEAD `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` workflow PostgreSQL i bootstrap administratora zakończyły się **success** (run 45189148149 i 45189148037).
 - Dla kodowego commita `6633733bc603b1e8b7a813c5eccd9529985baaf9` oba workflowy zakończyły się **success**: PostgreSQL integration (run `45875575237`) i admin bootstrap (run `45875575223`). Job PostgreSQL przeszedł raport podatności (0 podatności w raporcie tego uruchomienia), testy składni/integracji z PostgreSQL i build obrazu Docker; job bootstrap przeszedł test utworzenia i ochrony istniejącego administratora. To są wyniki dla kodowego commita, nie test ręczny całej aplikacji.
+- Dla aktualnego kodowego HEAD `9e275babde36a6faa58e147b74ebb1f49bb940e8` workflow PostgreSQL (run `46185822649`) zakończył się **success** 28.11.2026: instalacja zależności, raport podatności i próg wysokich podatności, testy składni/integracji PostgreSQL oraz build produkcyjnego obrazu Docker przeszły. To wynik testów kodu w PR #10; nie jest testem wdrożonej usługi ani ręcznego logowania w przeglądarce.
 - Pakiet MFA/Brevo wdrożono na staging 26.11.2026: deploy `dep-dc47jih7lnhs73fkkn90`, status `live`, wdrożony commit `041c2ca4aaea977d4a1ee1ce55ddebdc45cc9771` (kod MFA/Brevo pochodzi z `6633733bc603b1e8b7a813c5eccd9529985baaf9`). Start serwera i `db.init()` są potwierdzone logami. Późniejszy `SIGTERM` po ok. 15 minutach bez zarejestrowanych żądań jest zgodny z polityką usypiania Free; nie znaleziono zdarzenia `server_failed` ani `server_restarted`. Ścieżka health check `/api/health` jest ustawiona, ale bezpośredni GET i zachowanie w przeglądarce nie zostały potwierdzone. Nie znaleziono request-logów potwierdzających ręczne testy po wdrożeniu.
 - Poprzedni deploy z 23.11 (`dep-dc25tk4s728c73aaq150`) dotyczył wcześniejszego kodu i został zastąpiony 26.11 nowym wdrożeniem. Nie należy traktować historycznego wyniku health check z 23.11 jako testu aktualnego pakietu MFA/Brevo.
 - Testy CI korzystają z odizolowanego PostgreSQL 16 i nie są testem połączenia ani odtworzenia danych z bazy Render. Wykonany lokalny test archiwum opisano w sekcji 1.
@@ -142,9 +143,103 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 1. Wszystkie nowe testy CI przechodzą na aktualnym HEAD.
 2. Model „ograniczonego powiązania” i komunikaty dla uczniów zostają zatwierdzone przez szkołę/IOD; interfejs nie składa silniejszej obietnicy niż rzeczywiste właściwości systemu.
 3. Szkoła zatwierdza harmonogram retencji, usuwanie/anonimizację, informację o przetwarzaniu, wyjątki, retencję backupów i właściciela procesu.
-4. Kod TOTP MFA administratora jest zaimplementowany, CI zaliczone i commit jest `live` na staging; pozostało interaktywne pierwsze logowanie administratora, zapis kodów awaryjnych i potwierdzenie ponownego logowania.
+4. Po rezygnacji z TOTP wymagany jest odbiór nowego modelu logowania e-mail + hasło na staging, sprawdzenie usuwania starych rekordów MFA po pierwszym poprawnym logowaniu oraz akceptacja niższego poziomu ochrony przez szkołę.
 5. CSP Report-Only jest aktywne na gałęzi migracyjnej; tryb egzekwowania pozostaje otwarty do czasu refaktoryzacji inline JavaScript i obsługi zdarzeń.
 6. Rzeczywisty backup i test lokalnego odtworzenia są udokumentowane; staging deploy i health check `/api/health` przeszły 23.11.2026. Nadal wymagany jest interaktywny test logowania administratora w przeglądarce.
 7. Brevo HTTPS transport jest zaimplementowany i testowany jednostkowo; pozostało ustawić klucz API oraz zweryfikowany adres nadawcy w Render, sprawdzić recoveryEmailConfigured=true i wykonać rzeczywisty test wysłania/resetu na koncie testowym.
 
 **Wniosek:** kod zawiera solidne mechanizmy uwierzytelniania, kontroli ról, transakcji i ochrony sesji, ale przed przekazaniem aplikacji uczniom pozostają istotne kwestie prywatności i operacyjnego bezpieczeństwa. PR nr 7 nie powinien być scalany do `main`, dopóki kryteria powyżej nie zostaną spełnione i zatwierdzone.
+
+
+## 7. Zmiana modelu logowania administratora — 28.11.2026
+
+W gałęzi `feat/pwa-installability` aktualizowana jest ścieżka uwierzytelniania administratora:
+
+- **Administrator:** e-mail + hasło do konta, jeden ekran i jedno wysłanie formularza. Brak enrolmentu TOTP, kodu z aplikacji uwierzytelniającej oraz kodów awaryjnych.
+- **Uczeń:** bez zmian — kod ucznia lub przypisany e-mail oraz numeryczny PIN.
+- Po 5 błędnych próbach konto jest blokowane na 15 minut; sesja administratora wygasa maksymalnie po 12 godzinach i nie obsługuje długiej opcji „Pamiętaj mnie”.
+- Nowe hasło administratora ma 12–128 znaków. Jest przechowywane jako hash bcrypt w historycznej kolumnie `pin_hash`; jawne hasło nie jest zapisywane.
+- Odzyskiwanie przez e-mail dobiera procedurę do roli: administrator ustawia nowe hasło, uczeń nowy PIN. Link jest jednorazowy i ważny 30 minut.
+- Po pierwszym poprawnym logowaniu administratora w nowej wersji usuwane są stare sekrety TOTP, oczekujące wyzwania oraz kody awaryjne. Nie oznacza to czyszczenia tabel historycznych poza kontem, które zalogowało się poprawnie.
+- Zgodność migracyjna zachowuje starsze wartości `BOOTSTRAP_ADMIN_PIN` / `BOOTSTRAP_ADMIN_PIN_HASH`, aby nie blokować istniejących wdrożeń. Dla nowych haseł używa się `BOOTSTRAP_ADMIN_PASSWORD`; kontrolowana rotacja wymaga `ADMIN_CREDENTIALS_RESET_ID`.
+
+**Ocena ryzyka:** e-mail + hasło to pojedynczy składnik uwierzytelniania (wiedza o haśle), a nie MFA. Wybór upraszcza logowanie, ale zmniejsza ochronę względem dwóch niezależnych składników. Kompensujące zabezpieczenia to unikalne, długie hasło, bcrypt, limit prób, blokada konta i ograniczona sesja. Szkoła / osoba odpowiedzialna za bezpieczeństwo powinna świadomie zaakceptować tę zmianę.
+
+**Status wdrożenia:** implementacja jest w PR #10 na gałęzi `feat/pwa-installability`. Nie jest to dowód, że zmiana działa na aktualnym stagingu. Do czasu oddzielnej akceptacji i wdrożenia staging może nadal wyświetlać poprzedni ekran TOTP.
+
+## 8. Weryfikacja zmian logowania
+
+Po zatwierdzeniu i wdrożeniu wymagane jest sprawdzenie na stagingu:
+1. Administrator loguje się istniejącym, kontrolowanie zaktualizowanym hasłem i trafia bezpośrednio do panelu bez TOTP.
+2. Uczeń nadal loguje się kodem / e-mailem oraz PIN-em.
+3. Nieudane logowanie uruchamia blokadę po pięciu próbach, a sesja administratora nie przekracza 12 godzin.
+4. Odzyskiwanie hasła administratora i PIN-u ucznia przechodzi pełny test dostarczenia e-maila i użycia jednorazowego linku.
+5. Po poprawnym logowaniu administratora nie pojawia się ponownie żaden monit TOTP, a przypisane stare rekordy MFA zostały usunięte.
+
+Testy CI nie zastępują ręcznego odbioru w przeglądarce oraz na telefonach.
+
+
+## 9. Aktualizacja audytu — 29.11.2026
+
+Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują stan sprawdzony na stagingu, a nie produkcyjną zgodę na uruchomienie.
+
+### 9.1. Identyfikacja wersji
+
+- Repozytorium: `koksik-gf/Glos-Uczniow`.
+- Gałąź staging: `feat/postgres-backend-migration`.
+- Commit bazowy audytu: `95ca005fad3fa5388647c0b43f4bc602948dfef3`; aktualny kodowy HEAD i wdrożony staging: `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`.
+- Usługa: `glos-uczniow-staging`, ID `srv-dbrj47t6e07s73bsl96g`.
+- Aktualny deploy: `dep-dc62pgd6e07s73ckgm40`, status `live`, uruchomiony 29.11.2026 o 13:47 UTC na commicie `fd4cc7b`.
+- Auto-deploy stagingu jest wyłączony; zmiany na branchu nie są publikowane automatycznie.
+- Baza `dpg-dbrj0mtbedkc73dopnk0-a`: PostgreSQL 16, status `available`, plan `0.1c-256mb`, 1 GB dysku, allowlista IP pusta. Nie została otwarta na publiczne połączenia.
+
+### 9.2. Uwierzytelnianie i limity
+
+- Bieżący staging używa logowania administratora e-mailem i hasłem bez drugiego składnika TOTP/MFA. Zmiana z 28.11. zastąpiła wcześniejszy przepływ TOTP; wzmianki w sekcjach 1 i 2 o wdrożonym pakiecie MFA z 26.11 opisują stan historyczny, nie obecny.
+- Uczniowie logują się kodem lub przypisanym adresem e-mail oraz PIN-em.
+- Backend utrzymuje blokadę konta po 5 błędnych próbach na 15 minut.
+- W bazowym commicie `95ca005` limity IP wynosiły 30 logowań i 8 aktywacji na 15 minut i liczyły również sukcesy. W aktualnym stagingu (commit `fd4cc7b`; limit wprowadzono w commicie `340bf0b`) limity wynoszą 150 nieudanych żądań na 15 minut; prawidłowe próby są pomijane przez `skipSuccessfulRequests`.
+- Ochrona konta nadal blokuje po 5 błędach na 15 minut. Odpowiedzi dla nieznanego, nieaktywowanego, zablokowanego i błędnego poświadczenia są ujednolicone; dla odrzuconych kont wykonywany jest dummy bcrypt compare o tym samym koszcie, aby ograniczyć timing-based enumeration.
+- Limiter IP jest pamięciowy i nie współdzieli stanu pomiędzy instancjami; przed skalowaniem potrzebny będzie wspólny store (np. Redis/Valkey). Obecnie usługa ma jedną instancję.
+- Test 110 kont logujących się i 110 kont aktywowanych z jednego IP przeszedł w 11 falach po 10. Nie potwierdza 110 jednoczesnych transakcji.
+- Logowanie e-mail + hasło nie jest MFA i wymaga świadomej akceptacji szkoły.
+
+### 9.3. Hosting, health check i poczta
+
+- Usługa web staging ma plan obliczeniowy `free`, jedną instancję i automatyczne usypianie. Nie jest odpowiednia do publicznego działania dla całej szkoły.
+- PostgreSQL ma osobny plan płatny `0.1c-256mb`; nie należy mylić go z planem usługi web. Nie zmieniano planów ani kosztów.
+- W sprawdzonym zakresie logów Render nie znaleziono żądań HTTP 500/502/503. Powtarzające się wpisy `npm error signal SIGTERM` występowały przy zakończeniu instancji po deployach/bezczynności; sam wpis nie dowodzi błędu aplikacji.
+- Po deployu `dep-dc62pgd6e07s73ckgm40` Render potwierdził `deploy_ended: succeeded`, a log aplikacji potwierdził udany start po inicjalizacji bazy i nasłuch na porcie 10000. Kod `db.init()` wykonuje inicjalizację schematu i `SELECT 1` przed nasłuchem serwera; to potwierdza udany startup z bazą, ale nie jest tym samym co ręczne pobranie odpowiedzi JSON z `/api/health`.
+- Bezpośredni GET `/api/health` nie został potwierdzony przez narzędzia audytowe (publiczny URL nie był osiągalny w podglądzie web); brak request-logu dla tego endpointu. W dniu odbioru należy wykonać ręczny smoke test.
+- Zewnętrzny read-only query do PostgreSQL został zablokowany przez pustą allowlistę IP. To bezpieczne ustawienie; nie otwierać bazy do `0.0.0.0/0`.
+- Log startowy z 29.11.2026 nadal zgłasza `[recovery.mail] configured: no`. Brevo HTTPS transport jest zaimplementowany, ale klucz API i nadawca nie zostały skonfigurowane; rzeczywista dostawa e-mail i reset PIN-u/hasła nie są potwierdzone.
+
+### 9.4. Kopia zapasowa
+
+- 22.11.2026 zaliczono lokalne odtworzenie archiwum `pg_dump` do osobnej, pustej bazy PostgreSQL 16: suma SHA-256 poprawna, `pg_restore` zakończony kodem 0, 19/19 tabel.
+- W trakcie audytu 29.11.2026 nie wykonano nowej kopii z Render ani świeżego odtworzenia; test z 22.11. jest dowodem historycznym, nie świeżym backupem.
+- Nie otwierano allowlisty bazy do `0.0.0.0/0`; baza pozostała niepubliczna.
+
+### 9.5. PWA, CSP i prywatność
+
+- Manifest, ikony, service worker i test automatyczny PWA istnieją w repozytorium. Service worker nie cache'uje API, sesji ani danych uczniów; moduły wymagają internetu.
+- CI nie zastępuje testu instalacji na fizycznym iPhonie ani Androidzie. Takiego testu nie wykonano podczas audytu.
+- CSP w aktualnej gałęzi pozostaje `Report-Only` i nadal dopuszcza `'unsafe-inline'`; nie jest egzekwowaną ochroną przed XSS. PR #9 z odbiornikiem raportów CSP pozostaje oddzielnym Draft PR i nie jest częścią potwierdzonego stagingu.
+- Projekt retencji i model ograniczonego powiązania ankiet nadal nie są zatwierdzone przez szkołę/IOD. Treść odpowiedzi i osobny znacznik udziału mogą umożliwić wnioskowanie o autorze; nie wolno obiecywać pełnej anonimowości.
+
+### 9.6. Testy na aktualnym HEAD
+
+Dla aktualnego kodowego commitu `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e` oba workflow GitHub Actions zakończyły się sukcesem 29.11.2026:
+- PostgreSQL backend workflow run `46267240386`: kontrola składni, `npm test` na PostgreSQL 16, raport i próg podatności oraz build produkcyjnego obrazu Docker.
+- Admin bootstrap workflow run `46267240395`: kontrola składni i test utworzenia administratora oraz ochrony istniejącego konta.
+- W `npm test` zaliczono 20/20 testów (0 nieudanych), w tym integrację PostgreSQL, backup utilities, admin bootstrap, Brevo mailer, testy MFA library i PWA.
+- `npm audit` w tym uruchomieniu wykazał 0 znanych podatności w zależnościach.
+
+Wyniki CI nie potwierdzają rzeczywistej dostawy Brevo, ręcznego logowania w przeglądarce, instalacji na urządzeniach, świeżego backupu Render ani bezpośredniego GET `/api/health`.
+
+**Wniosek aktualny:** staging pozostaje środowiskiem testowym. Limiter kohortowy i aktualne testy automatyczne są już zaliczone na HEAD. Brak gotowości do danych prawdziwych do czasu bezpośredniego smoke testu, konfiguracji recovery, świeżego backupu oraz formalnej akceptacji szkoły/IOD. Nie scalać Draft PR #7 ani #9 automatycznie i nie wdrażać do `main`.
+
+
+### 9.7. Uwagi do próby 110 jednoczesnych aktywacji
+
+Dwa pierwsze przebiegi testu CI 29.11.2026 pokazały, że 110 jednoczesnych aktywacji przekracza limit oczekiwania puli PostgreSQL (5 połączeń, 10 s). Asynchroniczny bcrypt ogranicza blokowanie pętli zdarzeń, ale nie oznacza, że mała baza obsłuży 110 równoczesnych transakcji. Końcowy test kohorty został zdefiniowany jako 110 kont z jednego IP w 11 falach po 10 żądań i przeszedł w CI na commicie `340bf0b`. **Nie jest to dowód obsługi 110 jednoczesnych aktywacji.** W dniu pilotażu należy monitorować czasy odpowiedzi i timeouty; przed większym ruchem wykonać osobny test wydajnościowy na zasobach o zatwierdzonym planie.

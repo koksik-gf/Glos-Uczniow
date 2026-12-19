@@ -52,7 +52,12 @@ test('sekret TOTP jest szyfrowany AES-256-GCM i wykrywa modyfikację', () => {
     secret_tag: encrypted.secretTag,
   }, APP_SECRET), secret);
 
-  const tampered = { ...encrypted, secretCiphertext: encrypted.secretCiphertext.slice(0, -1) + 'A' };
+  // Flip an actual decoded authentication-tag byte rather than changing a
+  // Base64URL character: some textual mutations can be non-canonical and may
+  // decode to the same byte sequence on permissive decoders.
+  const tamperedTagBytes = Buffer.from(encrypted.secretTag, 'base64url');
+  tamperedTagBytes[0] ^= 0x01;
+  const tampered = { ...encrypted, secretTag: tamperedTagBytes.toString('base64url') };
   assert.throws(() => decryptSecret({
     secret_ciphertext: tampered.secretCiphertext,
     secret_iv: tampered.secretIv,

@@ -9,11 +9,32 @@ const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const { createBrevoMailer } = require('./lib/brevo-mailer');
 const { normalizeCspReports } = require('./lib/csp-report');
-const {
-  buildOtpAuthUrl, decryptSecret, encryptSecret, generateRecoveryCodes,
-  generateSecret, hashRecoveryCode, verifyTotp,
-} = require('./lib/admin-mfa');
 const db = require('./db');
+const { isValidEventDateTime } = require('./lib/event-validation');
+
+// Use bcryptjs' asynchronous APIs for request-time work so a cohort of students
+// cannot block the Express event loop while passwords/PINs are being checked or hashed.
+function hashCredential(value, rounds = 12) {
+  return new Promise((resolve, reject) => {
+    bcrypt.hash(String(value), rounds, (error, hash) => {
+      if (error) return reject(error);
+      resolve(hash);
+    });
+  });
+}
+
+function compareCredential(value, hash) {
+  return new Promise((resolve, reject) => {
+    bcrypt.compare(String(value), hash, (error, matched) => {
+      if (error) return reject(error);
+      resolve(matched);
+    });
+  });
+}
+
+// Random dummy hash equalizes bcrypt work for missing, inactive, locked and unactivated accounts.
+// It is created once at startup, never from a request, and is never used to authenticate a user.
+const DUMMY_CREDENTIAL_HASH = bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), 12);
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -95,6 +116,7 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'"],
       scriptSrc: ["'self'", "'unsafe-inline'"],
       connectSrc: ["'self'"],
+      workerSrc: ["'self'"],
       upgradeInsecureRequests: isProd ? [] : null,
     },
   },
@@ -168,17 +190,6 @@ async function auth(req, res, next) {
     clearCookie(res);
     return res.status(401).json({ message: 'Sesja wygasła. Zaloguj się ponownie.' });
   }
-  // Legacy administrator sessions are not allowed past the MFA rollout.
-  if (session.role === 'admin' && req.path !== '/api/logout') {
-    const mfa = await db.prepare('SELECT enabled FROM admin_mfa WHERE user_id=?').get(session.id);
-    if (!mfa || Number(mfa.enabled) !== 1) {
-      clearCookie(res);
-      return res.status(401).json({
-        code: 'ADMIN_MFA_SETUP_REQUIRED',
-        message: 'Konto administratora wymaga skonfigurowania uwierzytelniania dwuskładnikowego. Zaloguj się ponownie.',
-      });
-    }
-  }
   req.user = session;
   req.sessionHash = sha256(token);
   await db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(Math.floor(Date.now() / 1000));
@@ -208,13 +219,35 @@ function sameOrigin(req, res, next) {
   }
   next();
 }
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Za dużo prób logowania. Spróbuj ponownie za kilkanaście minut.' } });
+// A school may have 110+ students behind one public IP. Count only failed network attempts;
+// successful logins are excluded; durable per-account lockout remains in the users table.
+const SHARED_NETWORK_AUTH_FAILURE_LIMIT = 150;
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: SHARED_NETWORK_AUTH_FAILURE_LIMIT,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    console.warn('[auth.login] rejected: network_rate_limit');
+    return res.status(429).json({ message: 'Za dużo nieudanych prób logowania z tej sieci. Spróbuj ponownie za kilkanaście minut.' });
+  },
+});
 const writeLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele żądań. Spróbuj ponownie za chwilę.' } });
 const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób odzyskiwania z tej sieci. Spróbuj ponownie później.' } });
 const recoveryRequestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 250, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele próśb o wysłanie linku z tej sieci. Spróbuj ponownie później.' } });
 const recoveryCompleteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 350, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób zatwierdzenia resetu z tej sieci. Spróbuj ponownie później.' } });
-const registrationLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób rejestracji z tej sieci. Spróbuj ponownie za 15 minut.' } });
-const mfaLoginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób weryfikacji administratora. Spróbuj ponownie później.' } });
+const registrationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: SHARED_NETWORK_AUTH_FAILURE_LIMIT,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    console.warn('[auth.registration] rejected: network_rate_limit');
+    return res.status(429).json({ message: 'Za dużo nieudanych prób aktywacji z tej sieci. Spróbuj ponownie za 15 minut.' });
+  },
+});
 const isConstraintError = (err) => Boolean(err && (String(err.code || '').startsWith('23') || String(err.code || '').includes('SQLITE_CONSTRAINT')));
 const jparse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const bodyText = (v, max = 2000) => typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -224,7 +257,7 @@ const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randomChar = () => codeAlphabet[crypto.randomInt(0, codeAlphabet.length)];
 const randomPin = () => String(crypto.randomInt(100000, 1000000));
 const validEmail = (value) => emailPattern.test(normEmail(value)) && normEmail(value).length <= 254;
-const GENERIC_PIN_RECOVERY = 'Jeśli dane są zgodne z aktywnym kontem i adres jest dostępny, na przypisany e-mail zostanie wysłana wiadomość z bezpiecznym linkiem do ustawienia nowego PIN-u.';
+const GENERIC_CREDENTIAL_RECOVERY = 'Jeśli dane są zgodne z aktywnym kontem i adres jest dostępny, na przypisany e-mail zostanie wysłana wiadomość z bezpiecznym linkiem do ustawienia nowego hasła administratora lub PIN-u ucznia.';
 const GENERIC_CODE_RECOVERY = 'Jeśli dane są zgodne z aktywnym, zarejestrowanym kontem ucznia, na przypisany e-mail zostanie wysłana wiadomość z kodem logowania.';
 const GENERIC_REGISTRATION_ERROR = 'Nie można aktywować konta. Sprawdź kod ucznia albo skontaktuj się z administratorem szkoły.';
 async function reserveRecoveryEmail(userId, purpose, now = Math.floor(Date.now() / 1000)) {
@@ -245,9 +278,14 @@ function sendRecoveryMailLater(user, purpose, token, req) {
       let subject, text, html;
       if (purpose === 'pin_reset') {
         const link = `${baseUrl}/?reset=${encodeURIComponent(token)}`;
-        subject = 'Reset PIN-u — Głos Uczniów SLO7';
-        text = `Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7. Ustaw nowy PIN (6–12 cyfr) pod tym adresem: ${link}\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.`;
-        html = `<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="${link}">Ustaw nowy PIN</a></p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>`;
+        const isAdmin = user.role === 'admin';
+        subject = isAdmin ? 'Reset hasła administratora — Głos Uczniów SLO7' : 'Reset PIN-u — Głos Uczniów SLO7';
+        text = isAdmin
+          ? `Otrzymaliśmy prośbę o zmianę hasła administratora Głosu Uczniów SLO7. Ustaw nowe, unikalne hasło (co najmniej 12 znaków) pod tym adresem: ${link}\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.`
+          : `Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7. Ustaw nowy PIN (6–12 cyfr) pod tym adresem: ${link}\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.`;
+        html = isAdmin
+          ? `<p>Otrzymaliśmy prośbę o zmianę hasła administratora Głosu Uczniów SLO7.</p><p><a href="${link}">Ustaw nowe hasło</a> (co najmniej 12 znaków).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>`
+          : `<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="${link}">Ustaw nowy PIN</a> (6–12 cyfr).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>`;
       } else {
         subject = 'Przypomnienie kodu ucznia — Głos Uczniów SLO7';
         text = `Twój kod logowania do Głosu Uczniów SLO7 to: ${user.login_code}\n\nJeśli nie prosiłeś/prosiłaś o przypomnienie kodu, możesz zignorować tę wiadomość.`;
@@ -312,7 +350,7 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
       try {
         rawToken = decryptRecoveryToken(job);
         if (Number(job.expires_at) <= now) throw new Error('RECOVERY_TOKEN_EXPIRED');
-        const stillValid = await db.prepare("SELECT 1 AS ok FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.user_id=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1 AND lower(u.email)=lower(?)")
+        const stillValid = await db.prepare("SELECT u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.user_id=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1 AND lower(u.email)=lower(?)")
           .get(sha256(rawToken), job.user_id, now, job.recipient_email);
         if (!stillValid) {
           await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='invalidated_before_delivery' WHERE id=? AND status='processing'")
@@ -321,9 +359,14 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
           continue;
         }
         const link = job.base_url + '/?reset=' + encodeURIComponent(rawToken);
-        const subject = 'Reset PIN-u — Głos Uczniów SLO7';
-        const text = 'Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7. Ustaw nowy PIN (6–12 cyfr) pod tym adresem: ' + link + '\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.';
-        const html = '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a></p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
+        const isAdmin = stillValid.role === 'admin';
+        const subject = isAdmin ? 'Reset hasła administratora — Głos Uczniów SLO7' : 'Reset PIN-u — Głos Uczniów SLO7';
+        const text = isAdmin
+          ? 'Otrzymaliśmy prośbę o zmianę hasła administratora Głosu Uczniów SLO7. Ustaw nowe, unikalne hasło (co najmniej 12 znaków) pod tym adresem: ' + link + '\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.'
+          : 'Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7. Ustaw nowy PIN (6–12 cyfr) pod tym adresem: ' + link + '\n\nLink wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.';
+        const html = isAdmin
+          ? '<p>Otrzymaliśmy prośbę o zmianę hasła administratora Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowe hasło</a> (co najmniej 12 znaków).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>'
+          : '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a> (6–12 cyfr).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
         await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
         await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=? AND status='processing'")
           .run(now, job.id);
@@ -377,7 +420,8 @@ async function addPoints(userId, action, points) {
 }
 async function getPoints(userId) { return Number((await db.prepare('SELECT COALESCE(SUM(points),0) AS n FROM points_log WHERE user_id=?').get(userId)).n || 0); }
 async function getClassRanking() {
-  const rows = await db.prepare(`SELECT u.class_name AS className, COUNT(DISTINCT u.id) AS studentCount,
+  // Quote camelCase aliases so PostgreSQL preserves the property names used by the frontend.
+  const rows = await db.prepare(`SELECT u.class_name AS "className", COUNT(DISTINCT u.id) AS "studentCount",
     COALESCE(SUM(p.points),0) AS points FROM users u LEFT JOIN points_log p ON p.user_id=u.id
     WHERE u.role='student' AND u.active=1 AND u.class_name IS NOT NULL AND u.class_name!=''
     GROUP BY u.class_name ORDER BY points DESC, u.class_name ASC`).all();
@@ -503,7 +547,8 @@ async function buildWorkspace(user) {
 
 app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   const roleIn = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'student' ? 'student' : null;
-  const pin = String(req.body?.pin || '').trim();
+  const adminPassword = roleIn === 'admin' ? String(req.body?.password ?? req.body?.pin ?? '').trim() : '';
+  const studentPin = roleIn === 'student' ? String(req.body?.pin || '').trim() : '';
   const adminEmail = roleIn === 'admin' ? normEmail(req.body?.email) : '';
   // Students may use their school-issued code or the recovery e-mail linked during activation.
   // Keep accepting the legacy "code" property for older clients while the current UI sends "identifier".
@@ -513,10 +558,16 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
   const studentUsesEmail = roleIn === 'student' && studentIdentifier.includes('@');
   const studentEmail = studentUsesEmail ? normEmail(studentIdentifier) : '';
   const studentCode = roleIn === 'student' && !studentUsesEmail ? normCode(studentIdentifier) : '';
-  if (!roleIn || pin.length < 6 || pin.length > 12 || !/^\d+$/.test(pin)) return res.status(400).json({ message: 'Podaj prawidłowy identyfikator i PIN.' });
-  if (roleIn === 'admin' && !validEmail(adminEmail)) return res.status(400).json({ message: 'Wpisz prawidłowy e-mail administratora i PIN.' });
-  if (roleIn === 'student' && (studentUsesEmail ? !validEmail(studentEmail) : (studentCode.length < 3 || studentCode.length > 48))) {
-    return res.status(400).json({ message: 'Wpisz prawidłowy kod ucznia lub adres e-mail i PIN.' });
+  const loginFailureMessage = roleIn === 'admin' ? 'Nieprawidłowy e-mail lub hasło.' : 'Nieprawidłowy identyfikator lub PIN.';
+  const suppliedCredential = roleIn === 'admin' ? adminPassword : studentPin;
+
+  if (!roleIn) return res.status(400).json({ message: 'Wybierz prawidłowy typ konta.' });
+  if (roleIn === 'admin' && (!validEmail(adminEmail) || adminPassword.length < 6 || adminPassword.length > 128)) {
+    return res.status(400).json({ message: 'Wpisz prawidłowy e-mail administratora i hasło.' });
+  }
+  if (roleIn === 'student' && (!/^\d{6,12}$/.test(studentPin) ||
+      (studentUsesEmail ? !validEmail(studentEmail) : (studentCode.length < 3 || studentCode.length > 48)))) {
+    return res.status(400).json({ message: 'Wpisz prawidłowy kod ucznia lub adres e-mail i PIN (6–12 cyfr).' });
   }
   // E-mail sign-in is allowed only for an activated student account. If a shared address
   // matches multiple student accounts, fail closed; the student can still use their unique code.
@@ -527,67 +578,60 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     const matches = await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND lower(email)=? ORDER BY id LIMIT 2").all(studentEmail);
     if (matches.length > 1) {
       console.warn('[auth.login] rejected: ambiguous_student_email');
-      return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
+      await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
+      return res.status(401).json({ message: loginFailureMessage });
     }
     user = matches[0] || null;
   } else {
     user = await db.prepare("SELECT * FROM users WHERE role='student' AND active=1 AND login_code=?").get(studentCode);
   }
   const now = Math.floor(Date.now() / 1000);
-  // Log only coarse failure reasons. Never write an administrator e-mail, student code or PIN to logs.
+  // Log only coarse failure reasons. Never write credentials or identifiers to logs.
   if (!user) {
     console.warn('[auth.login] rejected: account_not_found');
-    return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
+    return res.status(401).json({ message: loginFailureMessage });
   }
   if (!user.active) {
     console.warn('[auth.login] rejected: account_inactive');
-    return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
+    return res.status(401).json({ message: loginFailureMessage });
   }
   if (user.role !== roleIn) {
     console.warn('[auth.login] rejected: wrong_account_type');
-    return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
+    return res.status(401).json({ message: loginFailureMessage });
   }
   if (user.locked_until && user.locked_until > now) {
     console.warn('[auth.login] rejected: account_locked');
-    return res.status(401).json({ message: 'Nieprawidłowy identyfikator lub PIN.' });
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
+    return res.status(401).json({ message: loginFailureMessage });
   }
-  if (user.role === 'student' && !user.registration_completed_at) return res.status(409).json({ message: 'To konto nie zostało jeszcze aktywowane. Wybierz „Zarejestruj się” i użyj przydzielonego kodu ucznia.' });
-  if (!bcrypt.compareSync(pin, user.pin_hash)) {
-    console.warn('[auth.login] rejected: invalid_pin');
+  if (user.role === 'student' && !user.registration_completed_at) {
+    console.warn('[auth.login] rejected: account_not_activated');
+    await compareCredential(suppliedCredential, DUMMY_CREDENTIAL_HASH);
+    return res.status(401).json({ message: loginFailureMessage });
+  }
+  if (!(await compareCredential(suppliedCredential, user.pin_hash))) {
+    console.warn(roleIn === 'admin' ? '[auth.login] rejected: invalid_password' : '[auth.login] rejected: invalid_pin');
     // Increment atomically: concurrent failed logins must not overwrite each other's counter.
     const failedLogin = await db.prepare(
       'UPDATE users SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=5 THEN CAST(? AS INTEGER) ELSE NULL END WHERE id=? RETURNING failed_attempts'
     ).get(now + 15 * 60, user.id);
     const attempts = Number(failedLogin?.failed_attempts || 1);
-    return res.status(401).json({ message: attempts >= 5 ? 'Zbyt wiele prób. Konto zablokowano na 15 minut.' : 'Nieprawidłowy identyfikator lub PIN.' });
+    if (attempts >= 5) console.warn('[auth.login] rejected: account_lockout_threshold');
+    // Keep the external response identical for unknown, invalid, locked and not-yet-activated accounts.
+    return res.status(401).json({ message: loginFailureMessage });
   }
   await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
 
   if (roleIn === 'admin') {
-    const activeMfa = await db.prepare('SELECT enabled FROM admin_mfa WHERE user_id=?').get(user.id);
-    const challengeToken = crypto.randomBytes(32).toString('base64url');
-    await db.prepare('DELETE FROM admin_mfa_challenges WHERE expires_at<=?').run(now);
-
-    if (activeMfa && Number(activeMfa.enabled) === 1) {
-      await db.prepare("DELETE FROM admin_mfa_challenges WHERE user_id=? AND challenge_type='login'").run(user.id);
-      await db.prepare("INSERT INTO admin_mfa_challenges(token_hash,user_id,challenge_type,expires_at) VALUES(?,?,'login',?)")
-        .run(sha256(challengeToken), user.id, now + 5 * 60);
-      return res.json({ mfaRequired: true, challengeToken, expiresIn: 300 });
-    }
-
-    // First login after rollout: hold the generated TOTP secret encrypted in a short-lived challenge.
-    const secret = generateSecret();
-    const encrypted = encryptSecret(secret, APP_SECRET);
-    await db.prepare("DELETE FROM admin_mfa_challenges WHERE user_id=? AND challenge_type='setup'").run(user.id);
-    await db.prepare("INSERT INTO admin_mfa_challenges(token_hash,user_id,challenge_type,secret_ciphertext,secret_iv,secret_tag,expires_at) VALUES(?,?,'setup',?,?,?,?)")
-      .run(sha256(challengeToken), user.id, encrypted.secretCiphertext, encrypted.secretIv, encrypted.secretTag, now + 10 * 60);
-    return res.json({
-      mfaSetupRequired: true,
-      challengeToken,
-      totpSecret: secret,
-      otpauthUrl: buildOtpAuthUrl(secret, adminEmail),
-      expiresIn: 600,
-    });
+    // Remove any pending or previously enrolled authenticator material so it cannot interrupt login.
+    await db.transaction(async () => {
+      await db.prepare('DELETE FROM admin_mfa_challenges WHERE user_id=?').run(user.id);
+      await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(user.id);
+      await db.prepare('DELETE FROM admin_mfa WHERE user_id=?').run(user.id);
+    }).immediate();
   }
 
   const session = await createAuthenticatedSession(user, req.body?.rememberMe === true);
@@ -596,178 +640,6 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     user: { id: user.id, name: user.display_name, role: user.role, class: user.class_name, loginCode: user.login_code },
     rememberMe: session.rememberMe,
   });
-});
-
-app.post('/api/login/mfa', mfaLoginLimiter, sameOrigin, async (req, res) => {
-  const challengeToken = String(req.body?.challengeToken || '').trim();
-  const code = String(req.body?.code || '').trim();
-  if (!/^[A-Za-z0-9_-]{32,100}$/.test(challengeToken) || !code || code.length > 64) {
-    return res.status(400).json({ message: 'Wpisz aktualny kod z aplikacji uwierzytelniającej albo kod awaryjny.' });
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  let outcome;
-  try {
-    outcome = await db.transaction(async () => {
-      const challengeSql = db.isPostgres
-        ? 'SELECT * FROM admin_mfa_challenges WHERE token_hash=? AND expires_at>? AND attempts<5 FOR UPDATE'
-        : 'SELECT * FROM admin_mfa_challenges WHERE token_hash=? AND expires_at>? AND attempts<5';
-      const challenge = await db.prepare(challengeSql).get(sha256(challengeToken), now);
-      if (!challenge) return { ok: false, message: 'Sesja weryfikacji wygasła. Zaloguj się ponownie.' };
-
-      const admin = await db.prepare("SELECT * FROM users WHERE id=? AND role='admin' AND active=1").get(challenge.user_id);
-      if (!admin) {
-        await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-        return { ok: false, message: 'Nie udało się potwierdzić logowania. Rozpocznij je ponownie.' };
-      }
-
-      if (challenge.challenge_type === 'setup') {
-        const secret = decryptSecret({
-          secret_ciphertext: challenge.secret_ciphertext,
-          secret_iv: challenge.secret_iv,
-          secret_tag: challenge.secret_tag,
-        }, APP_SECRET);
-        const acceptedStep = verifyTotp(secret, code);
-        if (acceptedStep === null) {
-          const attempts = Number(challenge.attempts) + 1;
-          if (attempts >= 5) await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-          else await db.prepare('UPDATE admin_mfa_challenges SET attempts=? WHERE token_hash=?').run(attempts, sha256(challengeToken));
-          return { ok: false, message: attempts >= 5
-            ? 'Wyczerpano próby konfiguracji. Zaloguj się ponownie i rozpocznij konfigurację od początku.'
-            : 'Kod jest nieprawidłowy lub wygasł. Sprawdź aplikację i spróbuj ponownie.' };
-        }
-
-        const upsertMfa = "INSERT INTO admin_mfa(user_id,secret_ciphertext,secret_iv,secret_tag,enabled,last_used_step,enabled_at) VALUES(?,?,?,?,1,?,?) ON CONFLICT(user_id) DO UPDATE SET secret_ciphertext=excluded.secret_ciphertext,secret_iv=excluded.secret_iv,secret_tag=excluded.secret_tag,enabled=1,last_used_step=excluded.last_used_step,enabled_at=excluded.enabled_at";
-        await db.prepare(upsertMfa)
-          .run(admin.id, challenge.secret_ciphertext, challenge.secret_iv, challenge.secret_tag, acceptedStep, now);
-
-        const recoveryCodes = generateRecoveryCodes(10);
-        await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(admin.id);
-        for (const recoveryCode of recoveryCodes) {
-          await db.prepare('INSERT INTO admin_mfa_recovery_codes(user_id,code_hash) VALUES(?,?)')
-            .run(admin.id, hashRecoveryCode(recoveryCode, APP_SECRET));
-        }
-        await db.prepare('DELETE FROM admin_mfa_challenges WHERE user_id=?').run(admin.id);
-        await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
-        const session = await createAuthenticatedSession(admin, false, { mfa: 'enrolled' });
-        return { ok: true, admin, session, recoveryCodes };
-      }
-
-      const mfaSql = db.isPostgres
-        ? 'SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1 FOR UPDATE'
-        : 'SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1';
-      const mfa = await db.prepare(mfaSql).get(admin.id);
-      if (!mfa) {
-        await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-        return { ok: false, message: 'Uwierzytelnianie administratora wymaga ponownej konfiguracji. Zaloguj się ponownie.' };
-      }
-
-      const secret = decryptSecret({
-        secret_ciphertext: mfa.secret_ciphertext,
-        secret_iv: mfa.secret_iv,
-        secret_tag: mfa.secret_tag,
-      }, APP_SECRET);
-      const acceptedStep = verifyTotp(secret, code);
-      let usedRecoveryCode = false;
-      let valid = false;
-
-      if (acceptedStep !== null) {
-        const claimedStep = await db.prepare('UPDATE admin_mfa SET last_used_step=? WHERE user_id=? AND enabled=1 AND last_used_step<? RETURNING user_id')
-          .get(acceptedStep, admin.id, acceptedStep);
-        valid = Boolean(claimedStep);
-      } else {
-        const recoveryHash = hashRecoveryCode(code, APP_SECRET);
-        if (recoveryHash) {
-          const recovery = await db.prepare('SELECT id FROM admin_mfa_recovery_codes WHERE user_id=? AND code_hash=? AND used_at IS NULL')
-            .get(admin.id, recoveryHash);
-          if (recovery) {
-            const consumed = await db.prepare('UPDATE admin_mfa_recovery_codes SET used_at=? WHERE id=? AND used_at IS NULL RETURNING id')
-              .get(now, recovery.id);
-            valid = Boolean(consumed);
-            usedRecoveryCode = valid;
-          }
-        }
-      }
-
-      if (!valid) {
-        const attempts = Number(challenge.attempts) + 1;
-        if (attempts >= 5) await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-        else await db.prepare('UPDATE admin_mfa_challenges SET attempts=? WHERE token_hash=?').run(attempts, sha256(challengeToken));
-        return { ok: false, message: attempts >= 5
-          ? 'Wyczerpano próby weryfikacji. Rozpocznij logowanie ponownie.'
-          : 'Kod jest nieprawidłowy, wykorzystany lub wygasł. Spróbuj ponownie.' };
-      }
-
-      await db.prepare('DELETE FROM admin_mfa_challenges WHERE token_hash=?').run(sha256(challengeToken));
-      const session = await createAuthenticatedSession(admin, false, {
-        mfa: usedRecoveryCode ? 'recovery_code' : 'totp',
-      });
-      return { ok: true, admin, session, recoveryCodeUsed: usedRecoveryCode };
-    }).immediate();
-  } catch (err) {
-    console.error('[auth.mfa] Weryfikacja nie powiodła się:', err && err.message ? err.message : 'błąd');
-    return res.status(500).json({ message: 'Nie udało się dokończyć weryfikacji. Spróbuj ponownie.' });
-  }
-
-  if (!outcome?.ok) {
-    return res.status(401).json({ message: outcome?.message || 'Nie udało się potwierdzić logowania.' });
-  }
-
-  setCookie(res, outcome.session.token, false, outcome.session.ttlMs);
-  return res.json({
-    user: {
-      id: outcome.admin.id,
-      name: outcome.admin.display_name,
-      role: outcome.admin.role,
-      class: outcome.admin.class_name,
-      loginCode: outcome.admin.login_code,
-    },
-    mfaEnabled: true,
-    recoveryCodes: outcome.recoveryCodes,
-    recoveryCodeUsed: outcome.recoveryCodeUsed === true,
-    rememberMe: false,
-  });
-});
-
-app.get('/api/admin/mfa/status', auth, role('admin'), async (req, res) => {
-  const mfa = await db.prepare('SELECT enabled FROM admin_mfa WHERE user_id=?').get(req.user.id);
-  const remaining = await db.prepare('SELECT COUNT(*) AS n FROM admin_mfa_recovery_codes WHERE user_id=? AND used_at IS NULL').get(req.user.id);
-  return res.json({ enabled: Boolean(mfa && Number(mfa.enabled) === 1), recoveryCodesRemaining: Number(remaining?.n || 0) });
-});
-
-app.post('/api/admin/mfa/recovery-codes/regenerate', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
-  const code = String(req.body?.code || '').trim();
-  const mfa = await db.prepare('SELECT * FROM admin_mfa WHERE user_id=? AND enabled=1').get(req.user.id);
-  if (!mfa) return res.status(409).json({ message: 'Uwierzytelnianie dwuskładnikowe nie jest aktywne.' });
-
-  const secret = decryptSecret({
-    secret_ciphertext: mfa.secret_ciphertext,
-    secret_iv: mfa.secret_iv,
-    secret_tag: mfa.secret_tag,
-  }, APP_SECRET);
-  const acceptedStep = verifyTotp(secret, code);
-  if (acceptedStep === null) return res.status(401).json({ message: 'Podaj aktualny kod z aplikacji uwierzytelniającej.' });
-
-  const recoveryCodes = generateRecoveryCodes(10);
-  try {
-    await db.transaction(async () => {
-      const claimed = await db.prepare('UPDATE admin_mfa SET last_used_step=? WHERE user_id=? AND enabled=1 AND last_used_step<? RETURNING user_id')
-        .get(acceptedStep, req.user.id, acceptedStep);
-      if (!claimed) throw new Error('MFA_CODE_REPLAYED');
-      await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(req.user.id);
-      for (const recoveryCode of recoveryCodes) {
-        await db.prepare('INSERT INTO admin_mfa_recovery_codes(user_id,code_hash) VALUES(?,?)')
-          .run(req.user.id, hashRecoveryCode(recoveryCode, APP_SECRET));
-      }
-      await logAudit(req.user.id, 'admin_mfa_recovery_codes_regenerated', 'admin_account', req.user.id);
-    }).immediate();
-  } catch (err) {
-    if (err && err.message === 'MFA_CODE_REPLAYED') {
-      return res.status(409).json({ message: 'Ten kod został już użyty. Poczekaj na kolejny kod i spróbuj ponownie.' });
-    }
-    throw err;
-  }
-  return res.json({ ok: true, recoveryCodes });
 });
 
 // Students activate an account once with the school-issued code, then set their own PIN and recovery e-mail.
@@ -782,7 +654,7 @@ app.post('/api/register-student', registrationLimiter, sameOrigin, async (req, r
   const user = await db.prepare("SELECT * FROM users WHERE login_code=? AND role='student' AND active=1 AND registration_completed_at IS NULL").get(code);
   if (!user) return res.status(400).json({ message: GENERIC_REGISTRATION_ERROR });
   const now = Math.floor(Date.now() / 1000);
-  const pinHash = bcrypt.hashSync(pin, 12);
+  const pinHash = await hashCredential(pin, 12);
   let result;
   try {
     result = await db.transaction(async () => {
@@ -858,7 +730,7 @@ app.post('/api/recovery/forgot-pin', recoveryRequestLimiter, sameOrigin, async (
       }).immediate();
     }
   }
-  res.json({ ok: true, message: GENERIC_PIN_RECOVERY });
+  res.json({ ok: true, message: GENERIC_CREDENTIAL_RECOVERY });
 });
 
 app.post('/api/recovery/forgot-student-code', recoveryLimiter, sameOrigin, async (req, res) => {
@@ -877,24 +749,35 @@ app.post('/api/recovery/forgot-student-code', recoveryLimiter, sameOrigin, async
 
 app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (req, res) => {
   const token = String(req.body?.token || '').trim();
-  const pin = String(req.body?.pin || '').trim();
-  if (!/^[A-Za-z0-9_-]{32,100}$/.test(token) || !/^\d{6,12}$/.test(pin)) return res.status(400).json({ message: 'Token jest nieprawidłowy albo PIN ma nieprawidłowy format (wymagane 6–12 cyfr).' });
+  const credential = String(req.body?.credential ?? req.body?.pin ?? '').trim();
+  if (!/^[A-Za-z0-9_-]{32,100}$/.test(token)) return res.status(400).json({ message: 'Link jest nieprawidłowy lub wygasł. Poproś o nowy.' });
   const now = Math.floor(Date.now() / 1000);
+  const account = await db.prepare("SELECT u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1")
+    .get(sha256(token), now);
+  if (!account) return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
+  const isAdmin = account.role === 'admin';
+  if (isAdmin && (credential.length < 12 || credential.length > 128)) {
+    return res.status(400).json({ message: 'Hasło administratora musi mieć co najmniej 12 i maksymalnie 128 znaków.' });
+  }
+  if (!isAdmin && !/^\d{6,12}$/.test(credential)) {
+    return res.status(400).json({ message: 'PIN ucznia musi zawierać od 6 do 12 cyfr.' });
+  }
+  const resetCredentialHash = await hashCredential(credential, 12);
   try { await db.transaction(async () => {
       // The conditional UPDATE is the single-use claim. Concurrent requests serialize on this row.
       const consumed = await db.prepare("UPDATE recovery_tokens SET used_at=? WHERE token_hash=? AND purpose='pin_reset' AND used_at IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=recovery_tokens.user_id AND u.active=1) RETURNING user_id").get(now, sha256(token), now);
       if (!consumed) throw new Error('RESET_TOKEN_USED');
       const userId = consumed.user_id;
-      await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin, 12), userId);
+      await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(resetCredentialHash, userId);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
       await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset' AND token_hash!=?").run(userId, sha256(token));
-      await logAudit(userId, 'pin_reset_by_email', 'account', userId);
+      await logAudit(userId, isAdmin ? 'admin_password_reset_by_email' : 'pin_reset_by_email', 'account', userId);
     }).immediate();
   } catch (err) {
     if (err && err.message === 'RESET_TOKEN_USED') return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
     throw err;
   }
-  res.json({ ok: true, message: 'PIN został zmieniony. Zaloguj się przy użyciu nowego PIN-u.' });
+  res.json({ ok: true, message: isAdmin ? 'Hasło administratora zostało zmienione. Zaloguj się nowym hasłem.' : 'PIN został zmieniony. Zaloguj się przy użyciu nowego PIN-u.' });
 });
 
 app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
@@ -908,7 +791,7 @@ app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, a
   }
   if (!code) return res.status(500).json({ message: 'Nie udało się wygenerować unikalnego kodu. Spróbuj ponownie.' });
   // Until claimed, the random unknown hash prevents use of any predictable starter PIN.
-  const placeholderPinHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 12);
+  const placeholderPinHash = await hashCredential(crypto.randomBytes(24).toString('hex'), 12);
   const info = await db.prepare(`INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'student',?,?,?,?)`).run(name, cls, email || null, code, placeholderPinHash);
   await logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid);
   res.status(201).json({ id: Number(info.lastInsertRowid), name, class: cls, loginCode: code, message: 'Konto utworzono. Przekaż uczniowi kod rejestracji; uczeń sam ustawi PIN i e-mail.' });
@@ -917,8 +800,9 @@ app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, w
   const id = Number(req.params.id), student = await db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
   const pin = randomPin();
+  const pinHash = await hashCredential(pin, 12);
   await db.transaction(async () => {
-    await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(bcrypt.hashSync(pin,12),id);
+    await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(pinHash,id);
     // Credential resets must revoke existing sessions and any still-valid email reset links.
     await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
     await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
@@ -975,6 +859,7 @@ app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, writ
 app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), date=bodyText(req.body?.date,80), time=bodyText(req.body?.time,20), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
   if(title.length<2||!date||!time||place.length<2)return res.status(400).json({message:'Uzupełnij nazwę, datę, godzinę i miejsce.'});
+  if (!isValidEventDateTime(date, time)) return res.status(400).json({ message: 'Podaj prawidłową datę w formacie RRRR-MM-DD i godzinę w formacie HH:MM.' });
   try {
     // Zapis wydarzenia i wpisu w dzienniku muszą się udać razem albo zostać wycofane razem.
     const saveEvent=db.transaction(async () =>{
@@ -1176,7 +1061,6 @@ async function rotateAdministratorCredentialsOnce() {
     console.error('[admin.credentials] Nieprawidłowy ADMIN_CREDENTIALS_RESET_ID; nie zmieniono konta.');
     return false;
   }
-
   const admins = await db.prepare("SELECT id, credential_rotation_id FROM users WHERE role='admin' ORDER BY id").all();
   if (admins.length !== 1) {
     console.error('[admin.credentials] Jednorazowy reset wymaga dokładnie jednego konta administratora; nie zmieniono żadnego konta.');
@@ -1187,24 +1071,26 @@ async function rotateAdministratorCredentialsOnce() {
     console.log('[admin.credentials] Ta jednorazowa aktualizacja została już zastosowana.');
     return true;
   }
-
-  const pin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
+  const configuredPassword = String(process.env.BOOTSTRAP_ADMIN_PASSWORD || '').trim();
+  const legacyPin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
+  const credential = configuredPassword || legacyPin;
   const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
-  if (!/^\d{6,12}$/.test(pin) || !validEmail(email)) {
-    console.error('[admin.credentials] Do jednorazowego resetu wymagane są prawidłowe BOOTSTRAP_ADMIN_PIN (6–12 cyfr) i BOOTSTRAP_ADMIN_EMAIL; nie zmieniono konta.');
+  const validCredential = configuredPassword
+    ? credential.length >= 12 && credential.length <= 128
+    : /^\d{6,12}$/.test(legacyPin);
+  if (!validCredential || !validEmail(email)) {
+    console.error('[admin.credentials] Do jednorazowego resetu wymagane są BOOTSTRAP_ADMIN_PASSWORD (12–128 znaków) lub zgodny wstecz BOOTSTRAP_ADMIN_PIN (6–12 cyfr) oraz BOOTSTRAP_ADMIN_EMAIL; nie zmieniono konta.');
     return false;
   }
-
-  const pinHash = bcrypt.hashSync(pin, 12);
+  const credentialHash = await hashCredential(credential, 12);
   try {
     await db.transaction(async () => {
       await db.prepare("UPDATE users SET email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role='admin'")
-        .run(email, pinHash, rotationId, admin.id);
-      // Invalidate sessions so the credential rotation takes effect consistently on every device.
+        .run(email, credentialHash, rotationId, admin.id);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
       await logAudit(admin.id, 'admin_credentials_rotated', 'admin_account', admin.id);
     }).immediate();
-    console.log('[admin.credentials] Jednorazowo zaktualizowano e-mail i PIN administratora; sesje zostały unieważnione.');
+    console.log('[admin.credentials] Jednorazowo zaktualizowano e-mail i hasło administratora; sesje zostały unieważnione.');
     return true;
   } catch (err) {
     console.error('[admin.credentials] Nie udało się wykonać jednorazowego resetu:', err && err.message ? err.message : 'błąd bazy danych');
@@ -1215,26 +1101,28 @@ async function rotateAdministratorCredentialsOnce() {
 async function ensureBootstrapAdministrator() {
   const count = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (count > 0) return true;
-
-  // login_code remains an internal unique database identifier; administrators sign in with email.
   const code = `ADM-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
-  const configuredPin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
-  let pinHash = String(process.env.BOOTSTRAP_ADMIN_PIN_HASH || '').trim();
+  const configuredPassword = String(process.env.BOOTSTRAP_ADMIN_PASSWORD || '').trim();
+  const legacyPin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
+  let credentialHash = String(process.env.BOOTSTRAP_ADMIN_PIN_HASH || '').trim();
   const email = normEmail(process.env.BOOTSTRAP_ADMIN_EMAIL);
   const displayName = bodyText(process.env.BOOTSTRAP_ADMIN_NAME || 'Administrator SLO7', 120) || 'Administrator SLO7';
-
-  // Prefer a secret PIN env var: hash it immediately and store only the bcrypt hash in SQLite.
-  // This only creates the first admin; it deliberately does not reset an existing account.
-  if (configuredPin) {
-    if (!/^\d{6,12}$/.test(configuredPin)) {
+  // Prefer a new unique password. Legacy PIN and bcrypt hash variables remain supported for existing deployments.
+  if (configuredPassword) {
+    if (configuredPassword.length < 12 || configuredPassword.length > 128) {
+      console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PASSWORD musi mieć 12–128 znaków.');
+      return false;
+    }
+    credentialHash = await hashCredential(configuredPassword, 12);
+  } else if (legacyPin) {
+    if (!/^\d{6,12}$/.test(legacyPin)) {
       console.error('Nie utworzono początkowego administratora: BOOTSTRAP_ADMIN_PIN musi mieć 6–12 cyfr.');
       return false;
     }
-    pinHash = bcrypt.hashSync(configuredPin, 12);
+    credentialHash = await hashCredential(legacyPin, 12);
   }
-  // Keep compatibility with deployments that already provide a bcrypt hash.
-  if (!/^ADM-[A-F0-9]{24}$/.test(code) || !/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(pinHash) || !validEmail(email)) {
-    console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_PIN (6–12 cyfr) i BOOTSTRAP_ADMIN_EMAIL.');
+  if (!/^ADM-[A-F0-9]{24}$/.test(code) || !/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(credentialHash) || !validEmail(email)) {
+    console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_PASSWORD (12–128 znaków) i BOOTSTRAP_ADMIN_EMAIL.');
     return false;
   }
   if (await db.prepare('SELECT id FROM users WHERE login_code=?').get(code)) {
@@ -1243,7 +1131,7 @@ async function ensureBootstrapAdministrator() {
   }
   try {
     await db.prepare("INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'admin',NULL,?,?,?)")
-      .run(displayName, email, code, pinHash);
+      .run(displayName, email, code, credentialHash);
     console.log('Utworzono początkowe konto administratora z konfiguracji wdrożenia.');
     return true;
   } catch (err) {

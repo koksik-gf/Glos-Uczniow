@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#b5121b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Głos Uczniów">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <meta name="description" content="Głos Uczniów SLO7 — szkolna platforma do ankiet, pomysłów, wydarzeń i informacji zwrotnej.">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Głos Uczniów — SLO7</title>
@@ -178,6 +185,686 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:760px){.events-hero .event-hero-side{width:100%;justify-content:space-between}.events-hero .event-hero-side .btn{flex:1}.event-card .registration-actions .btn{flex:1}.event-card .registration-actions{gap:7px}}
 @media(max-width:500px){.events-hero .event-hero-mark{width:44px;height:44px;font-size:24px}.event-filterbar{gap:6px}.event-filterbar button{flex:1;justify-content:center}.event-card .event-admin-stats{grid-template-columns:1fr 1fr}}
 
+
+.pwa-install-button{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:12px}
+.pwa-install-button[hidden]{display:none!important}
+@media(max-width:600px){.top-actions .pwa-install-button{padding:8px 10px;font-size:11px}.loginbox .pwa-install-button{width:100%}}
+
+
+/* GŁOS UCZNIÓW — Visual System v8 */
+:root{
+  --bg:#f3f4f5;
+  --card:#ffffff;
+  --line:#e5e7eb;
+  --ink:#191b20;
+  --muted:#69707a;
+  --red:#b5121b;
+  --red2:#8f0d15;
+  --green:#237a53;
+  --yellow:#a97600;
+  --dark:#191b20;
+  --surface-soft:#faf8f8;
+  --shadow-card:0 5px 22px rgba(25,27,32,.045);
+  --shadow-hover:0 14px 34px rgba(25,27,32,.09);
+}
+html{scroll-padding-top:24px}
+body{
+  color:var(--ink);
+  background:
+    radial-gradient(ellipse at 5% 0%,rgba(181,18,27,.045),transparent 30rem),
+    radial-gradient(ellipse at 95% 35%,rgba(30,40,55,.035),transparent 34rem),
+    var(--bg);
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+#root{min-height:100vh}
+.app{background:transparent}
+.sidebar{
+  background:rgba(255,255,255,.94);
+  border-right-color:rgba(221,224,229,.9);
+  box-shadow:8px 0 30px rgba(25,27,32,.025);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+.logo{padding-top:7px}
+.logo-mark{
+  background:linear-gradient(145deg,#c41d29 0%,#a50f19 58%,#870c14 100%);
+  border-radius:13px;
+  box-shadow:0 7px 17px rgba(181,18,27,.2),inset 0 1px 0 rgba(255,255,255,.22);
+  letter-spacing:-.06em;
+}
+.logo b{letter-spacing:.075em}
+.logo small{letter-spacing:.045em}
+.nav{gap:6px}
+.nav button{
+  min-height:43px;
+  border-radius:12px;
+  color:#515761;
+  font-size:13px;
+  font-weight:620;
+  transition:background .16s ease,color .16s ease,transform .16s ease;
+}
+.nav button:hover{background:#f6f6f6;transform:translateX(2px)}
+.nav button.active{
+  color:var(--red);
+  background:linear-gradient(90deg,#f9e9ea 0%,#fff5f5 100%);
+  box-shadow:inset 3px 0 0 var(--red);
+}
+.nav-section{color:#969ba3;font-size:9px;letter-spacing:.14em}
+.nav-ideas{border-color:#f0dcde;background:linear-gradient(180deg,#fffdfd,#fff9f9)}
+.nav-ideas .nav-ideas-label{letter-spacing:.13em}
+.main{
+  padding:32px 38px 58px;
+  max-width:1540px;
+}
+.top{align-items:flex-start;margin-bottom:29px;gap:18px}
+.eyebrow{letter-spacing:.12em;font-size:10px}
+.title{
+  color:#17191e;
+  font-size:clamp(28px,2.6vw,36px);
+  letter-spacing:-.045em;
+  line-height:1.08;
+}
+.top-actions{gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pill{
+  background:rgba(255,255,255,.8);
+  border-color:#e5e7eb;
+  color:#59616b;
+  font-weight:700;
+  letter-spacing:.015em;
+  padding:9px 13px;
+}
+.card{
+  border-color:rgba(225,227,231,.95);
+  border-radius:18px;
+  box-shadow:var(--shadow-card);
+  padding:20px;
+}
+.card h3{letter-spacing:-.018em}
+.section-head{margin-top:30px;margin-bottom:14px}
+.section-head h2{font-size:20px;letter-spacing:-.025em}
+.stat{
+  background:linear-gradient(155deg,#fff 0%,#fff 72%,#fcf8f8 100%);
+  border-color:#e7e7e8;
+  min-height:124px;
+}
+.stat .n{letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+.stat:after{background:radial-gradient(circle,rgba(181,18,27,.075),rgba(181,18,27,0) 72%)}
+.hero{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:22px;
+  padding:30px;
+  background:
+    radial-gradient(circle at 88% 18%,rgba(181,18,27,.34),transparent 18rem),
+    linear-gradient(125deg,#17191e 0%,#25272d 66%,#351418 100%);
+  box-shadow:0 16px 38px rgba(20,21,25,.13);
+}
+.hero:after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:260px;height:260px;
+  right:9%;bottom:-205px;
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:50%;
+  box-shadow:0 0 0 28px rgba(255,255,255,.025),0 0 0 58px rgba(255,255,255,.018);
+}
+.hero h2{font-size:clamp(24px,2.4vw,30px);letter-spacing:-.035em}
+.hero p{line-height:1.65;color:#e2e2e4}
+.hero .big7{font-size:96px;font-weight:950;letter-spacing:-.09em;color:#fff;opacity:.13}
+.ideas-hero{
+  border-radius:22px;
+  background:
+    radial-gradient(circle at 90% 5%,rgba(181,18,27,.36),transparent 17rem),
+    linear-gradient(125deg,#17191e 0%,#27292f 70%,#3b1519 100%);
+  box-shadow:0 15px 34px rgba(20,21,25,.12);
+}
+.ideas-hero h2{letter-spacing:-.04em}
+.ideas-hero-mark{background:linear-gradient(145deg,#c51e2a,#970e17);border-radius:20px}
+.activity-zone{
+  border-radius:20px;
+  border-color:#e5e6e9;
+  box-shadow:var(--shadow-card);
+  padding:21px;
+}
+.activity-card{
+  border-radius:16px;
+  border-color:#e6e7e9;
+  min-height:142px;
+}
+.activity-card:hover,.idea-card:hover,.survey-card:hover{
+  transform:translateY(-3px);
+  box-shadow:var(--shadow-hover);
+  border-color:#e0cacc;
+}
+.activity-icon,.survey-icon,.class-rank-badge{
+  background:linear-gradient(145deg,#fbebec,#f7e1e3);
+  color:var(--red);
+}
+.quick button{
+  min-height:96px;
+  border-radius:15px;
+  border-color:#e6e7e9;
+}
+.quick button:hover{border-color:#e8c9cc;box-shadow:var(--shadow-hover)}
+.btn{
+  min-height:44px;
+  border-radius:12px;
+  padding:10px 16px;
+  font-size:13px;
+  font-weight:760;
+  letter-spacing:.005em;
+  transition:transform .16s ease,box-shadow .16s ease,background .16s ease,border-color .16s ease;
+}
+.btn.red{
+  background:linear-gradient(135deg,#c21c27 0%,#a9101a 72%,#920d16 100%);
+  box-shadow:0 5px 13px rgba(181,18,27,.16);
+}
+.btn.red:hover{
+  background:linear-gradient(135deg,#cb2631 0%,#a9101a 72%,#920d16 100%);
+  box-shadow:0 8px 18px rgba(181,18,27,.22);
+  transform:translateY(-1px);
+}
+.btn.dark{background:linear-gradient(135deg,#252830,#15171b)}
+.btn.ghost{
+  background:#fff;
+  border:1px solid #e1e3e7;
+  color:#414750;
+}
+.btn.ghost:hover{background:#fbf8f8;border-color:#e8c9cc;color:var(--red)}
+.pwa-install-button{
+  background:#fff7f7!important;
+  color:var(--red)!important;
+  border-color:#efcdd0!important;
+  box-shadow:0 4px 12px rgba(181,18,27,.055);
+}
+.tag{
+  background:#f2f3f5;
+  color:#5f6670;
+  border:1px solid rgba(225,227,231,.8);
+  font-size:9px;
+  letter-spacing:.055em;
+  padding:5px 9px;
+}
+.tag.red{background:#fff0f1;color:#a7101a;border-color:#f4d7da}
+.tag.green{background:#eaf6ef;color:#1c7048;border-color:#d6ecdf}
+.tag.yellow{background:#fff7e6;color:#8b650a;border-color:#f2e5c4}
+.form{gap:14px}
+.form label{display:block;color:#434a54;font-size:12px;line-height:1.45}
+.form input,.form textarea,.form select{
+  margin-top:6px;
+  border:1px solid #dfe2e6;
+  border-radius:12px;
+  padding:12px 13px;
+  color:var(--ink);
+  background:#fff;
+  min-height:46px;
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
+}
+.form input:hover,.form textarea:hover,.form select:hover{border-color:#cfd3d9}
+.form input:focus,.form textarea:focus,.form select:focus{
+  border-color:#c34a52;
+  box-shadow:0 0 0 4px rgba(181,18,27,.09);
+  background:#fff;
+}
+.form input::placeholder,.form textarea::placeholder{color:#9aa0a9}
+.switch{
+  padding:4px;
+  border:1px solid #e8e9eb;
+  background:#f4f5f6;
+  border-radius:13px;
+}
+.switch button{min-height:40px;color:#686e77;font-weight:650}
+.switch button.on{
+  background:#fff;
+  color:#24272d;
+  border:1px solid #ebedef;
+  box-shadow:0 3px 9px rgba(25,27,32,.07);
+}
+.login{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  background:
+    radial-gradient(ellipse at 12% 12%,rgba(181,18,27,.105),transparent 28rem),
+    radial-gradient(ellipse at 94% 85%,rgba(49,58,72,.09),transparent 30rem),
+    linear-gradient(145deg,#fafafa 0%,#f0f1f3 100%);
+}
+.login:before,.login:after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  border:1px solid rgba(181,18,27,.09);
+  border-radius:50%;
+  pointer-events:none;
+}
+.login:before{width:360px;height:360px;left:-230px;bottom:-235px;box-shadow:0 0 0 34px rgba(181,18,27,.025),0 0 0 72px rgba(181,18,27,.018)}
+.login:after{width:480px;height:480px;right:-340px;top:-320px;box-shadow:0 0 0 42px rgba(35,42,55,.025)}
+.loginbox{
+  position:relative;
+  width:min(440px,100%);
+  padding:32px;
+  border:1px solid rgba(224,226,230,.95);
+  border-radius:25px;
+  box-shadow:0 24px 75px rgba(25,27,32,.12),0 2px 8px rgba(25,27,32,.035);
+  overflow:hidden;
+}
+.loginbox:before{
+  content:"";
+  position:absolute;
+  top:0;left:28px;right:28px;height:3px;
+  border-radius:0 0 5px 5px;
+  background:linear-gradient(90deg,#d94a53,#a80f19 55%,#e8a4a8);
+}
+.loginlogo{align-items:center;margin-bottom:27px}
+.loginlogo .logo-mark{width:49px;height:49px;border-radius:15px}
+.loginbox h2{font-size:27px;letter-spacing:-.04em;color:#1a1c21}
+.loginbox>.muted{line-height:1.6}
+.notice,.success{border-radius:12px;line-height:1.55;padding:12px 14px}
+.modal{background:rgba(17,19,23,.56);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.modalbox{
+  border:1px solid rgba(255,255,255,.7);
+  border-radius:21px;
+  padding:25px;
+  box-shadow:0 28px 80px rgba(0,0,0,.24);
+}
+.close{width:38px;height:38px;font-size:17px;transition:background .15s ease,transform .15s ease}
+.close:hover{background:#f8e8e9;color:var(--red);transform:rotate(3deg)}
+.registration-hero,.feedback-hero,.idea-page-hero{
+  border-color:#e5e6e9;
+  border-radius:20px;
+  box-shadow:var(--shadow-card);
+}
+.registration-card,.feedback-card{border-radius:17px}
+.class-rank{border-radius:20px}
+.class-list{border-color:#e6e7e9;border-radius:16px}
+.class-row.you{background:#fff5f5}
+.class-bar i,.capacity i,.progress i{background:linear-gradient(90deg,#c21d28,#9d0e18)}
+.survey-card{border-radius:18px;padding:21px}
+.survey-card:before{height:3px;background:linear-gradient(90deg,#c51e29,#e8a4a8)}
+.survey-question{border-radius:15px;border-color:#e5e7ea}
+.question-number{background:#f5f5f6;color:#5e6570;border-radius:10px}
+.question-label{letter-spacing:-.01em;line-height:1.45}
+.feedback-filter button,.idea-sort button{
+  min-height:38px;
+  border-radius:999px;
+  border-color:#e3e5e8;
+  background:#fff;
+  color:#555d67;
+}
+.feedback-filter button.active,.idea-sort button.active{
+  background:#fff0f1;
+  color:#a7101a;
+  border-color:#efcdd0;
+}
+.item{border-bottom-color:#eceef0}
+.table th{letter-spacing:.07em}
+.table td,.table th{padding:13px 10px}
+.nav-ideas{box-shadow:0 5px 16px rgba(181,18,27,.035)}
+.mobile-nav{
+  background:rgba(255,255,255,.94);
+  border-top:1px solid rgba(222,225,230,.95);
+  box-shadow:0 -8px 25px rgba(25,27,32,.075);
+  backdrop-filter:blur(18px) saturate(145%);
+  -webkit-backdrop-filter:blur(18px) saturate(145%);
+  padding-top:7px;
+}
+.mobile-nav button{
+  min-height:55px;
+  border-radius:13px;
+  gap:4px;
+  color:#717782;
+  font-size:9px;
+  font-weight:650;
+  transition:background .15s ease,color .15s ease;
+}
+.mobile-nav .mobile-nav-icon{
+  width:31px;height:27px;
+  display:grid;
+  place-items:center;
+  border-radius:9px;
+  font-size:16px;
+  line-height:1;
+  transition:background .15s ease,color .15s ease;
+}
+.mobile-nav .mobile-nav-label{
+  font-size:9px;
+  letter-spacing:-.01em;
+}
+.mobile-nav button.active{
+  color:var(--red);
+  background:transparent;
+}
+.mobile-nav button.active .mobile-nav-icon{
+  background:#f8e5e7;
+  color:var(--red);
+}
+.mobile-nav button:active{background:#fff3f4}
+.pwa-install-button:focus-visible,.mobile-nav button:focus-visible{outline-offset:3px}
+@media(max-width:1100px){
+  .main{padding-left:27px;padding-right:27px}
+}
+@media(max-width:900px){
+  .main{
+    padding-top:calc(20px + env(safe-area-inset-top));
+    padding-left:clamp(13px,3.5vw,24px);
+    padding-right:clamp(13px,3.5vw,24px);
+    padding-bottom:calc(100px + env(safe-area-inset-bottom));
+  }
+  .top{margin-bottom:22px}
+  .top-actions{justify-content:flex-start}
+  .mobile-nav{
+    padding-bottom:calc(7px + env(safe-area-inset-bottom));
+    min-height:calc(66px + env(safe-area-inset-bottom));
+  }
+}
+@media(max-width:600px){
+  .title{font-size:clamp(25px,7vw,31px);letter-spacing:-.04em}
+  .card{padding:16px;border-radius:16px}
+  .stat{padding:14px;min-height:100px}
+  .hero{padding:21px;border-radius:18px}
+  .hero h2{font-size:24px}
+  .ideas-hero{padding:21px;border-radius:18px}
+  .activity-zone{padding:16px;border-radius:17px}
+  .activity-grid{gap:9px}
+  .activity-card{padding:13px;min-height:132px}
+  .section-head h2{font-size:18px}
+  .loginbox{padding:27px 22px;border-radius:21px}
+  .loginlogo{margin-bottom:23px}
+  .modalbox{padding:19px;border-radius:18px}
+  .mobile-nav .mobile-nav-label{font-size:8.5px}
+}
+@media(max-width:380px){
+  .main{padding-left:12px;padding-right:12px}
+  .mobile-nav{padding-left:3px;padding-right:3px}
+  .mobile-nav button{font-size:8px;min-height:53px}
+  .mobile-nav .mobile-nav-icon{width:29px;height:25px;font-size:15px}
+  .mobile-nav .mobile-nav-label{font-size:8px}
+}
+@media(hover:none){
+  .activity-card:hover,.idea-card:hover,.survey-card:hover,.quick button:hover{transform:none;box-shadow:var(--shadow-card)}
+  .nav button:hover{transform:none}
+}
+@media(display-mode:standalone){
+  html,body,#root{min-height:100%;background:var(--bg)}
+  .main{padding-top:calc(23px + env(safe-area-inset-top))}
+  .mobile-nav{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  .login{min-height:100svh}
+}
+
+
+
+
+/* AUTH REFRESH v9 — czytelny ekran logowania na desktopie i telefonie */
+.login.auth-page{
+ min-height:100vh;min-height:100svh;display:grid;place-items:center;
+ padding:clamp(14px,3.8vw,48px);
+ background:radial-gradient(ellipse at 9% 12%,rgba(181,18,27,.10),transparent 30rem),radial-gradient(ellipse at 90% 86%,rgba(31,39,52,.075),transparent 32rem),#f2f3f5;
+}
+.auth-layout{
+ display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);
+ width:min(980px,100%);min-height:610px;background:#fff;
+ border:1px solid #e4e6ea;border-radius:27px;overflow:hidden;
+ box-shadow:0 28px 85px rgba(27,30,37,.13),0 3px 12px rgba(27,30,37,.035);
+}
+.auth-story{
+ position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;
+ min-width:0;min-height:610px;padding:37px 36px 29px;overflow:hidden;color:#fff;
+ background:radial-gradient(circle at 88% 18%,rgba(204,43,54,.36),transparent 17rem),linear-gradient(151deg,#17191f 0%,#25272f 62%,#45171c 100%);
+}
+.auth-story:before,.auth-story:after{
+ content:"";position:absolute;z-index:-1;border:1px solid rgba(255,255,255,.105);border-radius:50%;pointer-events:none;
+}
+.auth-story:before{width:350px;height:350px;right:-190px;top:125px;box-shadow:0 0 0 30px rgba(255,255,255,.025),0 0 0 68px rgba(255,255,255,.018)}
+.auth-story:after{width:230px;height:230px;left:-165px;bottom:-115px;box-shadow:0 0 0 26px rgba(255,255,255,.02)}
+.auth-brand{display:flex;align-items:center;gap:13px;position:relative;z-index:1}
+.auth-brand .logo-mark{width:51px;height:51px;flex:none;border-radius:15px;background:linear-gradient(145deg,#d22b37,#a80f19 70%,#810b13);box-shadow:0 8px 22px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.22);font-size:26px}
+.auth-brand b{display:block;font-size:14px;letter-spacing:.105em;color:#fff}
+.auth-brand small{display:block;margin-top:4px;font-size:11px;letter-spacing:.04em;color:rgba(255,255,255,.62)}
+.auth-story-main{position:relative;z-index:1;max-width:390px;margin:auto 0;padding:55px 0 46px}
+.auth-kicker{display:inline-block;color:#a7101a;font-size:10px;font-weight:850;letter-spacing:.16em;text-transform:uppercase}
+.auth-story .auth-kicker{color:#ffabb1}
+.auth-story h1{margin:17px 0 15px;color:#fff;font-size:clamp(34px,4vw,47px);font-weight:850;line-height:1.04;letter-spacing:-.055em}
+.auth-story h1 em{display:block;color:#ffabb1;font-style:normal}
+.auth-story-main>p{max-width:340px;margin:0;color:rgba(255,255,255,.72);font-size:14px;line-height:1.75}
+.auth-feature-list{display:grid;gap:13px;margin-top:31px}
+.auth-feature{display:flex;align-items:center;gap:12px;color:rgba(255,255,255,.9);font-size:12px}
+.auth-feature>span{display:grid;place-items:center;width:27px;height:27px;flex:none;border:1px solid rgba(255,255,255,.18);border-radius:8px;color:#ffb5ba;font-size:9px;font-weight:850;letter-spacing:.04em;background:rgba(255,255,255,.045)}
+.auth-feature b{font-weight:650}
+.auth-story-footer{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;padding-top:18px;border-top:1px solid rgba(255,255,255,.13);color:rgba(255,255,255,.48);font-size:9px;font-weight:800;letter-spacing:.15em}
+.auth-story-orbit{color:rgba(255,255,255,.23);font-size:22px;font-weight:950;letter-spacing:-.1em}
+.auth-content{display:flex;flex-direction:column;justify-content:center;align-items:stretch;min-width:0;padding:clamp(30px,4.4vw,52px)}
+.auth-intro{margin-bottom:23px}
+.auth-intro h2{margin:10px 0 7px;color:#1a1c21;font-size:31px;line-height:1.08;letter-spacing:-.05em;font-weight:850}
+.auth-intro p{margin:0;color:#6e747e;font-size:13px;line-height:1.65}
+.auth-switch{display:flex;gap:3px;margin:0 0 22px;padding:4px;border:1px solid #e8e9ec;border-radius:13px;background:#f4f5f6}
+.auth-switch button{flex:1;min-width:0;min-height:43px;padding:9px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:#626974;font-size:12px;font-weight:700;transition:background .16s ease,color .16s ease,box-shadow .16s ease}
+.auth-switch button.on{background:#fff;border-color:#e8e9ec;color:#22252b;box-shadow:0 3px 10px rgba(24,27,32,.07)}
+.auth-switch button:disabled{opacity:.55;cursor:wait}
+.auth-form{display:grid;gap:16px}
+.auth-form>label{display:block;min-width:0;color:#363c45;font-size:12px;font-weight:760;line-height:1.5}
+.auth-label-hint{float:right;color:#9a9fa7;font-size:10px;font-weight:600}
+.auth-control{display:block;width:100%;min-width:0;height:49px;margin-top:7px;padding:0 14px;border:1px solid #dfe2e7;border-radius:12px;background:#fff;color:#191b20;outline:none;font-family:inherit;font-size:15px;font-weight:500;line-height:1.2;transition:border-color .15s ease,box-shadow .15s ease}
+.auth-control::placeholder{color:#a1a6ae;font-weight:450}
+.auth-control:hover{border-color:#cdd1d8}
+.auth-control:focus{border-color:#c34a52;box-shadow:0 0 0 4px rgba(181,18,27,.085)}
+.auth-pin-wrap{position:relative;display:block}
+.auth-pin-wrap .auth-control{padding-right:76px}
+.auth-pin-toggle{position:absolute;right:9px;top:15px;min-width:54px;height:34px;border:0;border-radius:8px;background:#f4f5f6;color:#555d67;font-size:11px;font-weight:750}
+.auth-pin-toggle:hover{background:#f9e9ea;color:var(--red)}
+.auth-pin-toggle:focus-visible,.auth-link:focus-visible,.auth-register:focus-visible{outline:2px solid #b5121b;outline-offset:3px}
+.auth-remember{display:flex;align-items:flex-start;gap:11px;padding:12px 13px;border:1px solid #e8e9ec;border-radius:12px;background:#fafafa;cursor:pointer}
+.auth-remember>input{appearance:auto;width:17px;height:17px;flex:none;margin:1px 0 0;accent-color:#b5121b}
+.auth-remember b{display:block;color:#353b43;font-size:11px;font-weight:800}
+.auth-remember small{display:block;margin-top:4px;color:#7a818a;font-size:10px;font-weight:500;line-height:1.5}
+.auth-security-note{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid #eee6d9;border-radius:11px;background:#fffaf1;color:#756342;font-size:10px;line-height:1.55}
+.auth-note-dot{width:7px;height:7px;flex:none;margin-top:4px;border-radius:50%;background:#c5963b}
+.auth-submit{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:51px;margin-top:2px;padding:0 17px;border-radius:12px;font-size:13px;font-weight:800}
+.auth-submit:disabled{opacity:.72;cursor:wait;transform:none;box-shadow:none}
+.auth-submit-arrow{font-size:19px;font-weight:500;line-height:1}
+.auth-message{margin-top:1px;padding:12px 13px;border:1px solid transparent;border-radius:11px;font-size:11px;line-height:1.55}
+.auth-message[hidden]{display:none}
+.auth-message.is-error{border-color:#f1d0d3;background:#fff1f2;color:#8f1720}
+.auth-message.is-info{border-color:#dbe5f1;background:#f3f7fc;color:#34516e}
+.auth-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:17px}
+.auth-link{padding:2px 0;border:0;background:transparent;color:#777e87;font-size:10px;font-weight:650;text-decoration:underline;text-decoration-color:#c5c8cd;text-underline-offset:3px}
+.auth-link:hover{color:var(--red);text-decoration-color:#c34a52}
+.auth-link-separator{width:3px;height:3px;border-radius:50%;background:#c3c6cc}
+.auth-register{display:block;width:100%;margin-top:15px;padding:12px 10px;border:1px dashed #e6d7d9;border-radius:11px;background:#fffafa;color:#747983;font-size:10px;text-align:center}
+.auth-register b{color:#a7101a;font-weight:850}
+.auth-register:hover{background:#fff3f4;border-color:#dfb7bb}
+.auth-content .pwa-install-button{display:flex;align-items:center;justify-content:center;min-height:42px;margin-top:13px!important;border-radius:11px!important;font-size:11px!important}
+.auth-footer{display:flex;justify-content:space-between;gap:10px;margin-top:21px;padding-top:14px;border-top:1px solid #eef0f2;color:#a0a5ad;font-size:9px;line-height:1.4}
+.auth-footer span:last-child{text-align:right}
+@media(max-width:760px){
+ .login.auth-page{padding:16px;place-items:center}
+ .auth-layout{grid-template-columns:minmax(0,1fr);width:min(510px,100%);min-height:0;border-radius:23px}
+ .auth-story{min-height:0;padding:20px 23px;border-radius:0}
+ .auth-story-main,.auth-story-footer{display:none}
+ .auth-brand .logo-mark{width:43px;height:43px;border-radius:13px;font-size:22px}
+ .auth-brand b{font-size:12px}
+ .auth-brand small{font-size:10px}
+ .auth-content{padding:27px 24px 23px}
+ .auth-intro{margin-bottom:18px}
+ .auth-intro h2{font-size:28px}
+ .auth-switch{margin-bottom:19px}
+ .auth-footer{margin-top:17px}
+}
+@media(max-width:420px){
+ .login.auth-page{padding:9px}
+ .auth-layout{border-radius:19px}
+ .auth-story{padding:16px 19px}
+ .auth-brand .logo-mark{width:39px;height:39px}
+ .auth-content{padding:23px 18px 19px}
+ .auth-intro h2{font-size:26px}
+ .auth-form{gap:14px}
+ .auth-control{height:48px;font-size:16px}
+ .auth-links{gap:8px}
+ .auth-link{font-size:9px}
+ .auth-footer{font-size:8px}
+}
+@media(max-height:700px) and (min-width:761px){
+ .login.auth-page{padding-top:18px;padding-bottom:18px}
+ .auth-layout,.auth-story{min-height:570px}
+ .auth-content{padding-top:28px;padding-bottom:28px}
+ .auth-story-main{padding:34px 0}
+}
+@media(prefers-reduced-motion:reduce){.auth-switch button,.auth-control{transition:none}}
+
+
+
+/* INTERFACE FINISHING DETAILS v10 — focus, touch and mobile input ergonomics */
+button,a{-webkit-tap-highlight-color:transparent}
+button:not(:disabled),.btn:not(:disabled){cursor:pointer}
+button:disabled,.btn:disabled{cursor:not-allowed}
+button:focus-visible,a:focus-visible{outline:3px solid rgba(181,18,27,.28);outline-offset:3px}
+::selection{background:rgba(181,18,27,.15);color:var(--ink)}
+@media(max-width:760px){.auth-control{font-size:16px}}
+@media(max-width:600px){
+ .card:has(.table){max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+ .table{min-width:540px}
+ .modal{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ .modalbox{max-width:100%;max-height:calc(100vh - 24px);max-height:calc(100svh - 24px)}
+}
+
+
+/* MOBILE APP REDESIGN v11 — account panel, centered content and compact navigation */
+.sidebar{display:flex;flex-direction:column}
+.sidebar .nav{min-height:0;max-height:calc(100vh - 190px);overflow-y:auto;overscroll-behavior:contain}
+.sidebar-account{position:absolute;left:14px;right:14px;bottom:16px;padding:12px;border:1px solid var(--line);border-radius:15px;background:#fbfbfa;box-shadow:0 4px 14px rgba(0,0,0,.035)}
+.sidebar-account-head{display:flex;align-items:center;gap:10px;min-width:0;margin-bottom:10px}
+.sidebar-account-avatar{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:12px;background:#f8e8e9;color:var(--red);font-weight:900}
+.sidebar-account-copy{display:grid;gap:3px;min-width:0}
+.sidebar-account-copy span{font-size:9px;font-weight:850;letter-spacing:.08em;color:var(--muted)}
+.sidebar-account-copy b{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+.sidebar-logout{width:100%;min-height:39px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #f0c9cc;border-radius:10px;background:#fff;color:var(--red);font-size:12px;font-weight:850}
+.sidebar-logout:hover{background:#fff5f5}
+.mobile-account-panel{display:none}
+.mobile-nav-wrap{display:none}
+.mobile-more-menu[hidden]{display:none!important}
+@media(max-width:900px){
+ .app{display:block;width:100%;min-height:100svh;overflow-x:clip}
+ .main{width:100%;max-width:800px;margin-inline:auto;padding:calc(13px + env(safe-area-inset-top)) clamp(13px,3.8vw,24px) calc(112px + env(safe-area-inset-bottom))}
+ .top{position:relative;top:auto;z-index:auto;display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0 0 12px;padding:2px 0 0;border:0;background:transparent;backdrop-filter:none}
+ .top>div:first-child{width:100%;min-width:0}
+ .title{font-size:clamp(23px,6.2vw,30px);line-height:1.12;overflow-wrap:anywhere}
+ .top-actions{display:none!important}
+ .mobile-account-panel{display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:center;gap:12px;width:100%;max-width:100%;margin:0 0 18px;padding:12px 13px;border:1px solid #e8e4e2;border-radius:16px;background:linear-gradient(135deg,#fff,#fbf8f7);box-shadow:0 4px 16px rgba(40,20,20,.045)}
+ .mobile-account-identity{display:flex;align-items:center;gap:10px;min-width:0}
+ .mobile-account-avatar{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:13px;background:#f8e8e9;color:var(--red);font-size:15px;font-weight:900}
+ .mobile-account-copy{display:grid;gap:3px;min-width:0}
+ .mobile-account-copy>span{font-size:9px;font-weight:900;letter-spacing:.07em;color:var(--red)}
+ .mobile-account-copy>b{font-size:13px;line-height:1.2;overflow-wrap:anywhere}
+ .mobile-account-copy>small{font-size:10px;color:var(--muted)}
+ .mobile-account-actions{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:7px;width:116px;min-width:0}
+ .mobile-account-actions .logout-button{display:flex!important;width:100%;min-width:0;min-height:42px;padding:8px 8px;border:0;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:850;justify-content:center;align-items:center;gap:7px}
+ .mobile-account-actions .logout-button svg{width:16px;height:16px;flex:none}
+ .mobile-account-actions .pwa-install-button{width:100%!important;min-height:34px;margin:0!important;padding:6px 5px;border-radius:9px;font-size:10px}
+ .mobile-preview-button{width:100%;min-height:32px;padding:6px 7px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#555;font-size:10px;font-weight:800}
+ .mobile-account-panel .logout-button:focus-visible,.mobile-preview-button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+ .main>.grid,.main>.card,.main>.hero,.main>.activity-zone,.main>.registration-hero,.main>.feedback-hero{max-width:100%;min-width:0}
+ .grid,.grid4,.grid2,.quick,.activity-grid{min-width:0}
+ .card,.hero,.activity-zone,.class-rank{min-width:0;max-width:100%}
+ .section-head{min-width:0}
+ .section-head h2{overflow-wrap:anywhere}
+ .mobile-nav-wrap{display:block;position:fixed;left:0;right:0;bottom:0;z-index:35;padding-bottom:env(safe-area-inset-bottom);background:rgba(255,255,255,.97);backdrop-filter:saturate(140%) blur(14px);border-top:1px solid var(--line);box-shadow:0 -7px 22px rgba(20,20,20,.07)}
+ .mobile-nav{position:relative;left:auto;right:auto;bottom:auto;z-index:auto;display:flex;width:100%;max-width:800px;margin:0 auto;gap:4px;justify-content:space-around;align-items:stretch;padding:6px 7px;background:transparent;border:0;box-shadow:none}
+ .mobile-nav button{flex:1 1 0;min-width:0;min-height:59px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:5px 2px;border:0;border-radius:12px;background:transparent;color:#62646a;font-size:10px;font-weight:650;line-height:1.1;white-space:normal}
+ .mobile-nav .mobile-nav-icon{display:block;height:19px;font-size:18px;line-height:19px}
+ .mobile-nav .mobile-nav-label{display:block;max-width:100%;text-align:center;overflow-wrap:anywhere}
+ .mobile-nav button.active{background:#faeeee;color:var(--red);font-weight:850}
+ .mobile-nav button:focus-visible,.mobile-more-item:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
+ .mobile-more-menu{position:absolute;right:10px;bottom:calc(100% + 8px);width:min(290px,calc(100vw - 20px));max-height:min(65vh,460px);overflow-y:auto;padding:8px;border:1px solid var(--line);border-radius:17px;background:#fff;box-shadow:0 14px 40px rgba(0,0,0,.16)}
+ .mobile-more-item{width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:10px 12px;border:0;border-radius:11px;background:transparent;color:var(--ink);font-size:14px;font-weight:650;text-align:left}
+ .mobile-more-item>span:first-child{width:25px;color:var(--red);font-size:17px;text-align:center}
+ .mobile-more-item.active,.mobile-more-trigger.active{background:#faeeee;color:var(--red);font-weight:850}
+ .hero{padding:19px;border-radius:16px;gap:12px}
+ .hero h2{font-size:22px;line-height:1.2}
+ .class-rank-head{align-items:flex-start}
+ .class-rank-note{max-width:none;text-align:left}
+ .class-rank-foot{flex-wrap:wrap;align-items:flex-start}
+ .mini-grid,.feedback-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .form input,.form textarea,.form select,input,select,textarea{font-size:16px}
+ .form .btn{width:100%;justify-content:center}
+ .modal{z-index:60;align-items:flex-start;padding:12px 9px calc(88px + env(safe-area-inset-bottom))}
+ .modalbox{width:100%;max-height:calc(100dvh - 105px);padding:16px;border-radius:16px}
+}
+@media(max-width:600px){
+ .main{padding-left:14px;padding-right:14px}
+ .mobile-account-panel{grid-template-columns:minmax(0,1fr) 106px;margin-bottom:16px;padding:11px 12px;gap:8px}
+ .mobile-account-actions{width:106px}
+ .mobile-account-copy>b{font-size:12px}
+ .mobile-nav{padding-left:9px;padding-right:9px}
+ .mobile-nav button{min-height:57px;font-size:9px}
+ .hero,.registration-hero,.feedback-hero{width:100%;min-width:0}
+ .registration-summary,.feedback-summary{min-width:0}
+ .survey-card,.event-card,.idea-card{min-width:0}
+ .table{max-width:100%}
+}
+@media(max-width:380px){
+ .main{padding-left:12px;padding-right:12px}
+ .mobile-account-panel{grid-template-columns:minmax(0,1fr) 100px;padding:10px}
+ .mobile-account-actions{width:100px}
+ .mobile-account-avatar{width:36px;height:36px}
+ .mobile-account-copy>span{font-size:8px}
+ .mobile-account-copy>b{font-size:11px}
+ .mobile-account-copy>small{font-size:9px}
+ .mobile-account-actions .logout-button{padding:7px 5px;font-size:10px}
+ .mobile-account-actions .pwa-install-button{font-size:9px}
+ .mobile-nav{gap:2px;padding-left:4px;padding-right:4px}
+ .mobile-nav button{font-size:8px}
+}
+@media(prefers-reduced-motion:reduce){.card,.activity-card,.quick button,.event-card{transition:none!important}}
+
+/* Mobile slide-out navigation: keeps the full desktop navigation available on phones */
+.mobile-menu-toggle,.mobile-menu-close,.mobile-drawer-backdrop{display:none}
+@media(max-width:900px){
+  html,body{max-width:100%;overflow-x:hidden}
+  .sidebar{
+    display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;
+    width:min(310px,86vw);height:100vh;height:100dvh;max-height:100dvh;
+    overflow-y:auto;overscroll-behavior:contain;
+    padding:calc(16px + env(safe-area-inset-top)) 16px calc(150px + env(safe-area-inset-bottom));
+    transform:translateX(-105%);transition:transform .22s ease;
+    z-index:61;box-shadow:0 12px 40px rgba(0,0,0,.18);
+    visibility:hidden;pointer-events:none
+  }
+  .sidebar.mobile-open{transform:translateX(0);visibility:visible;pointer-events:auto}
+  .sidebar-account{bottom:calc(16px + env(safe-area-inset-bottom))}
+  .sidebar .logo{padding:5px 0 22px;gap:10px}
+  .mobile-menu-close{
+    display:grid;place-items:center;flex:none;margin-left:auto;width:38px;height:38px;
+    border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);
+    font-size:25px;line-height:1;cursor:pointer
+  }
+  .mobile-drawer-backdrop{
+    display:block;position:fixed;inset:0;width:100%;height:100%;padding:0;border:0;
+    background:rgba(20,20,20,.42);opacity:0;visibility:hidden;pointer-events:none;
+    z-index:60;transition:opacity .2s ease,visibility .2s ease
+  }
+  .mobile-drawer-backdrop.mobile-open{opacity:1;visibility:visible;pointer-events:auto}
+  .mobile-menu-toggle{
+    display:grid;place-items:center;flex:none;width:42px;height:42px;
+    border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);
+    font-size:20px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.035)
+  }
+  .top{align-items:center;gap:10px}
+  .top-heading{display:flex;align-items:center;gap:11px;min-width:0;flex:1 1 auto}
+  .top-heading>div{min-width:0}
+  .top>div:first-child{min-width:0;flex:1 1 auto}
+  .top-actions{min-width:0}
+  body.mobile-menu-open{overflow:hidden}
+}
+@media(max-width:480px){
+  .top{gap:8px}
+  .top-heading{gap:8px}
+  .mobile-menu-toggle{width:40px;height:40px}
+}
+@media(prefers-reduced-motion:reduce){.sidebar,.mobile-drawer-backdrop{transition:none}}
+
 </style>
 </head>
 <body>
@@ -185,6 +872,62 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 <script>
 const state={role:null,page:'start',student:{id:null,name:'',class:'—',points:0,surveyVotes:[],ideaSupports:[],submittedFeedbackIds:[],registeredEvents:[],myIdeaIds:[]},mode:'student',surveys:[],events:[],feedbackForms:[],ideas:[],impact:[],students:[],pointLog:[],classRanking:[],audit:[]};
+let deferredPwaInstallPrompt=null;
+function isPwaStandalone(){
+ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;
+}
+function isAppleMobileDevice(){
+ const ua=navigator.userAgent||'';
+ return /iphone|ipad|ipod/i.test(ua) || (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+}
+function pwaInstallButton(wide=false){
+ return '<button type="button" class="btn ghost pwa-install-button" '+(isPwaStandalone()?'hidden':'')+' onclick="installPwa()" '+(wide?'style="width:100%;margin-top:12px"':'')+' aria-label="Zainstaluj Głos Uczniów na tym urządzeniu">⇩ Zainstaluj aplikację</button>';
+}
+function updatePwaInstallButtons(){
+ document.querySelectorAll('.pwa-install-button').forEach(button=>{button.hidden=isPwaStandalone()});
+}
+function showPwaInstallInstructions(){
+ if(isAppleMobileDevice()){
+  openModal('Dodaj Głos Uczniów do ekranu początkowego','<p class="muted">Na iPhonie instalację wykonasz z poziomu przeglądarki Safari:</p><ol style="padding-left:21px;line-height:1.75"><li>Otwórz tę stronę w <b>Safari</b>.</li><li>Naciśnij przycisk <b>Udostępnij</b> (kwadrat ze strzałką).</li><li>Wybierz <b>Dodaj do ekranu początkowego</b>.</li><li>Jeżeli pojawi się opcja <b>Otwórz jako aplikację internetową</b>, włącz ją.</li><li>Naciśnij <b>Dodaj</b>.</li></ol><div class="notice">Ikona Głosu Uczniów pojawi się na ekranie początkowym tego iPhone’a.</div>');
+  return;
+ }
+ if(/android/i.test(navigator.userAgent||'')){
+  openModal('Zainstaluj Głos Uczniów','<p class="muted">Na Androidzie najlepiej użyć przeglądarki Chrome:</p><ol style="padding-left:21px;line-height:1.75"><li>Otwórz Głos Uczniów w Chrome.</li><li>Otwórz menu <b>⋮</b> w prawym górnym rogu.</li><li>Wybierz <b>Zainstaluj aplikację</b> albo <b>Dodaj do ekranu głównego</b>.</li><li>Potwierdź instalację.</li></ol><div class="notice">Nazwy pozycji mogą się nieznacznie różnić zależnie od wersji przeglądarki.</div>');
+  return;
+ }
+ openModal('Zainstaluj Głos Uczniów','<p class="muted">Na telefonie otwórz stronę w przeglądarce obsługującej aplikacje internetowe i wybierz opcję instalacji lub dodania do ekranu początkowego.</p><div class="notice">Na iPhonie użyj Safari. Na Androidzie zalecamy Chrome.</div>');
+}
+async function installPwa(){
+ if(isPwaStandalone()){toast('Głos Uczniów jest już zainstalowany na tym urządzeniu.');return;}
+ if(deferredPwaInstallPrompt){
+  const installEvent=deferredPwaInstallPrompt;
+  deferredPwaInstallPrompt=null;
+  try{
+   await installEvent.prompt();
+   const choice=await installEvent.userChoice;
+   if(choice&&choice.outcome==='accepted')toast('Głos Uczniów został dodany do urządzenia.');
+   else toast('Instalację można dokończyć później z menu przeglądarki.');
+  }catch(_){showPwaInstallInstructions();}
+  return;
+ }
+ showPwaInstallInstructions();
+}
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();
+ deferredPwaInstallPrompt=event;
+ updatePwaInstallButtons();
+});
+window.addEventListener('appinstalled',()=>{
+ deferredPwaInstallPrompt=null;
+ updatePwaInstallButtons();
+ toast('Głos Uczniów został zainstalowany.');
+});
+window.addEventListener('load',()=>{
+ updatePwaInstallButtons();
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
+ }
+},{once:true});
 let _previewBackup=null;
 let serverAvailable=true;
 async function api(path, options={}){
@@ -216,10 +959,79 @@ function sidebar(){
  const studentNav=`${navItem('start','Start')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Wpływ</div>${navItem('impact','Tablica wpływu')}<div class="nav-section">Konto</div>${navItem('profile','Mój profil')}`;
  const adminNav=`${navItem('dash','Dashboard')}<div class="nav-section">Aktywność</div>${navItem('surveys','Ankiety')}${navItem('events','Wydarzenia')}${navItem('feedback','Odpowiedzi zwrotne')}${ideasNav}<div class="nav-section">Nadzór</div>${navItem('students','Uczniowie')}${navItem('archive','Archiwum')}${navItem('points','Punkty i klasy')}${navItem('impact','Tablica wpływu')}${navItem('log','Dziennik zmian')}`;
  const nav=state.role==='admin'?adminNav:studentNav;
- return `<aside class="sidebar"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div></div><nav class="nav">${nav}</nav><div style="position:absolute;bottom:20px;left:16px;right:16px"><button class="btn ghost" style="width:100%" onclick="logout()">Wyloguj</button></div></aside>`;
+ const preview=state.mode==='preview';
+ const accountName=preview?(state.student.name||'Uczeń'):state.role==='admin'?'Panel samorządu':(state.student.name||'Uczeń');
+ const accountMeta=preview?'TRYB PODGLĄDU':state.role==='admin'?'KONTO ADMINISTRATORA':'UCZEŃ • KLASA '+(state.student.class||'—');
+ const action=preview?'exitStudentPreview()':'logout()';
+ const actionLabel=preview?'Zakończ podgląd':'Wyloguj z konta';
+ const initial=preview?'U':state.role==='admin'?'S':String(accountName||'U').trim().charAt(0).toUpperCase();
+ return `<aside class="sidebar" id="mobileSidebar" aria-label="Menu główne"><div class="logo"><div class="logo-mark">7</div><div><b>GŁOS UCZNIÓW</b><small>SLO7 • SAMORZĄD</small></div><button class="mobile-menu-close" type="button" onclick="closeMobileMenu()" aria-label="Zamknij menu">×</button></div><nav class="nav">${nav}</nav><div class="sidebar-account"><div class="sidebar-account-head"><div class="sidebar-account-avatar">${esc(initial)}</div><div class="sidebar-account-copy"><span>${accountMeta}</span><b>${esc(accountName)}</b></div></div><button class="sidebar-logout" type="button" onclick="${action}"><span aria-hidden="true">↪</span>${actionLabel}</button></div></aside>`;
 }
-function mobileNav(){const ids=state.role==='admin'?['dash','surveys','ideas','events','feedback','archive','impact']:['start','surveys','ideas','events','feedback','impact'];const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Odpowiedzi zwrotne',ideas:'Pomysły',impact:'Wpływ',archive:'Archiwum'};return `<nav class="mobile-nav" aria-label="Nawigacja mobilna">${ids.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${id==='feedback'?'Odpowiedzi<br>zwrotne':labels[id]}</span></button>`).join('')}</nav>`}
-function layout(content,title,eyebrow='GŁOS UCZNIÓW'){return `<div class="app">${sidebar()}<main class="main"><div class="top"><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div><div class="top-actions"><span class="pill">${state.role==='admin'?'ADMINISTRATOR':'UCZEŃ'} • SLO7</span>${state.role==='admin'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${state.role==='admin'?'Panel samorządu':esc(state.student.name)}</span></div></div>${content}</main>${mobileNav()}</div>`}
+function mobileNav(){
+ const primary=state.role==='admin'?['dash','surveys','ideas','events']:['start','surveys','ideas','events'];
+ const extra=state.role==='admin'?['feedback','archive','students','points','impact','log','registrations']:['feedback','impact','profile','registrations'];
+ const labels={start:'Start',dash:'Panel',surveys:'Ankiety',events:'Wydarzenia',feedback:'Opinie',ideas:'Pomysły',registrations:'Zapisy',students:'Uczniowie',archive:'Archiwum',points:'Punkty i klasy',impact:'Tablica wpływu',log:'Dziennik zmian',profile:'Mój profil'};
+ const moreActive=extra.includes(state.page)||(state.page==='events'&&eventFilter==='mine');
+ const menu=extra.map(id=>`<button type="button" class="mobile-more-item ${((id==='registrations'&&state.page==='events'&&eventFilter==='mine')||state.page===id)?'active':''}" onclick="go('${id}')"><span aria-hidden="true">${icons[id]||'•'}</span><span>${labels[id]}</span></button>`).join('');
+ const main=primary.map(id=>`<button type="button" class="${state.page===id?'active':''}" aria-label="${labels[id]}" title="${labels[id]}" ${state.page===id?'aria-current="page"':''} onclick="go('${id}')"><span class="mobile-nav-icon" aria-hidden="true">${id==='ideas'?'＋':icons[id]||'•'}</span><span class="mobile-nav-label">${labels[id]}</span></button>`).join('');
+ return `<div class="mobile-nav-wrap"><div class="mobile-more-menu" id="mobileMoreMenu" hidden aria-label="Pozostałe sekcje">${menu}</div><nav class="mobile-nav" aria-label="Nawigacja mobilna">${main}<button type="button" class="mobile-more-trigger ${moreActive?'active':''}" aria-expanded="false" aria-controls="mobileMoreMenu" onclick="toggleMobileMore()"><span class="mobile-nav-icon" aria-hidden="true">•••</span><span class="mobile-nav-label">Więcej</span></button></nav></div>`;
+}
+function toggleMobileMore(){
+ const menu=document.getElementById('mobileMoreMenu');
+ const trigger=document.querySelector('.mobile-more-trigger');
+ if(!menu||!trigger)return;
+ menu.hidden=!menu.hidden;
+ trigger.setAttribute('aria-expanded',String(!menu.hidden));
+}
+function mobileAccountPanel(){
+ const preview=state.mode==='preview';
+ const accountName=preview?(state.student.name||'Uczeń'):state.role==='admin'?'Panel samorządu':(state.student.name||'Uczeń');
+ const accountMeta=preview?'PODGLĄD UCZNIA':state.role==='admin'?'KONTO ADMINISTRATORA':'UCZEŃ • KLASA '+(state.student.class||'—');
+ const action=preview?'exitStudentPreview()':'logout()';
+ const actionLabel=preview?'Zakończ podgląd':'Wyloguj';
+ const initial=preview?'U':state.role==='admin'?'S':String(accountName||'U').trim().charAt(0).toUpperCase();
+ const previewButton=state.role==='admin'&&!preview?'<button class="mobile-preview-button" type="button" onclick="previewStudent()">Podgląd ucznia</button>':'';
+ return `<section class="mobile-account-panel" aria-label="Panel konta"><div class="mobile-account-identity"><div class="mobile-account-avatar">${esc(initial)}</div><div class="mobile-account-copy"><span>${accountMeta}</span><b>${esc(accountName)}</b><small>Głos Uczniów • SLO7</small></div></div><div class="mobile-account-actions">${previewButton}<button class="btn logout-button" type="button" onclick="${action}" aria-label="${actionLabel}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 17l5-5-5-5M15 12H3M12 3h7v18h-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${actionLabel}</span></button>${pwaInstallButton(true)}</div></section>`;
+}
+function layout(content,title,eyebrow='GŁOS UCZNIÓW'){
+ const roleLabel=state.mode==='preview'?'PODGLĄD UCZNIA':state.role==='admin'?'ADMINISTRATOR':'UCZEŃ';
+ const accountLabel=state.role==='admin'?'Panel samorządu':esc(state.student.name);
+ return `<div class="app">${sidebar()}<button class="mobile-drawer-backdrop" type="button" aria-label="Zamknij menu" onclick="closeMobileMenu()"></button><main class="main"><div class="top"><div class="top-heading"><button class="mobile-menu-toggle" type="button" onclick="toggleMobileMenu()" aria-label="Otwórz menu" aria-controls="mobileSidebar" aria-expanded="false"><span aria-hidden="true">☰</span></button><div><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div></div></div><div class="top-actions">${pwaInstallButton()}<span class="pill">${roleLabel} • SLO7</span>${state.role==='admin'&&state.mode!=='preview'?'<button class="btn ghost" onclick="previewStudent()">👁 Podgląd jako uczeń</button>':''}<span class="pill">${accountLabel}</span></div></div>${mobileAccountPanel()}${content}</main>${mobileNav()}</div>`;
+}
+
+let mobileMenuHistoryEntry=false;
+function toggleMobileMenu(){
+ const sidebarEl=document.getElementById('mobileSidebar');
+ if(!sidebarEl)return;
+ if(sidebarEl.classList.contains('mobile-open')){closeMobileMenu();return}
+ sidebarEl.classList.add('mobile-open');
+ document.querySelector('.mobile-drawer-backdrop')?.classList.add('mobile-open');
+ document.body.classList.add('mobile-menu-open');
+ document.querySelector('.mobile-menu-toggle')?.setAttribute('aria-expanded','true');
+ document.querySelector('.mobile-menu-toggle')?.setAttribute('aria-label','Zamknij menu');
+ if(!mobileMenuHistoryEntry){
+   history.pushState({...(history.state||{}),mobileDrawerOpen:true},'',location.href);
+   mobileMenuHistoryEntry=true;
+ }
+}
+function closeMobileMenu(fromPopState=false){
+ const sidebarEl=document.getElementById('mobileSidebar');
+ const wasOpen=!!sidebarEl?.classList.contains('mobile-open');
+ sidebarEl?.classList.remove('mobile-open');
+ document.querySelector('.mobile-drawer-backdrop')?.classList.remove('mobile-open');
+ document.body.classList.remove('mobile-menu-open');
+ const toggle=document.querySelector('.mobile-menu-toggle');
+ toggle?.setAttribute('aria-expanded','false');
+ toggle?.setAttribute('aria-label','Otwórz menu');
+ if(mobileMenuHistoryEntry){
+   mobileMenuHistoryEntry=false;
+   if(!fromPopState&&wasOpen)history.back();
+ }
+}
+window.addEventListener('popstate',()=>{if(mobileMenuHistoryEntry)closeMobileMenu(true)});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMobileMenu()});
+window.addEventListener('resize',()=>{if(window.innerWidth>900)closeMobileMenu()});
+
 function hasVotedSurvey(id){return Array.isArray(state.student.surveyVotes)&&state.student.surveyVotes.includes(id)}
 function cardSurvey(s){const voted=hasVotedSurvey(s.id);return `<div class="card survey-card ${voted?'is-done':''}"><div class="survey-topline"><div class="survey-icon">✓</div><div class="survey-labels"><span class="tag ${s.anonymous?'red':''}">${s.anonymous?'OGRANICZONE POWIĄZANIE':s.type}</span><span class="tag">${s.anonymous?'bez punktów indywidualnych':s.points?`+${s.points} pkt`:''}</span></div>${voted?'<span class="survey-done">ODDANO ✓</span>':''}</div><h3>${esc(s.title)}</h3><p class="muted survey-desc">${esc(s.desc)}</p><div class="survey-meta"><span>${s.questions} ${s.questions===1?'pytanie':'pytania'}</span><span>⏱ ${s.questions<=2?'1–2':'3–5'} min</span><span>•</span><span>${s.anonymous?'ograniczone powiązanie z kontem':'udział zapisany'}</span></div><div class="survey-cta">${voted?'<span class="muted">Dziękujemy za udział w tej ankiecie.</span>':'<button class="btn red" onclick="openSurvey('+s.id+')">Otwórz ankietę <span aria-hidden="true">→</span></button>'}</div></div>`}
 function startPage(){let active=state.surveys.filter(s=>!hasVotedSurvey(s.id)).length;return layout(`
@@ -405,7 +1217,7 @@ function feedbackPage(){
 function ideasPage(){const visibleIdeas=state.ideas.filter(i=>!i.archived);const sorted=visibleIdeas.slice().sort((a,b)=>b.support-a.support);const totalSupport=sorted.reduce((sum,i)=>sum+i.support,0);const active=sorted.filter(i=>i.status==='W trakcie'||i.status==='Analizujemy').length;const top=sorted[0];return layout(`<div class="ideas-shell"><div class="ideas-hero"><div><div class="eyebrow" style="color:#f26b73">OSOBNA PRZESTRZEŃ DLA UCZNIÓW</div><h2>Pomysły uczniów</h2><p>To tutaj uczniowie zgłaszają własne propozycje, popierają pomysły innych i sprawdzają, co odpowiada na nie Samorząd. Bez mieszania z ankietami i wydarzeniami.</p></div><div class="ideas-hero-mark">＋</div></div><div class="ideas-summary"><div class="card"><span class="summary-label">Wszystkie pomysły</span><div class="summary-n">${visibleIdeas.length}</div></div><div class="card"><span class="summary-label">Łączne poparcia</span><div class="summary-n">${totalSupport}</div></div><div class="card"><span class="summary-label">W trakcie / analizie</span><div class="summary-n">${active}</div></div></div><div class="ideas-section"><div><h2>Najmocniejszy pomysł</h2><p>Propozycja z największym poparciem uczniów.</p></div><button class="btn red" onclick="openIdea()">＋ Zgłoś pomysł</button></div>${top?`<div class="idea-feature"><div class="idea-feature-main"><div class="row"><span class="tag">${esc(top.cat)}</span><span class="tag ${top.status==='W trakcie'?'yellow':top.status==='Zrealizowany'?'green':top.status==='Nie możemy zrealizować'?'red':''}">${esc(top.status)}</span></div><h3>${esc(top.title)}</h3><p>${esc(top.desc)}</p><div class="progress"><i style="width:${Math.min(100,top.support)}%"></i></div><div class="muted">${top.support} poparć uczniów • jedno poparcie na ucznia</div></div><div class="idea-feature-side"><div class="support-number">${top.support}</div><div class="support-label">poparć</div>${state.role==='admin'?`<button class="btn ghost" style="margin-top:15px" onclick="manageIdea(${top.id})">Zarządzaj pomysłem</button><button class="btn ghost" style="margin-top:8px" onclick='archiveEntity("idea",${top.id},true)'>Archiwizuj</button>`:top.own?`<span class="tag" style="margin-top:15px;width:max-content">Twój pomysł</span>`:hasSupportedIdea(top.id)?`<span class="tag green" style="margin-top:15px;width:max-content">POPARTO ✓</span>`:`<button class="btn ghost" style="margin-top:15px" onclick="supportIdea(${top.id})">♡ Poprzyj pomysł</button>`}</div></div>`:''}<div class="ideas-list-head"><div><h2 style="margin:0">Wszystkie pomysły</h2><div class="ideas-count">${visibleIdeas.length} propozycji w systemie</div></div></div><div class="grid">${sorted.map(i=>{const supported=hasSupportedIdea(i.id);return `<div class="card idea-card"><div class="row"><span class="tag">${esc(i.cat)}</span><span class="tag ${i.status==='W trakcie'?'yellow':i.status==='Zrealizowany'?'green':i.status==='Nie możemy zrealizować'?'red':''}">${esc(i.status)}</span></div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p><div class="idea-progress-label"><span>Poparcie uczniów</span><b>${i.support}</b></div><div class="progress"><i style="width:${Math.min(100,i.support)}%"></i></div><div class="idea-support">${state.role==='admin'?`<button class="btn ghost" onclick="manageIdea(${i.id})">Zarządzaj</button><button class="btn ghost" onclick='archiveEntity("idea",${i.id},true)'>Archiwizuj</button>`:i.own?`<span class="tag">Twój pomysł</span>`:supported?`<span class="tag green">POPARTO ✓</span>`:`<button class="btn ghost" onclick="supportIdea(${i.id})">♡ Poprzyj pomysł</button>`}<span class="muted">${supported?'Twój głos został zapisany':'Jedno poparcie na ucznia'}</span></div>${i.msg?`<div class="idea-status"><div class="muted">Odpowiedź Samorządu</div><div style="margin-top:5px">💬 ${esc(i.msg)}</div></div>`:''}</div>`}).join('')}</div></div>`, 'Pomysły uczniów');}
 function impactPage(){const visibleImpact=state.impact.filter(i=>!i.archived);return layout(`<div class="hero"><div><div class="eyebrow" style="color:#f26b73">SERCE PLATFORMY</div><h2>Tablica wpływu</h2><p>Tu widać, co stało się z opiniami i pomysłami uczniów. Głos nie kończy się na kliknięciu „wyślij”.</p></div><div class="big7">↗</div></div><div class="section-head"><h2>Co udało się zmienić?</h2>${state.role==='admin'?'<button class="btn red" onclick="newImpact()">＋ Opublikuj rezultat</button>':''}</div><div class="grid grid2">${visibleImpact.map(i=>`<div class="card"><span class="tag ${i.status==='ZREALIZOWANY'?'green':i.status==='W TRAKCIE'?'yellow':'red'}">${esc(i.status)}</span><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p><div class="muted">Samorząd • ${i.createdAt?new Date(i.createdAt*1000).toLocaleDateString('pl-PL'):'—'}</div>${state.role==='admin'?'<div class="admin-tools"><button class="btn ghost" onclick="archiveEntity(\'impact\','+i.id+',true)">Archiwizuj</button></div>':''}</div>`).join('')}</div>`, 'Tablica wpływu');}
 function profilePage(){return layout(`<div class="card"><div style="display:flex;gap:16px;align-items:center"><div class="logo-mark" style="width:58px;height:58px;border-radius:16px">${esc(state.student.name[0])}</div><div><h2 style="margin:0">${esc(state.student.name)}</h2><div class="muted">Klasa ${esc(state.student.class)}</div></div></div><div class="section-head"><h2>Twoje punkty</h2><b style="font-size:28px">${state.student.points} pkt</b></div><div class="grid grid4"><div><b>${state.student.surveyVotes.length}</b><div class="muted">Ankiety</div></div><div><b>${state.student.registeredEvents.length}</b><div class="muted">Wydarzenia</div></div><div><b>${state.ideas.filter(i=>i.own).length}</b><div class="muted">Pomysły</div></div><div><b>${state.student.submittedFeedbackIds.length}</b><div class="muted">Opinie</div></div></div></div><div class="section-head"><h2>Moje pomysły</h2></div>${state.ideas.filter(i=>i.own).map(i=>`<div class="card"><div class="row"><b>${esc(i.title)}</b><span class="tag yellow">${esc(i.status)}</span></div><p class="muted">${i.support} poparć • ${esc(i.msg)}</p></div>`).join('')||'<div class="card muted">Nie zgłoszono jeszcze żadnych pomysłów.</div>'}`, 'Mój profil');}
-function adminDashboard(){const activeSurveys=state.surveys.filter(x=>x.status==='Aktywna'&&!x.archived).length,activeEvents=state.events.filter(x=>x.status==='Otwarte'&&!x.archived).length,activeForms=state.feedbackForms.filter(x=>x.status==='Aktywna'&&!x.archived).length;return layout(`<div class="grid grid4"><div class="card stat"><span class="muted">Uczniowie aktywni</span><div class="n">${state.students.filter(s=>s.active).length}</div></div><div class="card stat"><span class="muted">Aktywne ankiety</span><div class="n">${activeSurveys}</div></div><div class="card stat"><span class="muted">Wydarzenia</span><div class="n">${activeEvents}</div></div><div class="card stat"><span class="muted">Pomysły</span><div class="n">${state.ideas.filter(i=>!i.archived).length}</div></div><div class="card stat"><span class="muted">Odpowiedzi zwrotne</span><div class="n">${activeForms}</div><span class="muted">aktywnych formularzy</span></div></div><div class="card" style="margin-top:18px"><div class="row"><div><h3 style="margin:0">Bezpieczeństwo administratora</h3><p class="muted" style="margin:5px 0 0">Logowanie wymaga PIN-u i kodu z aplikacji uwierzytelniającej. Kody awaryjne są jednorazowe.</p></div><button class="btn ghost" onclick="manageAdminMfa()">Zarządzaj MFA</button></div></div><div class="section-head"><h2>Centrum działania</h2></div><div class="grid grid2"><div class="card"><h3>Najnowsze pomysły</h3>${state.ideas.filter(i=>!i.archived).slice(0,8).map(i=>`<div class="item"><div class="row"><b>${esc(i.title)}</b><span class="tag">${i.support} poparć</span></div><div class="muted">${esc(i.cat)} • ${esc(i.status)}</div></div>`).join('')||'<div class="muted">Nie dodano jeszcze pomysłów.</div>'}</div><div class="card"><h3>Szybkie akcje</h3><div class="quick" style="grid-template-columns:1fr 1fr"><button onclick="newSurvey()">＋<b>Nowa ankieta</b></button><button onclick="newEvent()">◫<b>Nowe wydarzenie</b></button><button onclick="newFeedback()">★<b>Nowy feedback</b></button><button onclick="openIdea()">＋<b>Dodaj pomysł</b></button><button onclick="newImpact()">↗<b>Publikuj wpływ</b></button><button onclick="newStudent()">♙<b>Dodaj ucznia</b></button><button onclick='go("archive")'>▤<b>Archiwum</b></button></div><div class="success" style="margin-top:16px">Dane są zapisywane na serwerze. Puste listy oznaczają brak utworzonych jeszcze elementów.</div></div></div><div class="section-head"><h2>Ostatnie działania</h2><button class="btn ghost" onclick="go('log')">Pełny dziennik →</button></div><div class="card"><table class="table"><tr><th>Data</th><th>Działanie</th><th>Użytkownik</th></tr>${state.audit.slice(0,8).map(a=>`<tr><td>${new Date(a.created_at*1000).toLocaleString('pl-PL')}</td><td>${esc(a.action)} · ${esc(a.entity_type)}</td><td>${esc(a.name||'—')}</td></tr>`).join('')||'<tr><td colspan="3">Brak zapisanych działań.</td></tr>'}</table></div>`, 'Dashboard','PANEL ADMINISTRATORA');}
+function adminDashboard(){const activeSurveys=state.surveys.filter(x=>x.status==='Aktywna'&&!x.archived).length,activeEvents=state.events.filter(x=>x.status==='Otwarte'&&!x.archived).length,activeForms=state.feedbackForms.filter(x=>x.status==='Aktywna'&&!x.archived).length;return layout(`<div class="grid grid4"><div class="card stat"><span class="muted">Uczniowie aktywni</span><div class="n">${state.students.filter(s=>s.active).length}</div></div><div class="card stat"><span class="muted">Aktywne ankiety</span><div class="n">${activeSurveys}</div></div><div class="card stat"><span class="muted">Wydarzenia</span><div class="n">${activeEvents}</div></div><div class="card stat"><span class="muted">Pomysły</span><div class="n">${state.ideas.filter(i=>!i.archived).length}</div></div><div class="card stat"><span class="muted">Odpowiedzi zwrotne</span><div class="n">${activeForms}</div><span class="muted">aktywnych formularzy</span></div></div><div class="card" style="margin-top:18px"><div class="row"><div><h3 style="margin:0">Dostęp administratora</h3><p class="muted" style="margin:5px 0 0">Logowanie odbywa się adresem e-mail i hasłem. Po 5 błędnych próbach konto zostaje zablokowane na 15 minut. Sesja administratora wygasa po 12 godzinach.</p></div><span class="tag green">E-mail + hasło</span></div></div><div class="section-head"><h2>Centrum działania</h2></div><div class="grid grid2"><div class="card"><h3>Najnowsze pomysły</h3>${state.ideas.filter(i=>!i.archived).slice(0,8).map(i=>`<div class="item"><div class="row"><b>${esc(i.title)}</b><span class="tag">${i.support} poparć</span></div><div class="muted">${esc(i.cat)} • ${esc(i.status)}</div></div>`).join('')||'<div class="muted">Nie dodano jeszcze pomysłów.</div>'}</div><div class="card"><h3>Szybkie akcje</h3><div class="quick" style="grid-template-columns:1fr 1fr"><button onclick="newSurvey()">＋<b>Nowa ankieta</b></button><button onclick="newEvent()">◫<b>Nowe wydarzenie</b></button><button onclick="newFeedback()">★<b>Nowy feedback</b></button><button onclick="openIdea()">＋<b>Dodaj pomysł</b></button><button onclick="newImpact()">↗<b>Publikuj wpływ</b></button><button onclick="newStudent()">♙<b>Dodaj ucznia</b></button><button onclick='go("archive")'>▤<b>Archiwum</b></button></div><div class="success" style="margin-top:16px">Dane są zapisywane na serwerze. Puste listy oznaczają brak utworzonych jeszcze elementów.</div></div></div><div class="section-head"><h2>Ostatnie działania</h2><button class="btn ghost" onclick="go('log')">Pełny dziennik →</button></div><div class="card"><table class="table"><tr><th>Data</th><th>Działanie</th><th>Użytkownik</th></tr>${state.audit.slice(0,8).map(a=>`<tr><td>${new Date(a.created_at*1000).toLocaleString('pl-PL')}</td><td>${esc(a.action)} · ${esc(a.entity_type)}</td><td>${esc(a.name||'—')}</td></tr>`).join('')||'<tr><td colspan="3">Brak zapisanych działań.</td></tr>'}</table></div>`, 'Dashboard','PANEL ADMINISTRATORA');}
 function studentsPage(){return layout(`<div class="card"><div class="row"><div><b>Aktywne konta uczniów (${state.students.filter(s=>s.active).length})</b><p class="muted">Generuj osobne kody i PIN-y. PIN jest pokazywany jednorazowo, a jego reset unieważnia poprzedni.</p></div><div class="admin-tools"><button class="btn ghost" onclick='go("archive")'>Archiwum (${state.students.filter(s=>!s.active).length})</button><button class="btn red" onclick="newStudent()">＋ Dodaj ucznia</button></div></div><table class="table" style="margin-top:15px"><tr><th>Uczeń</th><th>Klasa</th><th>E-mail odzyskiwania</th><th>Kod</th><th>Punkty</th><th>Status</th><th>Akcje</th></tr>${state.students.filter(s=>s.active).map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.class||'—')}</td><td>${esc(s.email||'Brak e-maila')}</td><td><code>${esc(s.loginCode)}</code></td><td>${s.points}</td><td>${!s.active?'Nieaktywne':(s.registrationCompletedAt?'Aktywne':'Oczekuje na rejestrację')}</td><td>${s.active&&s.registrationCompletedAt?`<button class="btn ghost" onclick="resetStudentPin(${s.id})">Nowy PIN</button>`:''} <button class="btn ghost" onclick="setStudentEmail(${s.id})">E-mail</button> <button class="btn ghost" onclick="setStudentActive(${s.id},false)">Archiwizuj</button></td></tr>`).join('')||'<tr><td colspan="7">Nie utworzono jeszcze kont uczniów.</td></tr>'}</table></div>`, 'Uczniowie','PANEL ADMINISTRATORA');}
 function archivePage(){
  const groups=[
@@ -432,173 +1244,139 @@ async function saveStudentEmail(e,id){e.preventDefault();try{const email=documen
 async function setStudentActive(id,active){const nextActive=active===true||active==='true';const student=state.students.find(s=>Number(s.id)===Number(id));if(!student)return;if(!nextActive&&!confirm('Przenieść konto ucznia '+student.name+' do archiwum? Uczeń straci dostęp, ale historia udziału i punkty zostaną zachowane. Konto można później przywrócić.'))return;try{const r=await api('/api/admin/students/'+id+'/active',{method:'PATCH',body:{active:nextActive}});await refreshWorkspace();toast(nextActive?'Konto ucznia zostało przywrócone.':'Konto ucznia przeniesiono do archiwum.')}catch(err){setUiError(err.message)}}
 async function archiveEntity(type,id,archived=true){const entityMap={survey:'ankietę',event:'wydarzenie',feedback:'formularz opinii',idea:'pomysł',impact:'rezultat'};const label=entityMap[type]||'element';if(archived&&!confirm('Przenieść '+label+' do archiwum? Zniknie z widoków uczniów, ale zapisane odpowiedzi, głosy, zapisy, poparcia i historia pozostaną zachowane. Możesz przywrócić element w dowolnym momencie.'))return;try{const r=await api('/api/admin/archive/'+type+'/'+id,{method:'PATCH',body:{archived}});await refreshWorkspace();toast(r.message||(archived?'Przeniesiono do archiwum.':'Przywrócono element.'))}catch(err){setUiError(err.message)}}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Skopiowano.')}catch{prompt('Skopiuj tekst:',text)}}
-function go(p){if(p==='registrations'){eventFilter=state.role==='admin'?'with-signups':'mine';p='events'}else if(p==='events'&&state.page!=='events'){eventFilter='all'}state.page=p;render()}
+function go(p){closeMobileMenu();if(p==='registrations'){eventFilter=state.role==='admin'?'with-signups':'mine';p='events'}else if(p==='events'&&state.page!=='events'){eventFilter='all'}state.page=p;const menu=document.getElementById('mobileMoreMenu');if(menu)menu.hidden=true;const trigger=document.querySelector('.mobile-more-trigger');if(trigger)trigger.setAttribute('aria-expanded','false');render()}
 function render(){if(!state.role){renderLogin();return}let c=state.role==='admin'?(state.page==='dash'?adminDashboard():state.page==='students'?studentsPage():state.page==='archive'?archivePage():state.page==='points'?pointsPage():state.page==='log'?logPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():adminDashboard()):(state.page==='start'?startPage():state.page==='surveys'?surveysPage():state.page==='events'?eventsPage():state.page==='registrations'?registrationsPage():state.page==='feedback'?feedbackPage():state.page==='ideas'?ideasPage():state.page==='impact'?impactPage():state.page==='profile'?profilePage():startPage());document.getElementById('root').innerHTML=c}
-function renderPinResetView(token){document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • bezpieczna zmiana PIN-u</div></div></div><h2>Ustaw nowy PIN</h2><p class="muted">Link jest jednorazowy i ważny przez 30 minut. Nowy PIN będzie miał od 6 do 12 cyfr.</p><form id="resetPinForm" class="form" onsubmit="completePinReset(event)"><input id="resetToken" type="hidden" value="${esc(token)}"><label for="newPin">Nowy PIN<input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><label for="newPinConfirm">Powtórz nowy PIN<input id="newPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" required></label><button class="btn red" type="submit">Zmień PIN</button></form><div id="resetPinMessage" role="status" aria-live="polite"></div><button class="btn ghost" style="width:100%;margin-top:12px" onclick="history.replaceState({},'',location.pathname);renderLogin()">Wróć do logowania</button></div></div>`}
+function renderPinResetView(token){document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • zmiana danych logowania</div></div></div><h2>Ustaw nowe hasło lub PIN</h2><p class="muted">Link jest jednorazowy i ważny przez 30 minut. Administrator ustawia własne hasło (12–128 znaków), a uczeń PIN (6–12 cyfr).</p><form id="resetPinForm" class="form" onsubmit="completePinReset(event)"><input id="resetToken" type="hidden" value="${esc(token)}"><label for="newPin">Nowe hasło / PIN<input id="newPin" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label><label for="newPinConfirm">Powtórz hasło / PIN<input id="newPinConfirm" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label><button class="btn red" type="submit">Zapisz nowe dane</button></form><div id="resetPinMessage" role="status" aria-live="polite"></div><button class="btn ghost" style="width:100%;margin-top:12px" onclick="history.replaceState({},'',location.pathname);renderLogin()">Wróć do logowania</button></div></div>`}
 
-let pendingAdminMfa = null;
-let pendingAdminMfaSetup = false;
-let currentAdminRecoveryCodes = [];
-function copyDisplayedAdminRecoveryCodes(){copyText(currentAdminRecoveryCodes.join('\n'));}
+let loginRole='student';
+let loginPending=false;
 
-function renderAdminMfaSetup(data) {
-  pendingAdminMfa = data.challengeToken;
-  pendingAdminMfaSetup = true;
-  document.getElementById('root').innerHTML = `<div class="login"><div class="loginbox">
-    <div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • zabezpieczenie administratora</div></div></div>
-    <h2>Skonfiguruj dodatkowe zabezpieczenie</h2>
-    <p class="muted">Dodaj konto „Głos Uczniów SLO7” do aplikacji uwierzytelniającej (np. Google Authenticator, Microsoft Authenticator lub 1Password). Wybierz ręczne wpisanie klucza i użyj danych poniżej.</p>
-    <div class="card" style="margin:16px 0;background:#fafaf8"><div class="muted">Klucz konfiguracji (TOTP)</div><div style="font-weight:850;font-size:17px;letter-spacing:.08em;overflow-wrap:anywhere;margin:8px 0">${esc(data.totpSecret)}</div><button class="btn ghost" type="button" onclick="copyText('${esc(data.totpSecret)}')">Kopiuj klucz</button></div>
-    <div class="notice">Wpisz sześciocyfrowy kod wygenerowany przez aplikację. Kod zmienia się co 30 sekund. Ten etap jest wymagany przy pierwszym logowaniu administratora.</div>
-    <form class="form" style="margin-top:14px" onsubmit="completeAdminMfa(event)">
-      <label for="adminMfaCode">Kod z aplikacji uwierzytelniającej<input id="adminMfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" pattern="[0-9]{6}" required placeholder="000000"></label>
-      <button class="btn red" type="submit">Potwierdź i włącz MFA</button>
+function togglePinVisibility(){
+ const input=document.getElementById('pin');
+ const button=document.getElementById('pinVisibility');
+ if(!input||!button)return;
+ const visible=input.type==='password';
+ const credentialName=loginRole==='admin'?'hasło':'PIN';
+ input.type=visible?'text':'password';
+ button.textContent=visible?'Ukryj':'Pokaż';
+ button.setAttribute('aria-pressed',String(visible));
+ button.setAttribute('aria-label',visible?'Ukryj '+credentialName:'Pokaż '+credentialName);
+}
+
+function showLoginMessage(message,type='error'){
+ const box=document.getElementById('loginMessage');
+ if(!box)return;
+ box.textContent=message||'Nie udało się zalogować. Spróbuj ponownie.';
+ box.hidden=false;
+ box.className='auth-message '+(type==='info'?'is-info':'is-error');
+}
+
+function setLoginBusy(busy){
+ const button=document.getElementById('loginSubmitButton');
+ const label=document.getElementById('loginSubmitLabel');
+ const roleButtons=[document.getElementById('stuBtn'),document.getElementById('admBtn')];
+ if(button){
+  button.disabled=busy;
+  button.setAttribute('aria-busy',String(busy));
+ }
+ if(label)label.textContent=busy?'Sprawdzanie danych…':'Zaloguj się';
+ roleButtons.forEach(item=>{if(item)item.disabled=busy});
+}
+
+function renderLogin(){
+ const resetToken=new URLSearchParams(window.location.search).get('reset');
+ if(resetToken){renderPinResetView(resetToken);return;}
+ const admin=loginRole==='admin';
+ document.getElementById('root').innerHTML=`<div class="login auth-page">
+  <div class="auth-layout">
+   <aside class="auth-story" aria-label="Głos Uczniów SLO7">
+    <div class="auth-brand">
+     <div class="logo-mark" aria-hidden="true">7</div>
+     <div><b>GŁOS UCZNIÓW</b><small>SLO7 · szkolna platforma</small></div>
+    </div>
+    <div class="auth-story-main">
+     <span class="auth-kicker">PRZESTRZEŃ UCZNIÓW SLO7</span>
+     <h1>Szkoła, w której <em>Twój głos</em> ma znaczenie.</h1>
+     <p>Pomysły, ankiety i wydarzenia w jednym miejscu. Wspólnie tworzymy szkolną społeczność.</p>
+     <div class="auth-feature-list" aria-label="Co znajdziesz na platformie">
+      <div class="auth-feature"><span>01</span><b>Ankiety i decyzje</b></div>
+      <div class="auth-feature"><span>02</span><b>Wydarzenia i inicjatywy</b></div>
+      <div class="auth-feature"><span>03</span><b>Pomysły uczniów</b></div>
+     </div>
+    </div>
+    <div class="auth-story-footer"><span>RAZEM TWORZYMY SLO7</span><span class="auth-story-orbit" aria-hidden="true">7</span></div>
+   </aside>
+   <main class="auth-content">
+    <div class="auth-intro">
+     <span class="auth-kicker">STREFA DOSTĘPU</span>
+     <h2>Witaj ponownie</h2>
+     <p>${admin?'Zaloguj się na konto administratora.':'Zaloguj się na swoje konto ucznia, aby być na bieżąco.'}</p>
+    </div>
+    <div class="switch auth-switch" role="group" aria-label="Wybierz typ konta">
+     <button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button>
+     <button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button>
+    </div>
+    <form class="form auth-form" onsubmit="login(event)" novalidate>
+     <label for="code">${admin?'E-mail administratora':'Kod ucznia lub e-mail'}
+      <input class="auth-control" id="code" name="${admin?'email':'identifier'}" type="${admin?'email':'text'}" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="${admin?'Wpisz e-mail administratora':'Wpisz kod ucznia lub e-mail'}" required>
+     </label>
+     <label for="pin">${admin?'Hasło administratora':'PIN'} <span class="auth-label-hint">${admin?'długie, unikalne hasło':'6–12 cyfr'}</span>
+      <span class="auth-pin-wrap">
+       <input class="auth-control" id="pin" name="${admin?'password':'pin'}" autocomplete="current-password" inputmode="${admin?'text':'numeric'}" type="password" minlength="6" maxlength="${admin?'128':'12'}" ${admin?'':'pattern="[0-9]{6,12}"'} placeholder="${admin?'Wpisz hasło administratora':'Wpisz PIN'}" required>
+       <button class="auth-pin-toggle" type="button" id="pinVisibility" onclick="togglePinVisibility()" aria-label="Pokaż ${admin?'hasło':'PIN'}" aria-pressed="false">Pokaż</button>
+      </span>
+     </label>
+     ${admin?'<div class="auth-security-note"><span class="auth-note-dot"></span><span>Używaj długiego, unikalnego hasła (zalecane co najmniej 12 znaków). Po 5 błędnych próbach konto blokuje się na 15 minut. Sesja trwa maksymalnie 12 godzin.</span></div>':`<label class="auth-remember" for="rememberMe"><input id="rememberMe" type="checkbox"><span><b>Pamiętaj mnie na tym urządzeniu</b><small>Pozostaniesz zalogowany/a do 30 dni. Na wspólnym komputerze pozostaw opcję wyłączoną.</small></span></label>`}
+     <button class="btn red auth-submit" id="loginSubmitButton" type="submit" aria-busy="false"><span id="loginSubmitLabel">Zaloguj się</span><span class="auth-submit-arrow" aria-hidden="true">→</span></button>
+     <div id="loginMessage" class="auth-message is-error" role="alert" aria-live="assertive" aria-atomic="true" hidden></div>
     </form>
-    <div id="adminMfaMessage" role="status" aria-live="polite"></div>
-    <button class="btn ghost" style="width:100%;margin-top:12px" onclick="cancelAdminMfa()">Wróć do logowania</button>
-  </div></div>`;
-  document.getElementById('adminMfaCode')?.focus();
+    <div class="auth-links">
+     <button type="button" class="auth-link" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>
+     ${loginRole==='student'?'<span class="auth-link-separator" aria-hidden="true"></span><button type="button" class="auth-link" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button>':''}
+    </div>
+    ${loginRole==='student'?'<button type="button" class="auth-register" onclick="openStudentRegistration()">Nie masz jeszcze aktywnego konta? <b>Zarejestruj się</b></button>':''}
+    ${pwaInstallButton(true)}
+    <div class="auth-footer"><span>Głos Uczniów · SLO7</span><span>Dbaj o bezpieczeństwo swoich danych logowania</span></div>
+    ${serverAvailable?'':`<div class="auth-message is-error" role="status" aria-live="polite"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Sprawdź połączenie i spróbuj ponownie.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}
+   </main>
+  </div>
+ </div>`;
 }
 
-function renderAdminMfaChallenge() {
-  document.getElementById('root').innerHTML = `<div class="login"><div class="loginbox">
-    <div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • weryfikacja administratora</div></div></div>
-    <h2>Potwierdź logowanie</h2>
-    <p class="muted">Wpisz aktualny kod z aplikacji uwierzytelniającej. Możesz też użyć jednego z wcześniej zapisanych kodów awaryjnych.</p>
-    <form class="form" onsubmit="completeAdminMfa(event)">
-      <label for="adminMfaCode">Kod weryfikacyjny<input id="adminMfaCode" type="text" autocomplete="one-time-code" maxlength="39" required placeholder="Sześciocyfrowy kod lub kod awaryjny"></label>
-      <button class="btn red" type="submit">Potwierdź logowanie</button>
-    </form>
-    <div id="adminMfaMessage" role="status" aria-live="polite"></div>
-    <button class="btn ghost" style="width:100%;margin-top:12px" onclick="cancelAdminMfa()">Wróć do logowania</button>
-  </div></div>`;
-  document.getElementById('adminMfaCode')?.focus();
-}
-
-function renderAdminRecoveryCodes(codes, title = 'Zapisz kody awaryjne') {
-  currentAdminRecoveryCodes = [...codes];
-  const list = codes.map(code => `<div style="padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fafaf8;font-family:ui-monospace,monospace;font-weight:800;letter-spacing:.04em">${esc(code)}</div>`).join('');
-  document.getElementById('root').innerHTML = `<div class="login"><div class="loginbox">
-    <div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • kopia awaryjna dostępu</div></div></div>
-    <h2>${esc(title)}</h2>
-    <div class="success">MFA jest aktywne. Zapisz te 10 kodów w zatwierdzonym, bezpiecznym miejscu. Każdy kod działa tylko raz.</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0">${list}</div>
-    <p class="muted">Po zamknięciu tego ekranu kody nie będą ponownie wyświetlane. Nie zapisuj ich w repozytorium ani nie wysyłaj przez czat.</p>
-    <button class="btn ghost" style="width:100%" onclick="copyDisplayedAdminRecoveryCodes()">Kopiuj wszystkie kody</button>
-    <button class="btn red" style="width:100%;margin-top:10px" onclick="finishAdminLogin()">Zapisałem kody — przejdź do panelu</button>
-  </div></div>`;
-}
-
-async function finishAdminLogin() {
-  pendingAdminMfa = null;
-  pendingAdminMfaSetup = false;
-  try {
-    await refreshWorkspace(false);
-    state.page = 'dash';
-    state.mode = 'normal';
-    serverAvailable = true;
-    render();
-  } catch (err) {
-    state.role = null;
-    renderLogin();
-    setUiError(err.message);
-  }
-}
-
-async function completeAdminMfa(e) {
-  e.preventDefault();
-  const box = document.getElementById('adminMfaMessage');
-  const code = document.getElementById('adminMfaCode')?.value.trim() || '';
-  if (!pendingAdminMfa) return;
-  box.innerHTML = '<p class="muted">Weryfikowanie kodu…</p>';
-  try {
-    const result = await api('/api/login/mfa', {
-      method: 'POST',
-      body: { challengeToken: pendingAdminMfa, code },
-    });
-    pendingAdminMfa = null;
-    if (Array.isArray(result.recoveryCodes) && result.recoveryCodes.length) {
-      renderAdminRecoveryCodes(result.recoveryCodes);
-      return;
-    }
-    await finishAdminLogin();
-  } catch (err) {
-    box.innerHTML = `<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`;
-  }
-}
-
-function cancelAdminMfa() {
-  pendingAdminMfa = null;
-  pendingAdminMfaSetup = false;
-  history.replaceState({}, '', location.pathname);
-  renderLogin();
-}
-
-async function manageAdminMfa() {
-  try {
-    const status = await api('/api/admin/mfa/status');
-    openModal('Bezpieczeństwo administratora', `<div class="success">Uwierzytelnianie dwuskładnikowe: aktywne.</div>
-      <p class="muted">Dostępne kody awaryjne: <b>${Number(status.recoveryCodesRemaining) || 0}</b>. Każdy działa tylko raz.</p>
-      <form class="form" onsubmit="regenerateAdminRecoveryCodes(event)">
-        <label for="mfaCurrentCode">Aktualny kod z aplikacji uwierzytelniającej<input id="mfaCurrentCode" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" pattern="[0-9]{6}" required placeholder="000000"></label>
-        <button class="btn red" type="submit">Wygeneruj nowe kody awaryjne</button>
-      </form>
-      <div id="mfaManageMessage" role="status" aria-live="polite"></div>
-      <div class="notice">Wygenerowanie nowych kodów unieważni wszystkie poprzednie. Zapisz nowe kody przed zamknięciem okna.</div>`);
-  } catch (err) {
-    setUiError(err.message);
-  }
-}
-
-async function regenerateAdminRecoveryCodes(e) {
-  e.preventDefault();
-  const box = document.getElementById('mfaManageMessage');
-  const code = document.getElementById('mfaCurrentCode')?.value.trim() || '';
-  box.innerHTML = '<p class="muted">Generowanie nowych kodów…</p>';
-  try {
-    const result = await api('/api/admin/mfa/recovery-codes/regenerate', {
-      method: 'POST',
-      body: { code },
-    });
-    currentAdminRecoveryCodes = [...result.recoveryCodes];
-    closeModal();
-    openModal('Nowe kody awaryjne', `<div class="success">Poprzednie kody zostały unieważnione. Zapisz poniższy zestaw.</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0">${result.recoveryCodes.map(code => `<div style="padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fafaf8;font-family:ui-monospace,monospace;font-weight:800">${esc(code)}</div>`).join('')}</div>
-      <button class="btn ghost" style="width:100%" onclick="copyDisplayedAdminRecoveryCodes()">Kopiuj nowe kody</button>
-      <p class="muted">To jedyny moment, gdy nowe kody są widoczne. Każdy można wykorzystać tylko raz.</p>`);
-  } catch (err) {
-    box.innerHTML = `<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`;
-  }
-}
-
-function renderLogin(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){renderPinResetView(resetToken);return}const admin=loginRole==='admin';document.getElementById('root').innerHTML=`<div class="login"><div class="loginbox"><div class="loginlogo"><div class="logo-mark" aria-hidden="true">7</div><div><b style="font-size:18px;letter-spacing:.06em">GŁOS UCZNIÓW</b><div class="muted">SLO7 • szkolna platforma online</div></div></div><h2 style="margin-bottom:7px">Witaj</h2><p class="muted">${admin?'Zaloguj się adresem e-mail i PIN-em, a następnie potwierdź dostęp kodem z aplikacji.':'Zaloguj się kodem ucznia albo e-mailem przypisanym do konta i swoim PIN-em.'}</p><div class="switch" role="group" aria-label="Wybierz typ konta"><button type="button" id="stuBtn" class="${loginRole==='student'?'on':''}" aria-pressed="${loginRole==='student'}" onclick="loginRole='student';renderLogin()">Uczeń</button><button type="button" id="admBtn" class="${loginRole==='admin'?'on':''}" aria-pressed="${loginRole==='admin'}" onclick="loginRole='admin';renderLogin()">Administrator</button></div><form class="form" onsubmit="login(event)"><label for="code">${admin?'E-mail administratora':'Kod ucznia lub e-mail'}<input id="code" name="${admin?'email':'identifier'}" type="${admin?'email':'text'}" autocomplete="username" maxlength="254" placeholder="${admin?'Wpisz e-mail administratora':'Wpisz kod ucznia lub e-mail'}" required></label><label for="pin">PIN (6–12 cyfr)<input id="pin" name="pin" autocomplete="current-password" inputmode="numeric" type="password" minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz PIN" required></label>${admin?'<div class="notice">Sesja administratora jest ograniczona do 12 godzin i nie może zostać utrwalona.</div>':`<label for="rememberMe" style="display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.45;cursor:pointer"><input id="rememberMe" type="checkbox" style="width:17px;height:17px;flex:0 0 auto;margin:1px 0 0;accent-color:#b5121b"><span><b>Pamiętaj mnie na tym urządzeniu</b><br><span class="muted">Pozostaniesz zalogowany/a do 30 dni. Na komputerze współdzielonym zostaw opcję odznaczoną.</span></span></label>`}<button class="btn red" type="submit">Zaloguj się</button></form><div style="display:grid;gap:8px;margin-top:13px"><button type="button" class="btn ghost" onclick="forgotPin()">Zapomniałem hasła / PIN-u</button>${loginRole==='student'?`<button type="button" class="btn ghost" onclick="forgotStudentCode()">Zapomniałem kodu ucznia</button><button type="button" class="btn ghost" onclick="openStudentRegistration()">Zarejestruj się</button>`:''}</div><div class="notice">${admin?'Administrator loguje się e-mailem i PIN-em, a następnie potwierdza logowanie kodem TOTP. Sesja wygasa maksymalnie po 12 godzinach.':'Po aktywacji możesz logować się kodem ucznia albo e-mailem przypisanym do konta — zawsze tym samym PIN-em.'}</div>${serverAvailable?'':`<div class="notice" role="status" style="background:#fdebec;color:#8f0d15"><b>Serwer chwilowo niedostępny.</b><div style="margin-top:4px">Dane logowania nie zostały wysłane. Spróbuj ponownie po chwili.</div><button type="button" class="btn ghost" style="margin-top:10px" onclick="checkServer()">Sprawdź połączenie</button></div>`}<div class="muted" style="text-align:center;margin-top:18px;font-size:11px">Głos Uczniów • SLO7</div></div></div>`}
 function openStudentRegistration(){if(loginRole!=='student'){toast('Rejestracja jest dostępna dla uczniów.');return}openModal('Zarejestruj konto ucznia',`<p class="muted">Użyj kodu przydzielonego przez szkołę. Ustaw własny PIN i podaj e-mail, do którego masz dostęp — na ten adres będziesz otrzymywać przypomnienie kodu i link do zmiany PIN-u.</p><form class="form" onsubmit="registerStudent(event)"><label for="regCode">Kod ucznia<input id="regCode" autocomplete="one-time-code" required minlength="6" maxlength="48" placeholder="Kod otrzymany od szkoły"></label><label for="regPin">Utwórz PIN (6–12 cyfr)<input id="regPin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wybierz własny PIN"></label><label for="regPinConfirm">Powtórz PIN<input id="regPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}" placeholder="Wpisz ten sam PIN ponownie"></label><label for="regEmail">Twój e-mail<input id="regEmail" type="email" autocomplete="email" required maxlength="254" placeholder="Adres, do którego masz dostęp"></label><label for="regEmailConfirm">Powtórz e-mail<input id="regEmailConfirm" type="email" autocomplete="email" required maxlength="254" placeholder="Wpisz ten sam adres ponownie"></label><button class="btn red" type="submit">Aktywuj konto</button></form><div id="registrationMessage" role="status" aria-live="polite"></div><div class="notice">Nie udostępniaj kodu ucznia innym osobom. Po aktywacji możesz logować się przydzielonym kodem albo e-mailem przypisanym do konta — zawsze z tym samym PIN-em.</div>`)}
 async function registerStudent(e){e.preventDefault();const box=document.getElementById('registrationMessage');const code=document.getElementById('regCode').value.trim(),pin=document.getElementById('regPin').value.trim(),pinConfirm=document.getElementById('regPinConfirm').value.trim(),email=document.getElementById('regEmail').value.trim(),emailConfirm=document.getElementById('regEmailConfirm').value.trim();if(pin!==pinConfirm){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">PIN-y nie są identyczne.</div>';return}if(email.toLowerCase()!==emailConfirm.toLowerCase()){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Adresy e-mail nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Aktywowanie konta…</p>';try{const r=await api('/api/register-student',{method:'POST',body:{code,pin,email,emailConfirm}});closeModal();renderLogin();const codeInput=document.getElementById('code');if(codeInput)codeInput.value=code;openModal('Konto aktywowane',`<div class="success">${esc(r.message)}</div><p class="muted">Twój kod ucznia wpisaliśmy w formularzu logowania. Możesz też użyć e-maila przypisanego do konta. W obu przypadkach zalogujesz się tym samym PIN-em.</p><button class="btn red" style="width:100%" onclick="closeModal();document.getElementById('pin')?.focus()">Przejdź do logowania</button>`)}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
-function forgotPin(){const admin=loginRole==='admin';openModal('Odzyskaj dostęp',`<p class="muted">${admin?'Podaj e-mail administratora przypisany do konta. Na ten adres wyślemy jednorazowy link do ustawienia nowego PIN-u.':'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.'}</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpEmail">${admin?'E-mail administratora':'E-mail przypisany do konta'}<input id="rpEmail" type="email" autocomplete="email" required maxlength="254" placeholder="${admin?'Adres e-mail administratora':'Adres użyty podczas rejestracji'}"></label><button class="btn red" type="submit">Wyślij link resetujący</button></form><div id="recoveryPinMessage" role="status" aria-live="polite"></div><div class="notice">Link będzie jednorazowy i wygaśnie po 30 minutach. Nie wysyłamy PIN-u w wiadomości e-mail. Użyj adresu przypisanego do jednego aktywnego konta.</div>`)}
+function forgotPin(){const admin=loginRole==='admin';openModal('Odzyskaj dostęp',`<p class="muted">${admin?'Podaj e-mail administratora przypisany do konta. Na ten adres wyślemy jednorazowy link do ustawienia nowego hasła.':'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.'}</p><form class="form" onsubmit="requestPinReset(event)"><label for="rpEmail">${admin?'E-mail administratora':'E-mail przypisany do konta'}<input id="rpEmail" type="email" autocomplete="email" required maxlength="254" placeholder="${admin?'Adres e-mail administratora':'Adres użyty podczas rejestracji'}"></label><button class="btn red" type="submit">Wyślij link resetujący</button></form><div id="recoveryPinMessage" role="status" aria-live="polite"></div><div class="notice">Link będzie jednorazowy i wygaśnie po 30 minutach. Administrator ustawia nowe hasło, a uczeń PIN. Nie wysyłamy danych logowania w wiadomości e-mail.</div>`)}
 function forgotStudentCode(){openModal('Przypomnij kod ucznia',`<p class="muted">Dla bezpieczeństwa kod wysyłamy wyłącznie na e-mail zapisany na koncie ucznia. Wpisz dokładnie dane przypisane do Twojego konta.</p><form class="form" onsubmit="requestStudentCode(event)"><label for="rcFirst">Imię<input id="rcFirst" autocomplete="given-name" required maxlength="60"></label><label for="rcLast">Nazwisko<input id="rcLast" autocomplete="family-name" required maxlength="80"></label><label for="rcClass">Klasa<input id="rcClass" required maxlength="12" placeholder="np. 3B"></label><label for="rcEmail">E-mail przypisany do konta<input id="rcEmail" type="email" autocomplete="email" required maxlength="254"></label><button class="btn red" type="submit">Wyślij kod na e-mail</button></form><div id="recoveryCodeMessage" role="status" aria-live="polite"></div><div class="notice">Dane muszą zgadzać się z rekordem ucznia, w tym z przypisanym e-mailem.</div>`)}
 async function requestPinReset(e){e.preventDefault();const box=document.getElementById('recoveryPinMessage');box.innerHTML='<p class="muted">Przetwarzanie prośby…</p>';try{const email=document.getElementById('rpEmail').value.trim();const body={role:loginRole,email};const r=await api('/api/recovery/forgot-pin',{method:'POST',body});box.innerHTML=`<div class="success">${esc(r.message)}</div>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
 async function requestStudentCode(e){e.preventDefault();const box=document.getElementById('recoveryCodeMessage');box.innerHTML='<p class="muted">Przetwarzanie prośby…</p>';try{const r=await api('/api/recovery/forgot-student-code',{method:'POST',body:{firstName:document.getElementById('rcFirst').value,lastName:document.getElementById('rcLast').value,className:document.getElementById('rcClass').value,email:document.getElementById('rcEmail').value}});box.innerHTML=`<div class="success">${esc(r.message)}</div>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
-async function completePinReset(e){e.preventDefault();const pin=document.getElementById('newPin').value,confirmPin=document.getElementById('newPinConfirm').value,box=document.getElementById('resetPinMessage');if(pin!==confirmPin){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Wpisane PIN-y nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Zapisywanie nowego PIN-u…</p>';try{const r=await api('/api/recovery/reset-pin',{method:'POST',body:{token:document.getElementById('resetToken').value,pin}});document.getElementById('resetPinForm').style.display='none';history.replaceState({},'',location.pathname);box.innerHTML=`<div class="success">${esc(r.message)}</div><button class="btn red" style="width:100%;margin-top:12px" onclick="renderLogin()">Przejdź do logowania</button>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
-let loginRole='student';
+async function completePinReset(e){e.preventDefault();const credential=document.getElementById('newPin').value,confirmCredential=document.getElementById('newPinConfirm').value,box=document.getElementById('resetPinMessage');if(credential!==confirmCredential){box.innerHTML='<div class="notice" style="background:#fdebec;color:#8f0d15">Wpisane dane logowania nie są identyczne.</div>';return}box.innerHTML='<p class="muted">Zapisywanie nowych danych logowania…</p>';try{const r=await api('/api/recovery/reset-pin',{method:'POST',body:{token:document.getElementById('resetToken').value,credential}});document.getElementById('resetPinForm').style.display='none';history.replaceState({},'',location.pathname);box.innerHTML=`<div class="success">${esc(r.message)}</div><button class="btn red" style="width:100%;margin-top:12px" onclick="renderLogin()">Przejdź do logowania</button>`}catch(err){box.innerHTML=`<div class="notice" style="background:#fdebec;color:#8f0d15">${esc(err.message)}</div>`}}
 async function login(e){
- e.preventDefault();
- const identifier=document.getElementById('code').value.trim();
- const pin=document.getElementById('pin').value.trim();
- const rememberMe=document.getElementById('rememberMe')?.checked===true;
- const body=loginRole==='admin'?{role:'admin',email:identifier,pin,rememberMe}:{role:'student',identifier,pin,rememberMe};
- try {
-  const result=await api('/api/login',{method:'POST',body});
-  serverAvailable=true;
-  if(result.mfaSetupRequired){renderAdminMfaSetup(result);return;}
-  if(result.mfaRequired){pendingAdminMfa=result.challengeToken;pendingAdminMfaSetup=false;renderAdminMfaChallenge();return;}
-  await refreshWorkspace(false);
-  state.page=state.role==='admin'?'dash':'start';
-  state.mode='normal';
-  render();
- } catch(err) {
-  if(err.status===0){serverAvailable=false;renderLogin();}
-  setUiError(err.message);
- }
+  e.preventDefault();
+  if(loginPending)return;
+  const form=e.currentTarget;
+  if(!form.reportValidity())return;
+  const identifier=document.getElementById('code')?.value.trim()||'';
+  const credential=document.getElementById('pin')?.value.trim()||'';
+  const rememberMe=document.getElementById('rememberMe')?.checked===true;
+  const body=loginRole==='admin'?{role:'admin',email:identifier,password:credential,rememberMe}:{role:'student',identifier,pin:credential,rememberMe};
+  loginPending=true;
+  setLoginBusy(true);
+  const message=document.getElementById('loginMessage');
+  if(message)message.hidden=true;
+  try {
+   await api('/api/login',{method:'POST',body});
+   serverAvailable=true;
+   await refreshWorkspace(false);
+   state.page=state.role==='admin'?'dash':'start';
+   state.mode='normal';
+   render();
+  } catch(err) {
+   if(err.status===0)serverAvailable=false;
+   showLoginMessage(err.message||'Nie udało się zalogować. Spróbuj ponownie.');
+  } finally {
+   loginPending=false;
+   setLoginBusy(false);
+  }
 }
 async function checkServer(){try{await api('/api/health');serverAvailable=true;await init()}catch{serverAvailable=false;renderLogin()}}
 
@@ -613,8 +1391,18 @@ function previewStudent(){
 }
 function exitStudentPreview(){document.getElementById('previewBanner')?.remove();document.body.style.paddingTop='0';if(_previewBackup){state.role=_previewBackup.role;state.page=_previewBackup.page;state.surveys=_previewBackup.surveys;state.events=_previewBackup.events;state.feedbackForms=_previewBackup.feedbackForms;state.student=_previewBackup.student;state.mode=_previewBackup.mode;_previewBackup=null;}else{state.mode='normal';state.role='admin';state.page='dash'}render()}
 
-async function logout(){if(state.mode==='preview'){exitStudentPreview();return}try{await api('/api/logout',{method:'POST',body:{}})}catch{}state.role=null;state.page='start';state.student={id:null,name:'',class:'—',points:0,surveyVotes:[],ideaSupports:[],submittedFeedbackIds:[],registeredEvents:[],myIdeaIds:[]};state.surveys=[];state.events=[];state.feedbackForms=[];state.ideas=[];state.impact=[];state.students=[];render()}
-
+async function logout(){
+ if(state.mode==='preview'){exitStudentPreview();return}
+ const button=document.querySelector('.logout-button');
+ if(button)button.disabled=true;
+ try{await api('/api/logout',{method:'POST',body:{}})}catch(error){
+  if(error.status!==401){if(button)button.disabled=false;setUiError(error.message||'Nie udało się wylogować. Sprawdź połączenie i spróbuj ponownie.');return}
+ }
+ state.role=null;state.page='start';state.mode='student';
+ state.student={id:null,name:'',class:'—',points:0,surveyVotes:[],ideaSupports:[],submittedFeedbackIds:[],registeredEvents:[],myIdeaIds:[]};
+ state.surveys=[];state.events=[];state.feedbackForms=[];state.ideas=[];state.impact=[];state.students=[];state.pointLog=[];state.classRanking=[];state.audit=[];
+ render();
+}
 function adminSurveyView(id){
  const s=state.surveys.find(x=>x.id===id);
  const total=Object.values(s.votes||{}).reduce((a,b)=>a+b,0);
@@ -860,7 +1648,7 @@ function renderSurveyBuilderQuestions(){
 function removeSurveyBuilderQuestion(i){window.surveyQuestions.splice(i,1);renderSurveyBuilderQuestions()}
 async function createSurvey(e){e.preventDefault();if(!(window.surveyQuestions||[]).length){alert('Dodaj przynajmniej jedno pytanie.');return}try{const result=await api('/api/admin/surveys',{method:'POST',body:{title:document.getElementById('nt').value,description:document.getElementById('nd').value,type:document.getElementById('nty').value,points:Number(document.getElementById('np').value||1),questions:window.surveyQuestions}});window.surveyQuestions=[];closeModal();await refreshWorkspace();toast(result.message)}catch(err){setUiError(err.message)}}
 
-function newEvent(){openModal('Nowe wydarzenie',`<form id="eventCreateForm" class="form" novalidate><div id="eventCreateMessage" aria-live="polite"></div><label>Nazwa<input id="et" placeholder="Nazwa wydarzenia" required></label><label>Data<input id="ed" placeholder="np. 20 października" required></label><label>Godzina<input id="eh" placeholder="15:30" required></label><label>Miejsce<input id="ep" placeholder="np. Aula" required></label><label>Opis<textarea id="ex"></textarea></label><label>Limit miejsc<input id="ecap" type="number" min="1" max="1000" value="30" required></label><button class="btn red" type="submit">Opublikuj wydarzenie</button></form>`);document.getElementById("eventCreateForm")?.addEventListener("submit",createEvent)}
+function newEvent(){openModal('Nowe wydarzenie',`<form id="eventCreateForm" class="form" novalidate><div id="eventCreateMessage" aria-live="polite"></div><label>Nazwa<input id="et" placeholder="Nazwa wydarzenia" required></label><label>Data<input id="ed" type="date" required></label><label>Godzina<input id="eh" type="time" required></label><label>Miejsce<input id="ep" placeholder="np. Aula" required></label><label>Opis<textarea id="ex"></textarea></label><label>Limit miejsc<input id="ecap" type="number" min="1" max="1000" value="30" required></label><button class="btn red" type="submit">Opublikuj wydarzenie</button></form>`);document.getElementById("eventCreateForm")?.addEventListener("submit",createEvent)}
 async function createEvent(e){
  e.preventDefault();
  const form=e.currentTarget||document.getElementById('eventCreateForm');
@@ -906,7 +1694,7 @@ async function createEvent(e){
 function newImpact(){openModal('Opublikuj rezultat',`<form class="form" onsubmit="createImpact(event)"><label>Tytuł<input id="pt" placeholder="np. Turniej piłki nożnej" required></label><label>Status<select id="ps"><option>ZREALIZOWANY</option><option>W TRAKCIE</option><option>ANALIZUJEMY</option><option>NIE MOŻEMY ZREALIZOWAĆ</option></select></label><label>Komunikat<textarea id="px" required></textarea></label><button class="btn red">Opublikuj</button></form>`)}
 async function createImpact(e){e.preventDefault();if(state.role!=='admin'){toast('Ta funkcja jest dostępna tylko administratorowi.');return}try{await api('/api/admin/impact',{method:'POST',body:{title:document.getElementById('pt').value,status:document.getElementById('ps').value,description:document.getElementById('px').value}});closeModal();await refreshWorkspace();toast('Rezultat opublikowany na Tablicy wpływu.')}catch(err){setUiError(err.message)}}
 function toast(msg){let x=document.createElement('div');x.className='toast';x.setAttribute('role','status');x.textContent=msg;x.style='position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));max-width:min(420px,calc(100vw - 24px));z-index:50;background:#171717;color:#fff;padding:12px 16px;border-radius:11px;font-weight:700;font-size:13px;line-height:1.4;box-shadow:0 10px 30px #0003';document.body.appendChild(x);setTimeout(()=>x.remove(),2200)}
-async function init(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){state.role=null;renderPinResetView(resetToken);return}try{await refreshWorkspace(false);serverAvailable=true;state.page=state.role==='admin'?'dash':'start';render()}catch(err){state.role=null;serverAvailable=err.status===401?true:false;if(err.code==='ADMIN_MFA_SETUP_REQUIRED'){loginRole='admin';renderLogin();openModal('Wymagane dodatkowe zabezpieczenie','<p class="muted">Stara sesja administratora została unieważniona. Zaloguj się ponownie. Przy pierwszym logowaniu skonfigurujesz aplikację uwierzytelniającą.</p>');return;}renderLogin()}}
+async function init(){const resetToken=new URLSearchParams(window.location.search).get('reset');if(resetToken){state.role=null;renderPinResetView(resetToken);return}try{await refreshWorkspace(false);serverAvailable=true;state.page=state.role==='admin'?'dash':'start';render()}catch(err){state.role=null;serverAvailable=err.status===401?true:false;renderLogin()}}
 init();
 </script>
 </body>
