@@ -114,6 +114,7 @@ if (!server.includes('configuredPassword.length < 12') || !server.includes('BOOT
 }
 const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
 const adminPermissionForRoute = (route) => {
+  if (route.startsWith('/api/admin/mfa')) return 'accounts:manage';
   if (route.startsWith('/api/admin/students')) return 'accounts:manage';
   if (route.startsWith('/api/admin/surveys')) return 'surveys:manage';
   if (route.startsWith('/api/admin/events')) return 'events:manage';
@@ -152,35 +153,38 @@ for (const required of ['.env', '.env.*', '!.env.example', 'data/', 'backups/', 
   }
 }
 
-for (const forbidden of [
-  'function renderAdminMfaSetup(data)',
-  'function renderAdminMfaChallenge()',
-  'function renderAdminRecoveryCodes(',
-  'function manageAdminMfa()',
+for (const expected of [
+  'function renderAdminMfa()',
   'async function completeAdminMfa(e)',
-  'Skonfiguruj dodatkowe zabezpieczenie',
-  'Klucz konfiguracji (TOTP)',
-  'Kod z aplikacji uwierzytelniającej',
-  'Zarządzaj MFA',
-  'TOTP',
+  'function cancelAdminMfa()',
+  'function adminSecurityPage()',
+  'function openAdminRecoveryCodeRotation()',
+  'async function regenerateAdminMfaCodes(e)',
+  "api('/api/admin/mfa/recovery-codes/regenerate'",
+  'adminMfaPending',
+  'id="adminMfaCode"',
+  'Kopiuj wszystkie kody',
+  'Każdy kod można wykorzystać tylko raz.',
 ]) {
-  if (html.includes(forbidden)) throw new Error('Frontend login simplification check failed: leftover authenticator UI: ' + forbidden);
+  if (!html.includes(expected)) throw new Error('Frontend MFA check failed: missing ' + expected);
 }
-for (const forbidden of [
+if (!server.includes("if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32))")) {
+  throw new Error('Production configuration check failed: an explicit APP_SECRET of at least 32 characters is required.');
+}
+for (const expected of [
   "app.post('/api/login/mfa'",
-  "app.get('/api/admin/mfa/status'",
+  "app.post('/api/login/mfa/setup/confirm'",
   "app.post('/api/admin/mfa/recovery-codes/regenerate'",
-  'ADMIN_MFA_SETUP_REQUIRED',
-  'mfaSetupRequired',
-  'mfaRequired',
+  'createAdminMfaChallenge(',
+  'verifyTotp(',
+  'hashRecoveryCode(',
+  'ADMIN_MFA_MAX_ATTEMPTS',
+  "session.role === 'admin'",
 ]) {
-  if (server.includes(forbidden)) throw new Error('Backend login simplification check failed: leftover MFA enforcement: ' + forbidden);
+  if (!server.includes(expected)) throw new Error('Backend MFA check failed: missing ' + expected);
 }
-if (!server.includes("if (roleIn === 'admin')") ||
-    !server.includes("DELETE FROM admin_mfa_challenges WHERE user_id=?") ||
-    !server.includes("DELETE FROM admin_mfa_recovery_codes WHERE user_id=?") ||
-    !server.includes("DELETE FROM admin_mfa WHERE user_id=?")) {
-  throw new Error('Backend login simplification check failed: old administrator MFA material must be cleaned after a successful PIN login.');
+if (server.includes("DELETE FROM admin_mfa WHERE user_id=?")) {
+  throw new Error('Backend MFA check failed: an ordinary login must never erase the administrator authenticator.');
 }
 if (!server.includes("const persistent = effectiveRole === 'student' && rememberMe === true") ||
     !server.includes("const { effectiveRole = user.role, ...auditDetails } = sessionOptions")) {
