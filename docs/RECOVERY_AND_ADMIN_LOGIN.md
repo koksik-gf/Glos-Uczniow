@@ -1,6 +1,6 @@
 # Logowanie administratora i odzyskiwanie dostępu
 
-**Zakres:** aktualny staging `glos-uczniow-staging`, branch `feat/postgres-backend-migration`. Deploy `dep-dc62pgd6e07s73ckgm40` (29.11.2026, 13:47 UTC) jest `live` na commicie `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`. Administrator loguje się e-mailem i hasłem; uczniowie kodem lub przypisanym e-mailem i PIN-em.
+**Zakres:** aktualny staging `glos-uczniow-staging`, branch `feat/postgres-backend-migration`. Najnowszy deploy `dep-dc63av8u01pc73b3forg` zakończył się statusem `live` 29.11.2026 o 14:24:09 UTC na commicie `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`. Administrator loguje się e-mailem i hasłem; uczniowie kodem lub przypisanym e-mailem i PIN-em.
 
 ## 1. Logowanie administratora — e-mail i hasło
 
@@ -59,12 +59,12 @@ Na gałęzi `feat/postgres-backend-migration` limiter logowania i aktywacji uczn
 
 Limit IP korzysta obecnie z pamięci procesu Express. Resetuje się po restarcie i nie współdzieli stanu pomiędzy wieloma instancjami. Przed skalowaniem lub uruchomieniem wielu instancji potrzebny będzie współdzielony magazyn limitów (np. Redis/Valkey). Obecnie usługa ma jedną instancję.
 
-Na commicie `340bf0b` workflow PostgreSQL na GitHub Actions zakończył się sukcesem: test integracyjny potwierdził 110 logowań i 110 aktywacji z jednego IP w 11 falach po 10 żądań. Nie jest to dowód obsługi 110 równoczesnych transakcji; ograniczenie puli PostgreSQL do 5 połączeń pozostaje istotne.
+Na aktualnym kodzie stagingu (`fd4cc7b`, deploy `dep-dc63av8u01pc73b3forg`) workflow PostgreSQL na GitHub Actions zakończył się sukcesem: test kohortowy potwierdził 110 logowań i 110 aktywacji z jednego IP w 11 falach po 10 żądań. Nie jest to dowód obsługi 110 równoczesnych transakcji; ograniczenie puli PostgreSQL do 5 połączeń pozostaje istotne.
 
 ## 5. Status odzyskiwania e-mail na stagingu
 
-W logach uruchomionej usługi 29.11.2026 po deployu `dep-dc62b2ou01pc73b0d0m0` nadal występuje `[recovery.mail] configured: no`. Transport Brevo jest w kodzie, ale staging nie ma aktywnej konfiguracji poczty. Upoważniona osoba musi ustawić `RECOVERY_EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` oraz prawidłowy `APP_BASE_URL` w Render Environment. Nie przekazuj klucza API w czacie ani repozytorium. Po konfiguracji wymagany jest rzeczywisty test dostarczenia wiadomości i jednorazowego resetu na kontach testowych.
+W logach najnowszego deployu `dep-dc63av8u01pc73b3forg` z 29.11.2026 o 14:24:08 UTC występuje `[recovery.mail] configured: no`. Transport Brevo jest w kodzie, ale staging nie ma aktywnej konfiguracji poczty. Upoważniona osoba musi ustawić `RECOVERY_EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` oraz prawidłowy `APP_BASE_URL` w Render Environment. Nie przekazuj klucza API w czacie ani repozytorium. Po konfiguracji wymagany jest rzeczywisty test dostarczenia wiadomości i jednorazowego resetu na kontach testowych.
 
 ## 6. Granica wdrożenia
 
-Staging działa na gałęzi `feat/postgres-backend-migration`, z wyłączonym auto-deploy. Aktualny deploy to `dep-dc62b2ou01pc73b0d0m0` (commit `340bf0b25dafd28d5ac169a9ae86992412cb05b0`), status `live`. Po starcie log potwierdził inicjalizację bazy i nasłuch serwera; bezpośrednia odpowiedź JSON z `/api/health` oraz ręczny smoke test w przeglądarce nadal wymagają wykonania.
+Staging działa na gałęzi `feat/postgres-backend-migration`, z wyłączonym auto-deploy. Najnowszy deploy to `dep-dc63av8u01pc73b3forg` (commit `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`), status `live` od 29.11.2026, 14:24:09 UTC. Log potwierdza inicjalizację bazy i nasłuch serwera na porcie 10000; wpisy `[recovery.mail] configured: no` potwierdzają brak skonfigurowanej poczty. Nie udało się potwierdzić bezpośredniego odczytu JSON z `/api/health` narzędziem audytowym; wymagany jest ręczny smoke test w przeglądarce.
