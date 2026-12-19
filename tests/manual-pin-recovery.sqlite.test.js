@@ -98,6 +98,7 @@ test('SQLite: manual PIN recovery, SMTP queue, limited session, 72h expiry and c
     });
     const studentMessage = messages.find((message) => message.to === 'anna@example.test');
     assert.ok(studentMessage);
+    assert.match(studentMessage.text, /potwierdzenia przyjęcia tej wiadomości przez serwer SMTP/);
     const temporaryPin = studentMessage.text.match(/Tymczasowy PIN:\s*(\d{12})/) && studentMessage.text.match(/Tymczasowy PIN:\s*(\d{12})/)[1];
     assert.match(temporaryPin || '', /^\d{12}$/);
     const credential = await db.prepare('SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(studentId);
