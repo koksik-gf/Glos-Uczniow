@@ -45,7 +45,7 @@ jobs:
         with:
           node-version: 22
       - name: Zainstaluj zależności
-        run: npm ci
+        run: npm install
       - name: Raport podatności zależności
         run: |
           npm audit --json > npm-audit.json || true
