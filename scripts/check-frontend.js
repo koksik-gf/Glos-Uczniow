@@ -53,7 +53,7 @@ if (!html.includes('OGRANICZONE POWIĄZANIE')) {
 if (!html.includes('nie jest gwarancją pełnej anonimowości') && !html.includes('nie gwarantuje pełnej anonimowości')) {
   throw new Error('Frontend privacy check failed: limits of anonymity must be disclosed.');
 }
-if (!html.includes("state.role==='admin'?'Panel samorządu':esc(state.student.name)")) {
+if (!html.includes("state.role==='admin'?'Administrator':state.role==='council'?'Samorząd':esc(state.student.name)")) {
   throw new Error('Frontend security check failed: student name in the layout must be HTML-escaped.');
 }
 if (!html.includes('<b>${esc(k)}</b>')) {
