@@ -1,13 +1,13 @@
 # Środowiska Render — Głos Uczniów SLO7
 
-**Stan audytu: 19.12.2026.** Role usług poniżej wynikają z jednoznacznego przypisania Service ID przez właściciela. Nazwa, slug ani adres `onrender.com` nie nadpisują tego przypisania.
+**Stan audytu: 19.12.2026 po scaleniu PR #21.** Role usług poniżej wynikają z jednoznacznego przypisania Service ID przez właściciela. Nazwa, slug ani adres `onrender.com` nie nadpisują tego przypisania.
 
 ## Role docelowe
 
 | Rola | Render Service ID | Adres kanoniczny zadeklarowany przez właściciela |
 |---|---|---|
 | PRODUCTION — główna strona | `srv-dbrj47t6e07s73bsl96g` | `https://xn--gos-uczniw-obb35g.pl` |
-| STAGING — środowisko testowe | `srv-dbdn91mq1p3s739708u0` | adres techniczny Render; domena testowa niepotwierdzona |
+| STAGING — środowisko testowe | `srv-dbdn91mq1p3s739708u0` | `https://glos-uczniow-slo7-demo.onrender.com` |
 
 ## PRODUCTION — usługa wskazana przez właściciela jako główna
 
@@ -38,9 +38,9 @@
 - Plan: `free`, jedna instancja, Frankfurt.
 - Health check: brak skonfigurowanej ścieżki.
 - Klucze środowiskowe obejmują `DB_PATH`, `NODE_ENV` i `APP_SECRET`; nie ma `DATABASE_URL` ani skonfigurowanego transportu SMTP.
-- Ostatni potwierdzony live deployment: `dep-dc5k7smtlv9c739gmn1g`, commit `d1ded4601d279c6f64cc034c12955d5201540806`.
+- Ostatni potwierdzony live deployment: `dep-dcjbnhbl550s73aa7e30`, commit `075c1e11c4b4fc81f461e49dc0fde2db65d117ac` (merge PR #21).
 
-**Ocena:** ta usługa nie testuje architektury PostgreSQL z kandydata wydania. Nie podłączaj jej do produkcyjnej bazy i nie kopiuj do niej danych uczniów. Nie wdrażaj tam kodu wymagającego PostgreSQL przed zapewnieniem izolowanej bazy testowej.
+**Ocena:** wdrożenie techniczne po merge #21 jest `live`, ale nie jest odbiorem aplikacji ani architektury PostgreSQL. W kodzie `main` istnieje handler `GET /api/health`, lecz bezpośrednia odpowiedź endpointu nie została niezależnie potwierdzona i Render nie ma ustawionej ścieżki HTTP health check.
 
 ## PostgreSQL
 
@@ -52,7 +52,7 @@ W workspace znaleziono jedną instancję:
 - Zewnętrzna allowlista IP: pusta.
 - Brak read replicas i High Availability.
 
-Nie potwierdzono odrębnej instancji PostgreSQL dla STAGING. Odczytowe zapytanie przez Render MCP zostało zablokowane przez pustą allowlistę. Nie dodano żadnych adresów IP ani nie otwarto dostępu. Wartość `DATABASE_URL` nie była odczytywana, więc dokładne mapowanie usługi do instancji pozostaje niepotwierdzone.
+Nie potwierdzono odrębnej instancji PostgreSQL dla STAGING ani bezpiecznego mapowania jednej instancji do środowisk. Odczytowe zapytanie przez Render MCP zostało zablokowane przez pustą allowlistę. Nie dodano żadnych adresów IP ani nie otwarto dostępu. Wartości `DATABASE_URL` nie odczytywano.
 
 ## Kontrole, których nie zaliczono
 
@@ -61,16 +61,18 @@ Nie potwierdzono odrębnej instancji PostgreSQL dla STAGING. Odczytowe zapytanie
 - Nie wykonano nowego odtworzenia świeżej kopii na odizolowanej bazie testowej.
 - Nie potwierdzono dostarczenia wiadomości SMTP do kontrolowanej skrzynki.
 - Nie wykonano manualnego testu Android/iPhone/PWA na aktualnym kandydacie.
+- Nie wykonano odbioru migracji PostgreSQL i uprawnień na rzeczywistym STAGING.
 
 Historyczny lokalny test odtworzenia archiwum z 21.11.2026, zakończony 19/19 tabelami, nie jest dowodem wykonania świeżej kopii ani aktualnego testu odtworzenia.
 
 ## Warunki przed dalszą konfiguracją
 
 1. Potwierdzić w Render, że domena `xn--gos-uczniw-obb35g.pl` jest przypisana do usługi PRODUCTION wskazanej przez właściciela.
-2. Zapewnić osobną, odizolowaną bazę PostgreSQL dla STAGING albo zatwierdzić równoważne bezpieczne środowisko testowe.
+2. Zapewnić odizolowaną bazę PostgreSQL dla STAGING albo zatwierdzić równoważny bezpieczny sposób izolacji; nie podłączać STAGING do jedynej bazy bez potwierdzenia separacji.
 3. Potwierdzić mapowanie produkcyjnego `DATABASE_URL` bez odczytywania ani publikowania jego wartości.
 4. Przełączyć STAGING na zaakceptowaną gałąź PostgreSQL dopiero po potwierdzeniu izolacji bazy i ścieżki wycofania.
-5. Ustalić, czy nazwa/slug techniczny głównej usługi może zostać zmieniony. Do tego czasu pozostawić bez zmian.
+5. Naprawić SMTP i przetestować odzyskiwanie PIN-u na fikcyjnym koncie oraz kontrolowanej skrzynce.
+6. Wykonać świeży backup i test odtworzenia na oddzielnej bazie.
 
 ## Operacje zabronione bez odrębnej zgody
 
