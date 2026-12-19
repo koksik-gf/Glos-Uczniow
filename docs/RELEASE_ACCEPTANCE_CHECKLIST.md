@@ -5,6 +5,13 @@
 **PR integracyjny:** #23  
 **Status dokumentu:** kryteria odbioru; nie jest potwierdzeniem wykonania testów ręcznych ani zgodą szkoły na przetwarzanie prawdziwych danych.
 
+## 1A. Bezpieczeństwo konfiguracji Render
+
+- [x] Usunięto błędny root `render.yaml`, który nazywał produkcyjną usługę STAGING i wskazywał jedyną produkcyjną bazę PostgreSQL jako bazę STAGING.
+- [x] Dodano `docs/RENDER_ENVIRONMENT_SAFETY.md` z aktualnym mapowaniem service ID, regułami izolacji i zasadami przyszłych Blueprintów.
+- [x] Nie wykonano Blueprint sync, nie zmieniono usług, domen, sekretów ani baz.
+- [ ] Przed testami PostgreSQL zapewnić odrębną bazę STAGING i ponownie zweryfikować konfigurację usługi.
+
 ## 1. Zasady bezpieczeństwa środowisk
 
 Mapowanie usług zgodne z decyzją właściciela projektu:
