@@ -56,6 +56,9 @@ if (!html.includes('nie jest gwarancją pełnej anonimowości') && !html.include
 if (!html.includes("state.role==='admin'?'Administrator':state.role==='council'?'Samorząd':esc(state.student.name)")) {
   throw new Error('Frontend security check failed: student name in the layout must be HTML-escaped.');
 }
+if (!html.includes("rootAdmin?'PANEL ADMINISTRATORA':admin?'PANEL SAMORZĄDU':'GŁOS UCZNIÓW'")) throw new Error('Council events page must identify the Samorząd panel separately from the administrator panel.');
+if (!html.includes('Zapisy są prezentowane wyłącznie zbiorczo.')) throw new Error('Council events page must explain that registrations are shown only as aggregates.');
+if (!html.includes('Lista osób zapisanych jest dostępna wyłącznie administratorowi.')) throw new Error('Council events page must reserve participant identities for administrators.');
 if (!html.includes('<b>${esc(k)}</b>')) {
   throw new Error('Frontend security check failed: feedback class names must be HTML-escaped.');
 }
