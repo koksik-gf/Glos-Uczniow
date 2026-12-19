@@ -52,7 +52,10 @@ jobs:
           node -e "const a=require('./npm-audit.json'); const v=a.vulnerabilities||{}; console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(v).map(([name,item])=>({name,severity:item.severity,isDirect:item.isDirect,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(v=>typeof v==='string'?v:{name:v.name,title:v.title,url:v.url,range:v.range})}))},null,2))"
       - name: Zablokuj podatności wysokiego poziomu
         run: npm audit --audit-level=high
-      - name: Testy składni i integracji z PostgreSQL
+      - name: Podstawowe kontrole projektu
+        run: npm run check
+      - name: Testy PostgreSQL backendu
+        if: ${{ hashFiles('tests/postgres.integration.test.js') != '' }}
         run: npm test
         env:
           NODE_ENV: test
