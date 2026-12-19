@@ -1,3 +1,5 @@
+> **Bieżący rejestr PR, HEAD-ów, CI i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md) — sekcje 2, 5 i 6 są nadrzędne. Poniższe wcześniejsze zestawienia i snapshoty zachowano jako historię audytową; przy rozbieżności pierwszeństwo ma kanoniczny rejestr oraz aktualny stan GitHub.
+
 # Rejestr i kolejność Pull Requestów
 
 Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wskazanego HEAD; przed kolejną integracją należy je odczytać ponownie z GitHub.
