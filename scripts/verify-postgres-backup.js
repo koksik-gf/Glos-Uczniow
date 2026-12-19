@@ -6,29 +6,50 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const EXPECTED_TABLES = [
-  'users',
-  'sessions',
-  'recovery_tokens',
+  'admin_mfa',
+  'admin_mfa_challenges',
+  'admin_mfa_recovery_codes',
+  'audit_log',
+  'council_memberships',
+  'event_feedback',
+  'event_registrations',
+  'events',
+  'feedback_forms',
+  'feedback_responses',
+  'feedback_submission_marks',
+  'idea_supports',
+  'ideas',
+  'impacts',
+  'pin_recovery_credentials',
+  'pin_recovery_mail_queue',
+  'pin_recovery_requests',
+  'points_log',
   'recovery_mail_events',
   'recovery_mail_queue',
-  'surveys',
+  'recovery_tokens',
+  'sessions',
   'survey_vote_marks',
   'survey_votes',
-  'events',
-  'event_registrations',
-  'event_feedback',
-  'feedback_forms',
-  'feedback_submission_marks',
-  'feedback_responses',
-  'ideas',
-  'idea_supports',
-  'impacts',
-  'points_log',
-  'audit_log',
+  'surveys',
+  'users',
 ];
 
 function fail(message) {
   throw new Error(message);
+}
+
+function safeClientEnvironment() {
+  const allowed = [
+    'PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
+    'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+    'APPDATA', 'LOCALAPPDATA', 'LANG', 'LC_ALL', 'TZ',
+    'SSL_CERT_FILE', 'SSL_CERT_DIR', 'PGSSLROOTCERT', 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH',
+  ];
+  const env = {};
+  for (const key of allowed) {
+    if (typeof process.env[key] === 'string') env[key] = process.env[key];
+  }
+  return env;
 }
 
 function run(command, args, env, captureStdout = false) {
@@ -112,7 +133,7 @@ async function main() {
   }
 
   const restoreEnv = {
-    ...process.env,
+    ...safeClientEnvironment(),
     PGHOST: hostname,
     PGPORT: target.port || '5432',
     PGUSER: decodeURIComponent(target.username),
@@ -127,6 +148,7 @@ async function main() {
 
   const preflight = run('psql', [
     '--no-psqlrc',
+    '--no-password',
     '--set=ON_ERROR_STOP=1',
     '--tuples-only',
     '--no-align',
@@ -163,6 +185,7 @@ async function main() {
 
   const result = run('psql', [
     '--no-psqlrc',
+    '--no-password',
     '--set=ON_ERROR_STOP=1',
     '--tuples-only',
     '--no-align',

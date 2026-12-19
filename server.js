@@ -7,9 +7,11 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
-const { createBrevoMailer } = require('./lib/brevo-mailer');
+const { normalizeSmtpPassword, buildSmtpTransportOptions, classifySmtpError, isSmtpConfigurationFailure } = require('./lib/smtp-config');
 const db = require('./db');
 const { isValidEventDateTime } = require('./lib/event-validation');
+const { hasPermission, permissionsForRole } = require('./lib/permissions');
+const { normalizeCspReports } = require('./lib/csp-report');
 
 // Use bcryptjs' asynchronous APIs for request-time work so a cohort of students
 // cannot block the Express event loop while passwords/PINs are being checked or hashed.
@@ -60,33 +62,31 @@ const normIdentity = (value) => String(value || '').normalize('NFD').replace(/[\
 const normClass = (value) => String(value || '').toUpperCase().replace(/\s+/g, '');
 const smtpHost = String(process.env.SMTP_HOST || '').trim();
 const smtpUser = String(process.env.SMTP_USER || '').trim();
-const smtpPass = String(process.env.SMTP_PASS || '').trim();
+const smtpPass = normalizeSmtpPassword(process.env.SMTP_PASS || '');
 const mailFrom = String(process.env.MAIL_FROM || '').trim();
 const mailFromEmail = normEmail(process.env.MAIL_FROM_EMAIL || ((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
-const mailFromName = String(process.env.MAIL_FROM_NAME || 'Głos Uczniów SLO7').trim();
 const smtpConfigured = Boolean(smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && !smtpUser.startsWith('replace-with-') && smtpPass && emailPattern.test((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
-const mailer = smtpConfigured ? nodemailer.createTransport({
-  host: smtpHost, port: Number(process.env.SMTP_PORT || 587),
-  secure: String(process.env.SMTP_SECURE || '').toLowerCase() === 'true',
-  auth: { user: smtpUser, pass: smtpPass },
-  connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
-}) : null;
-const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
-const brevoMailer = brevoApiKey && emailPattern.test(mailFromEmail)
-  ? createBrevoMailer({ apiKey: brevoApiKey, senderEmail: mailFromEmail, senderName: mailFromName })
-  : null;
-const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || (brevoApiKey ? 'brevo' : 'smtp')).trim().toLowerCase();
-const recoveryConfigured = () => Boolean(
-  (recoveryEmailProvider === 'brevo' ? brevoMailer : recoveryEmailProvider === 'smtp' ? mailer && mailFrom : false) &&
-  (!isProd || configuredOrigin)
-);
+const mailer = smtpConfigured ? nodemailer.createTransport(buildSmtpTransportOptions(process.env)) : null;
+if (mailer && process.env.NODE_ENV !== 'test' && process.env.SMTP_VERIFY_ON_START !== '0') {
+  // Secret-free startup probe: proves TLS + AUTH, not delivery.
+  mailer.verify().then(() => console.info('[smtp] verify OK (connection and authentication accepted)'))
+    .catch((err) => console.error('[smtp] verify failed: ' + classifySmtpError(err) + ' responseCode=' + (err && err.responseCode ? err.responseCode : '-')));
+}
+// Manual PIN recovery and existing recovery mail use SMTP only. Brevo is intentionally disabled.
+const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
+const recoveryAdminEmail = normEmail(process.env.RECOVERY_ADMIN_EMAIL || '');
+const recoveryConfigured = () => recoveryEmailProvider === 'smtp' && Boolean(mailer && mailFrom && (!isProd || configuredOrigin));
 async function sendRecoveryEmail(message) {
-  if (recoveryEmailProvider === 'brevo') {
-    if (!brevoMailer) throw new Error('BREVO_NOT_CONFIGURED');
-    return brevoMailer(message);
+  if (recoveryEmailProvider !== 'smtp' || !mailer) throw new Error('SMTP_NOT_CONFIGURED');
+  const info = await mailer.sendMail(message);
+  const recipient = normEmail(message.to);
+  const accepted = Array.isArray(info && info.accepted) ? info.accepted.map(normEmail) : [];
+  const rejected = Array.isArray(info && info.rejected) ? info.rejected.map(normEmail) : [];
+  if (rejected.includes(recipient) || (accepted.length && !accepted.includes(recipient))) {
+    throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
   }
-  if (recoveryEmailProvider === 'smtp' && mailer) return mailer.sendMail(message);
-  throw new Error('RECOVERY_EMAIL_PROVIDER_NOT_CONFIGURED');
+  if (!accepted.length) throw new Error('SMTP_ACCEPTANCE_NOT_CONFIRMED');
+  return info;
 }
 if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32 || APP_SECRET === 'development-only-change-me' || APP_SECRET.startsWith('replace-with-'))) {
   console.error('Brak bezpiecznego APP_SECRET. Ustaw w hostingu losowy sekret o długości co najmniej 32 znaków.');
@@ -105,6 +105,7 @@ app.use(helmet({
   contentSecurityPolicy: {
     reportOnly: true,
     directives: {
+      reportUri: ['/api/security/csp-report'],
       defaultSrc: ["'self'"],
       baseUri: ["'self'"],
       objectSrc: ["'none'"],
@@ -122,6 +123,36 @@ app.use(helmet({
 }));
 // Dane sesji, uczniów i ankiet nie mogą być przechowywane w cache HTTP.
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store, private, max-age=0'); res.set('Pragma', 'no-cache'); next(); });
+
+// CSP reports are unauthenticated by design: browsers may omit Origin on report requests.
+// Keep the endpoint small, rate-limited and deliberately blind to URLs, samples and policy text.
+const cspReportLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { ok: true },
+});
+app.post('/api/security/csp-report',
+  cspReportLimiter,
+  express.json({
+    limit: '16kb',
+    type: ['application/csp-report', 'application/reports+json', 'application/json'],
+  }),
+  (req, res) => {
+    for (const violation of normalizeCspReports(req.body)) {
+      console.warn('[security.csp] violation ' + JSON.stringify(violation));
+    }
+    return res.status(204).end();
+  },
+  (err, _req, res, next) => {
+    if (err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large') {
+      return res.status(400).end();
+    }
+    return next(err);
+  }
+);
+
 app.use(express.json({ limit: '300kb' }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
@@ -152,21 +183,39 @@ function readCookie(req) {
 async function auth(req, res, next) {
   const token = readCookie(req);
   if (!token) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
-  const session = await db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
+  const session = await db.prepare(`SELECT u.*,s.must_change_pin,CASE WHEN u.role='student' AND COALESCE(s.must_change_pin,0)=0 AND EXISTS (SELECT 1 FROM council_memberships cm WHERE cm.user_id=u.id AND cm.active=1) THEN 'council' ELSE u.role END AS effective_role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`).get(sha256(token), Math.floor(Date.now() / 1000));
   if (!session || !session.active) {
     if (session) await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha256(token));
     clearCookie(res);
     return res.status(401).json({ message: 'Sesja wygasła. Zaloguj się ponownie.' });
   }
+  session.role = session.effective_role || session.role;
+  delete session.effective_role;
   req.user = session;
   req.sessionHash = sha256(token);
+  req.mustChangePin = Number(session.must_change_pin || 0) === 1;
   await db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(Math.floor(Date.now() / 1000));
+  if (req.mustChangePin) {
+    const allowed = (req.method === 'GET' && req.path === '/api/recovery/temporary-pin/status') ||
+      (req.method === 'POST' && req.path === '/api/recovery/temporary-pin/change') ||
+      (req.method === 'POST' && req.path === '/api/logout');
+    if (!allowed) return res.status(403).json({ code: 'PIN_CHANGE_REQUIRED', message: 'Przed przejściem do aplikacji ustaw własny PIN.' });
+  }
   next();
 }
 function role(expected) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
     if (req.user.role !== expected) return res.status(403).json({ message: 'Brak uprawnień do tej czynności.' });
+    next();
+  };
+}
+function requirePermission(permission) {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ message: 'Zaloguj się ponownie.' });
+    if (!hasPermission(req.user.role, permission)) {
+      return res.status(403).json({ message: 'Brak uprawnień do tej czynności.' });
+    }
     next();
   };
 }
@@ -204,6 +253,13 @@ const loginLimiter = rateLimit({
 const writeLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele żądań. Spróbuj ponownie za chwilę.' } });
 const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób odzyskiwania z tej sieci. Spróbuj ponownie później.' } });
 const recoveryRequestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 250, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele próśb o wysłanie linku z tej sieci. Spróbuj ponownie później.' } });
+const manualPinRecoveryLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 250,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Zbyt wiele zgłoszeń z tej sieci. Spróbuj ponownie później.' },
+});
 const recoveryCompleteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 350, standardHeaders: 'draft-7', legacyHeaders: false, message: { message: 'Zbyt wiele prób zatwierdzenia resetu z tej sieci. Spróbuj ponownie później.' } });
 const registrationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -262,7 +318,7 @@ function sendRecoveryMailLater(user, purpose, token, req) {
       await sendRecoveryEmail({ from: mailFrom, to: user.email, subject, text, html });
       console.info(`[recovery.mail] sent: ${purpose}`);
     } catch (err) {
-      console.error('Nie udało się wysłać wiadomości odzyskiwania:', err && err.message ? err.message : 'błąd dostawcy e-mail');
+      console.error('[recovery.mail] wysyłka nieudana: ' + classifySmtpError(err));
       try {
         if (purpose === 'pin_reset') await db.prepare('DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL').run(sha256(token));
       } catch (cleanupError) { console.error('Nie udało się unieważnić tokenu odzyskiwania.'); }
@@ -304,13 +360,21 @@ async function claimRecoveryMailJob(now = Math.floor(Date.now() / 1000)) {
     return { ...job, attempts: Number(job.attempts) + 1 };
   }).immediate();
 }
+async function expireStaleRecoveryMailJobs(now = Math.floor(Date.now() / 1000)) {
+  const result = await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='mail_queue_expired' WHERE status IN ('queued','processing') AND expires_at<=?").run(now);
+  return Number(result && result.changes || 0);
+}
+
+let shutdownRequested = false;
 let recoveryMailWorkerBusy = false;
 async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmail(message)) {
-  if (!recoveryConfigured() || recoveryMailWorkerBusy) return;
+  if (recoveryMailWorkerBusy) return;
   recoveryMailWorkerBusy = true;
   try {
+    await expireStaleRecoveryMailJobs();
+    if (!recoveryConfigured()) return;
     const batchSize = Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5));
-    for (let index = 0; index < batchSize; index += 1) {
+    for (let index = 0; index < batchSize && !shutdownRequested; index += 1) {
       const job = await claimRecoveryMailJob();
       if (!job) break;
       let rawToken = null;
@@ -320,7 +384,7 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
         if (Number(job.expires_at) <= now) throw new Error('RECOVERY_TOKEN_EXPIRED');
         const stillValid = await db.prepare("SELECT u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.user_id=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1 AND lower(u.email)=lower(?)")
           .get(sha256(rawToken), job.user_id, now, job.recipient_email);
-        if (!stillValid) {
+        if (!stillValid || stillValid.role !== 'admin') {
           await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='invalidated_before_delivery' WHERE id=? AND status='processing'")
             .run(job.id);
           console.info('[recovery.queue] skipped invalidated job ' + job.id);
@@ -335,15 +399,17 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
         const html = isAdmin
           ? '<p>Otrzymaliśmy prośbę o zmianę hasła administratora Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowe hasło</a> (co najmniej 12 znaków).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>'
           : '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a> (6–12 cyfr).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
-        await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
+        const info = await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
+        if (!smtpAccepted(info, job.recipient_email)) throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
         await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=? AND status='processing'")
           .run(now, job.id);
         console.info('[recovery.queue] sent job ' + job.id);
       } catch (err) {
         const expired = Number(job.expires_at) <= now || (err && err.message === 'RECOVERY_TOKEN_EXPIRED');
-        const terminal = expired || Number(job.attempts) >= 6;
+        const safeError = classifySmtpError(err);
+        const configFailure = isSmtpConfigurationFailure(safeError);
+        const terminal = expired || (!configFailure && Number(job.attempts) >= 6);
         const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
-        const safeError = String(err && err.message ? err.message : 'SMTP error').replace(/[\r\n]/g, ' ').slice(0, 240);
         await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing'")
           .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
         if (terminal && rawToken) {
@@ -359,21 +425,196 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
   }
 }
 
+
+function temporaryPinEncryptionKey() {
+  return crypto.createHash('sha256').update('glos-uczniow:temporary-pin-mail:v1:' + APP_SECRET).digest();
+}
+function encryptTemporaryPin(pin) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', temporaryPinEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(pin, 'utf8'), cipher.final()]);
+  return {
+    pinCiphertext: encrypted.toString('base64url'),
+    pinIv: iv.toString('base64url'),
+    pinTag: cipher.getAuthTag().toString('base64url'),
+  };
+}
+function decryptTemporaryPin(job) {
+  const decipher = crypto.createDecipheriv('aes-256-gcm', temporaryPinEncryptionKey(), Buffer.from(job.pin_iv, 'base64url'));
+  decipher.setAuthTag(Buffer.from(job.pin_tag, 'base64url'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(job.pin_ciphertext, 'base64url')),
+    decipher.final(),
+  ]).toString('utf8');
+}
+function generateTemporaryPin() {
+  return String(crypto.randomInt(0, 1000000000000)).padStart(12, '0');
+}
+function smtpAccepted(info, recipient) {
+  const target = normEmail(recipient);
+  const accepted = Array.isArray(info && info.accepted) ? info.accepted.map(normEmail) : [];
+  const rejected = Array.isArray(info && info.rejected) ? info.rejected.map(normEmail) : [];
+  return accepted.includes(target) && !rejected.includes(target);
+}
+async function resolveRecoveryAdminEmail() {
+  if (recoveryAdminEmail && validEmail(recoveryAdminEmail)) return recoveryAdminEmail;
+  const admins = await db.prepare("SELECT email FROM users WHERE role='admin' AND active=1 AND email IS NOT NULL AND email<>'' ORDER BY id LIMIT 2").all();
+  return admins.length === 1 && validEmail(admins[0].email) ? normEmail(admins[0].email) : null;
+}
+async function claimPinRecoveryMailJob(nowMs = Date.now()) {
+  return db.transaction(async () => {
+    const sql = db.isPostgres
+      ? "SELECT * FROM pin_recovery_mail_queue WHERE expires_at_ms>? AND ((status='queued' AND available_at_ms<=?) OR (status='processing' AND locked_until_ms<=?)) ORDER BY available_at_ms,id LIMIT 1 FOR UPDATE SKIP LOCKED"
+      : "SELECT * FROM pin_recovery_mail_queue WHERE expires_at_ms>? AND ((status='queued' AND available_at_ms<=?) OR (status='processing' AND locked_until_ms<=?)) ORDER BY available_at_ms,id LIMIT 1";
+    const job = await db.prepare(sql).get(nowMs, nowMs, nowMs);
+    if (!job) return null;
+    await db.prepare("UPDATE pin_recovery_mail_queue SET status='processing',attempts=attempts+1,locked_until_ms=? WHERE id=?")
+      .run(nowMs + 90000, job.id);
+    return { ...job, attempts: Number(job.attempts) + 1 };
+  }).immediate();
+}
+async function expireStalePinRecoveryMailJobs(nowMs = Date.now()) {
+  const expired = await db.prepare("SELECT id,request_id,user_id,mail_type FROM pin_recovery_mail_queue WHERE status IN ('queued','processing') AND expires_at_ms<=? ORDER BY id LIMIT 200")
+    .all(nowMs);
+  if (!expired.length) return 0;
+  await db.transaction(async () => {
+    for (const job of expired) {
+      const updated = await db.prepare("UPDATE pin_recovery_mail_queue SET status='failed',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='mail_queue_expired' WHERE id=? AND status IN ('queued','processing') AND expires_at_ms<=?")
+        .run(job.id, nowMs);
+      if (!updated.changes) continue;
+      if (job.mail_type === 'student_temporary_pin') {
+        await db.prepare("UPDATE pin_recovery_credentials SET status='failed',updated_at_ms=? WHERE user_id=? AND request_id=? AND status='pending_delivery'")
+          .run(nowMs, job.user_id, job.request_id);
+        await db.prepare("UPDATE pin_recovery_requests SET status='failed' WHERE id=? AND status='queued'").run(job.request_id);
+      } else {
+        await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(job.request_id);
+      }
+    }
+  }).immediate();
+  return expired.length;
+}
+
+let pinRecoveryMailWorkerBusy = false;
+async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryEmail(message)) {
+  if (pinRecoveryMailWorkerBusy) return;
+  pinRecoveryMailWorkerBusy = true;
+  try {
+    await expireStalePinRecoveryMailJobs();
+    if (!recoveryConfigured()) return;
+    const batchSize = Math.max(1, Math.min(10, Number(process.env.PIN_RECOVERY_MAIL_BATCH_SIZE) || 5));
+    for (let index = 0; index < batchSize && !shutdownRequested; index += 1) {
+      const job = await claimPinRecoveryMailJob();
+      if (!job) break;
+      const nowMs = Date.now();
+      let rawPin = null;
+      try {
+        if (Number(job.expires_at_ms) <= nowMs) throw new Error('PIN_RECOVERY_MAIL_EXPIRED');
+        const request = await db.prepare('SELECT status,notification_status FROM pin_recovery_requests WHERE id=?').get(job.request_id);
+        if (!request) throw new Error('PIN_RECOVERY_REQUEST_MISSING');
+        let subject, text, html;
+        if (job.mail_type === 'student_temporary_pin') {
+          const user = await db.prepare("SELECT id,email,active,role FROM users WHERE id=? AND role='student'").get(job.user_id);
+          const credential = await db.prepare('SELECT status,request_id FROM pin_recovery_credentials WHERE user_id=?').get(job.user_id);
+          if (!user || !user.active || !validEmail(user.email) || normEmail(user.email) !== normEmail(job.recipient_email) ||
+              request.status !== 'queued' || !credential || credential.status !== 'pending_delivery' ||
+              Number(credential.request_id) !== Number(job.request_id)) {
+            throw new Error('PIN_RECOVERY_MAIL_INVALIDATED');
+          }
+          rawPin = decryptTemporaryPin(job);
+          subject = 'Odzyskiwanie dostępu – Głos Uczniów SLO7';
+          const appUrl = job.base_url;
+          text = 'Twoja prośba o odzyskanie dostępu do Głosu Uczniów SLO7 została zatwierdzona.\n\nTymczasowy PIN: ' + rawPin +
+            '\n\nPIN jest ważny dokładnie 72 godziny od chwili potwierdzenia przyjęcia tej wiadomości przez serwer SMTP. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.\nAdres aplikacji: ' + appUrl +
+            '\nNie przekazuj tego PIN-u innym osobom. Jeśli nie zgłaszałeś/zgłaszałaś prośby, skontaktuj się z administratorem szkoły.';
+          html = '<p>Twoja prośba o odzyskanie dostępu do Głosu Uczniów SLO7 została zatwierdzona.</p><p><strong>Tymczasowy PIN: ' + rawPin +
+            '</strong></p><p>PIN jest ważny dokładnie 72 godziny od chwili potwierdzenia przyjęcia tej wiadomości przez serwer SMTP. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.</p><p><a href="' + appUrl + '">Otwórz Głos Uczniów SLO7</a></p><p>Nie przekazuj tego PIN-u innym osobom.</p>';
+        } else {
+          if (['rejected','cancelled'].includes(request.status)) throw new Error('PIN_RECOVERY_NOTICE_INVALIDATED');
+          subject = 'Nowe zgłoszenie odzyskiwania PIN-u – Głos Uczniów SLO7';
+          text = 'W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u. Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.\n\n' + job.base_url;
+          html = '<p>W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u.</p><p>Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.</p><p><a href="' + job.base_url + '">Otwórz aplikację</a></p>';
+        }
+        const info = await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
+        if (!smtpAccepted(info, job.recipient_email)) throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
+        const sentAtMs = Date.now();
+        await db.transaction(async () => {
+          const claimed = await db.prepare("UPDATE pin_recovery_mail_queue SET status='sent',sent_at_ms=?,locked_until_ms=NULL,pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,last_error=NULL WHERE id=? AND status='processing' RETURNING id")
+            .get(sentAtMs, job.id);
+          if (!claimed) return;
+          if (job.mail_type === 'student_temporary_pin') {
+            const credential = await db.prepare("SELECT request_id FROM pin_recovery_credentials WHERE user_id=? AND status='pending_delivery'").get(job.user_id);
+            const currentUser = await db.prepare("SELECT email,active FROM users WHERE id=? AND role='student'").get(job.user_id);
+            if (!credential || Number(credential.request_id) !== Number(job.request_id) ||
+                !currentUser || !currentUser.active || normEmail(currentUser.email) !== normEmail(job.recipient_email)) {
+              await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',last_error='invalidated_after_smtp_acceptance' WHERE id=?").run(job.id);
+              return;
+            }
+            const expiresAtMs = sentAtMs + 72 * 60 * 60 * 1000;
+            await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?')
+              .run(job.pin_hash, job.user_id);
+            await db.prepare("UPDATE pin_recovery_credentials SET status='active',prior_pin_was_temporary=1,sent_at_ms=?,expires_at_ms=?,updated_at_ms=? WHERE user_id=? AND request_id=?")
+              .run(sentAtMs, expiresAtMs, sentAtMs, job.user_id, job.request_id);
+            await db.prepare("UPDATE pin_recovery_requests SET status='sent' WHERE id=? AND status='queued'").run(job.request_id);
+            await db.prepare('DELETE FROM sessions WHERE user_id=?').run(job.user_id);
+            await logAudit(job.user_id, 'temporary_pin_issued', 'student_account', job.user_id, {
+              recoveryRequestId: Number(job.request_id),
+              expiresAtMs,
+              delivery: 'smtp_accepted',
+            });
+          } else {
+            await db.prepare("UPDATE pin_recovery_requests SET notification_status='sent' WHERE id=?").run(job.request_id);
+          }
+        }).immediate();
+        console.info('[pin-recovery.queue] SMTP accepted job ' + job.id + ' (' + job.mail_type + ').');
+      } catch (err) {
+        const safeError = classifySmtpError(err);
+        // SMTP auth/connection failures are configuration problems: keep retrying (capped backoff)
+        // until the job expires instead of burning the 6 delivery attempts within minutes.
+        const configFailure = isSmtpConfigurationFailure(safeError);
+        const terminal = (!configFailure && Number(job.attempts) >= 6) || Number(job.expires_at_ms) <= nowMs ||
+          ['PIN_RECOVERY_MAIL_INVALIDATED', 'PIN_RECOVERY_REQUEST_MISSING', 'PIN_RECOVERY_NOTICE_INVALIDATED', 'PIN_RECOVERY_MAIL_EXPIRED'].includes(safeError);
+        const delayMs = Math.min(600000, 15000 * (2 ** Math.max(0, Number(job.attempts) - 1)));
+        await db.transaction(async () => {
+          await db.prepare("UPDATE pin_recovery_mail_queue SET status=?,available_at_ms=?,locked_until_ms=NULL,pin_ciphertext=CASE WHEN ? THEN NULL ELSE pin_ciphertext END,pin_iv=CASE WHEN ? THEN NULL ELSE pin_iv END,pin_tag=CASE WHEN ? THEN NULL ELSE pin_tag END,pin_hash=CASE WHEN ? THEN NULL ELSE pin_hash END,last_error=? WHERE id=? AND status='processing'")
+            .run(terminal ? 'failed' : 'queued', nowMs + delayMs, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
+          if (terminal && job.mail_type === 'student_temporary_pin') {
+            await db.prepare("UPDATE pin_recovery_credentials SET status='failed',updated_at_ms=? WHERE user_id=? AND request_id=? AND status='pending_delivery'")
+              .run(nowMs, job.user_id, job.request_id);
+            await db.prepare("UPDATE pin_recovery_requests SET status='failed' WHERE id=? AND status='queued'").run(job.request_id);
+          } else if (terminal) {
+            await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(job.request_id);
+          }
+        }).immediate();
+        console.error('[pin-recovery.queue] job ' + job.id + (terminal ? ' permanently failed: ' : ' retry scheduled: ') + safeError);
+      } finally {
+        rawPin = null;
+      }
+    }
+  } catch (err) {
+    console.error('[pin-recovery.queue] worker error:', err && err.message ? String(err.message).slice(0, 100) : 'database error');
+  } finally {
+    pinRecoveryMailWorkerBusy = false;
+  }
+}
+
 async function logAudit(userId, action, entityType, entityId, details = {}) {
   await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
 }
 
-async function createAuthenticatedSession(user, rememberMe = false, auditDetails = {}) {
-  // Administrator sessions always expire within 12 hours; long-lived sessions are students-only.
-  const persistent = user.role === 'student' && rememberMe === true;
+async function createAuthenticatedSession(user, rememberMe = false, sessionOptions = {}, legacyMustChangePin = false) {
+  const { effectiveRole = user.role, ...auditDetails } = sessionOptions;
+  const mustChangePin = legacyMustChangePin === true;
+  // Only ordinary students may use a persistent session; temporary PIN and council sessions are short-lived.
+  const persistent = !mustChangePin && effectiveRole === 'student' && rememberMe === true;
   const ttlMs = persistent ? REMEMBER_SESSION_MS : SESSION_MS;
   const token = crypto.randomBytes(32).toString('hex');
   const now = Math.floor(Date.now() / 1000);
-  await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
-    .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000));
-  await logAudit(user.id, 'login', 'account', user.id, {
-    role: user.role,
+  await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at,must_change_pin) VALUES(?,?,?,?)')
+    .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000), mustChangePin ? 1 : 0);
+  await logAudit(user.id, mustChangePin ? 'temporary_pin_login' : 'login', 'account', user.id, {
+    role: effectiveRole,
     rememberMe: persistent,
+    mustChangePin: Boolean(mustChangePin),
     ...auditDetails,
   });
   return { token, ttlMs, rememberMe: persistent };
@@ -395,9 +636,11 @@ async function getClassRanking() {
     GROUP BY u.class_name ORDER BY points DESC, u.class_name ASC`).all();
   return rows.map(r => ({ className: r.className, studentCount: Number(r.studentCount), points: Number(r.points) }));
 }
-async function listSurveyAnswers(surveyId, questions) {
-  const rows = await db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
-    FROM survey_votes v LEFT JOIN users u ON u.id=v.user_id WHERE v.survey_id=? ORDER BY v.created_at DESC`).all(surveyId);
+async function listSurveyAnswers(surveyId, questions, includeIdentity = false) {
+  const rows = includeIdentity
+    ? await db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
+        FROM survey_votes v LEFT JOIN users u ON u.id=v.user_id WHERE v.survey_id=? ORDER BY v.created_at DESC`).all(surveyId)
+    : await db.prepare('SELECT answers_json FROM survey_votes WHERE survey_id=? ORDER BY created_at DESC').all(surveyId);
   const totals = {};
   const classVotes = {};
   const voters = [];
@@ -415,17 +658,24 @@ async function listSurveyAnswers(surveyId, questions) {
   }
   return { totals, classVotes, voters, total: rows.length, rows: answerSets };
 }
-async function surveyForClient(survey, userId, admin) {
+async function surveyForClient(survey, userId, viewerRole) {
+  const admin = viewerRole === 'admin';
+  const council = viewerRole === 'council';
   const questions = jparse(survey.questions_json, []);
-  const aggregate = await listSurveyAnswers(survey.id, questions);
+  const aggregate = await listSurveyAnswers(survey.id, questions, admin);
+  const aggregateAvailable = !council || aggregate.total >= 5;
+  // Do not expose response aggregates to council when any free-text question can identify a respondent.
+  const hasFreeTextQuestion = questions.some(question => question.type === 'text');
+  const councilAggregateAvailable = aggregateAvailable && !(council && hasFreeTextQuestion);
   const voted = !!await db.prepare('SELECT 1 FROM survey_vote_marks WHERE survey_id=? AND user_id=?').get(survey.id, userId);
   return {
     id: survey.id, title: survey.title, desc: survey.description, type: survey.anonymous ? 'OGRANICZONE POWIĄZANIE' : 'ZWYKŁA',
     anonymous: !!survey.anonymous, points: survey.anonymous ? 0 : survey.points, questions: questions.length, questionSet: questions,
-    status: survey.status === 'active' ? 'Aktywna' : 'Zamknięta', done: voted, votes: aggregate.totals,
+    status: survey.status === 'active' ? 'Aktywna' : 'Zamknięta', done: voted,
+    votes: councilAggregateAvailable ? aggregate.totals : {},
     classVotes: (!admin || survey.anonymous) ? {} : aggregate.classVotes,
     voters: (!admin || survey.anonymous) ? [] : aggregate.voters,
-    voteCount: aggregate.total, archived: Number(survey.archived) === 1,
+    voteCount: councilAggregateAvailable ? aggregate.total : 0, archived: Number(survey.archived) === 1,
   };
 }
 async function buildFeedbackResults(form) {
@@ -446,31 +696,59 @@ async function buildFeedbackResults(form) {
   }
   return { responses: rows.length, avg: ratingCount ? Math.round(totalRating / ratingCount * 10) / 10 : 0, classBreakdown: form.anonymous ? {} : classBreakdown, answers, responseRows: form.anonymous ? [] : rows.map(row => ({ name: row.displayName, class: row.className, rating: row.rating, createdAt: row.created_at })) };
 }
-async function feedbackForClient(form, userId, admin) {
+async function buildCouncilFeedbackSummary(form) {
+  const aggregate = await db.prepare('SELECT COUNT(*) AS responses, COUNT(rating) AS ratings, AVG(rating) AS avg FROM feedback_responses WHERE form_id=?').get(form.id);
+  const count = Number(aggregate.responses || 0);
+  const ratings = Number(aggregate.ratings || 0);
+  // Suppress small groups and never return answer text, respondent rows, or class data to council members.
+  return {
+    responses: count >= 5 ? count : 0,
+    avg: count >= 5 && ratings >= 5 && aggregate.avg != null ? Math.round(Number(aggregate.avg) * 10) / 10 : 0,
+    classBreakdown: {},
+    answers: {},
+    responseRows: [],
+  };
+}
+async function feedbackForClient(form, userId, viewerRole) {
+  const admin = viewerRole === 'admin';
+  const council = viewerRole === 'council';
   const questions = jparse(form.questions_json, []);
   const done = !!await db.prepare('SELECT 1 FROM feedback_submission_marks WHERE form_id=? AND user_id=?').get(form.id, userId);
+  const studentResults = async () => ({ responses: Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id)).n), avg: 0, classBreakdown: {}, answers: {} });
+  const results = admin ? await buildFeedbackResults(form) : council ? await buildCouncilFeedbackSummary(form) : await studentResults();
   return { id: form.id, title: form.title, description: form.description, event: form.related_event || 'Ogólna', relatedEvent: form.related_event,
     category: form.category, short: !!form.is_short, status: form.status === 'active' ? 'Aktywna' : 'Zamknięta', points: form.anonymous ? 0 : form.points, archived: Number(form.archived) === 1,
-    anonymous: !!form.anonymous, questions, done, results: admin ? await buildFeedbackResults(form) : { responses: Number((await db.prepare('SELECT COUNT(*) AS n FROM feedback_responses WHERE form_id=?').get(form.id)).n), avg: 0, classBreakdown: {}, answers: {} } };
+    anonymous: !!form.anonymous, questions, done, results };
 }
-async function eventForClient(event, userId, admin) {
-  const registrations = await db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
-    FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id);
+async function eventForClient(event, userId, viewerRole) {
+  const admin = viewerRole === 'admin';
+  const council = viewerRole === 'council';
+  // Read registration identities only for the administrator; council receives aggregate counts only.
+  const registrations = admin ? await db.prepare(`SELECT r.id, u.display_name AS name, u.class_name AS class, r.created_at
+    FROM event_registrations r JOIN users u ON u.id=r.user_id WHERE r.event_id=? ORDER BY r.created_at ASC`).all(event.id) : [];
   const joined = !!await db.prepare('SELECT 1 FROM event_registrations WHERE event_id=? AND user_id=?').get(event.id, userId);
-  const registrationCount = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id)).n);
+  const rawRegistrationCount = Number((await db.prepare('SELECT COUNT(*) AS n FROM event_registrations WHERE event_id=?').get(event.id)).n);
+  const registrationCount = council && rawRegistrationCount < 5 ? 0 : rawRegistrationCount;
   const feedbackAgg = await db.prepare('SELECT COUNT(*) AS count, AVG(rating) AS avg FROM event_feedback WHERE event_id=?').get(event.id);
-  const feedback = event.feedback_enabled ? { avg: feedbackAgg.count ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0, count: Number(feedbackAgg.count) } : null;
+  const feedbackCount = Number(feedbackAgg.count || 0);
+  const feedback = event.feedback_enabled ? {
+    avg: (!council || feedbackCount >= 5) && feedbackCount ? Math.round(Number(feedbackAgg.avg) * 10) / 10 : 0,
+    count: council && feedbackCount < 5 ? 0 : feedbackCount,
+  } : null;
   return { id: event.id, title: event.title, date: event.date, time: event.time, place: event.place, desc: event.description,
     capacity: event.capacity, joined, status: event.status === 'open' ? 'Otwarte' : 'Zamknięte', archived: Number(event.archived) === 1, feedback,
-    registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : Array.from({length: registrationCount}, () => ({ name: '', class: '' })) };
+    registrationCount, registrations: admin ? registrations.map(r => ({ name: r.name, class: r.class })) : [] };
 }
 async function buildWorkspace(user) {
   const admin = user.role === 'admin';
-  const surveysRows = await db.prepare(`SELECT * FROM surveys ${admin ? '' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
+  const council = user.role === 'council';
+  const surveysRows = await db.prepare(`SELECT * FROM surveys ${admin ? '' : council ? 'WHERE archived=0' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
   const eventRows = admin
     ? await db.prepare('SELECT * FROM events ORDER BY created_at DESC').all()
-    : await db.prepare("SELECT * FROM events WHERE archived=0 AND (status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?)) ORDER BY created_at DESC").all(user.id);
-  const feedbackRows = await db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
+    : council
+      ? await db.prepare('SELECT * FROM events WHERE archived=0 ORDER BY created_at DESC').all()
+      : await db.prepare("SELECT * FROM events WHERE archived=0 AND (status='open' OR id IN (SELECT event_id FROM event_registrations WHERE user_id=?)) ORDER BY created_at DESC").all(user.id);
+  const feedbackRows = await db.prepare(`SELECT * FROM feedback_forms ${admin ? '' : council ? 'WHERE archived=0' : "WHERE status='active' AND archived=0"} ORDER BY created_at DESC`).all();
   const ideasRows = await db.prepare(`SELECT i.*, COUNT(s.user_id) AS support FROM ideas i LEFT JOIN idea_supports s ON s.idea_id=i.id ${admin ? '' : 'WHERE i.archived=0'} GROUP BY i.id ORDER BY i.created_at DESC`).all();
   const impactsRows = await db.prepare(`SELECT * FROM impacts ${admin ? '' : 'WHERE archived=0'} ORDER BY created_at DESC`).all();
   const votedIds = (await db.prepare('SELECT survey_id FROM survey_vote_marks WHERE user_id=?').all(user.id)).map(x => x.survey_id);
@@ -478,9 +756,9 @@ async function buildWorkspace(user) {
   const submittedIds = (await db.prepare('SELECT form_id FROM feedback_submission_marks WHERE user_id=?').all(user.id)).map(x => x.form_id);
   const myIdeaIds = (await db.prepare('SELECT id FROM ideas WHERE user_id=?').all(user.id)).map(x => x.id);
   const myEventIds = (await db.prepare('SELECT event_id FROM event_registrations WHERE user_id=?').all(user.id)).map(x => x.event_id);
-  const events = await Promise.all(eventRows.map(e => eventForClient(e, user.id, admin)));
-  const surveys = await Promise.all(surveysRows.map(s => surveyForClient(s, user.id, admin)));
-  const feedbackForms = await Promise.all(feedbackRows.map(f => feedbackForClient(f, user.id, admin)));
+  const events = await Promise.all(eventRows.map(e => eventForClient(e, user.id, user.role)));
+  const surveys = await Promise.all(surveysRows.map(s => surveyForClient(s, user.id, user.role)));
+  const feedbackForms = await Promise.all(feedbackRows.map(f => feedbackForClient(f, user.id, user.role)));
   // Public workspace data must not expose stable author IDs. The UI only needs
   // the per-viewer "own" flag; compare as strings for SQLite/PostgreSQL BIGINT parity.
   const ideas = ideasRows.map((i) => ({
@@ -500,15 +778,16 @@ async function buildWorkspace(user) {
       COALESCE((SELECT SUM(points) FROM points_log p WHERE p.user_id=u.id),0) AS points,
       (SELECT COUNT(*) FROM survey_vote_marks m JOIN surveys s ON s.id=m.survey_id WHERE m.user_id=u.id) AS surveys,
       (SELECT COUNT(*) FROM event_registrations er WHERE er.user_id=u.id) AS registrations,
-      (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks
-      ,u.registration_completed_at AS registrationCompletedAt
+      (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks,
+      u.registration_completed_at AS registrationCompletedAt,
+      COALESCE((SELECT cm.active FROM council_memberships cm WHERE cm.user_id=u.id),0) AS "councilMember"
       FROM users u WHERE u.role='student' ORDER BY u.class_name,u.display_name`).all() : [];
   const pointLog = admin ? await db.prepare('SELECT p.*,u.display_name AS name,u.class_name AS class FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200').all() : await db.prepare('SELECT * FROM points_log WHERE user_id=? ORDER BY created_at DESC').all(user.id);
   const audit = admin ? await db.prepare('SELECT a.id,a.user_id,a.action,a.entity_type,a.entity_id,a.created_at,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
   return {
-    user: { id: user.id, name: user.display_name, class: user.class_name || null, role: user.role, loginCode: user.login_code, points: await getPoints(user.id) },
+    user: { id: user.id, name: user.display_name, class: user.class_name || null, role: user.role, loginCode: admin ? user.login_code : null, points: await getPoints(user.id), permissions: permissionsForRole(user.role) },
     surveys, events, feedbackForms, ideas, impact, students, registrations, pointLog,
-    classRanking: await getClassRanking(), audit,
+    classRanking: council ? [] : await getClassRanking(), audit,
     votedSurveyIds: votedIds, supportedIdeaIds: supportedIds, submittedFeedbackIds: submittedIds, myIdeaIds, myEventIds,
   };
 }
@@ -591,6 +870,34 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     // Keep the external response identical for unknown, invalid, locked and not-yet-activated accounts.
     return res.status(401).json({ message: loginFailureMessage });
   }
+  let temporaryPinLogin = false;
+  if (roleIn === 'student') {
+    const temporary = await db.prepare('SELECT status,prior_pin_was_temporary,expires_at_ms,login_used_at_ms,sent_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(user.id);
+    if (temporary) {
+      const nowMs = Date.now();
+      if (temporary.status === 'active') {
+        if (!temporary.expires_at_ms || Number(temporary.expires_at_ms) <= nowMs) {
+          await db.prepare("UPDATE pin_recovery_credentials SET status='expired',updated_at_ms=? WHERE user_id=? AND status='active'").run(nowMs, user.id);
+          await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+          console.warn('[auth.login] rejected: temporary_pin_expired');
+          return res.status(401).json({ message: loginFailureMessage });
+        }
+        if (temporary.login_used_at_ms != null) {
+          console.warn('[auth.login] rejected: temporary_pin_already_used');
+          return res.status(401).json({ message: loginFailureMessage });
+        }
+        temporaryPinLogin = true;
+      } else if (temporary.status === 'pending_delivery' && Number(temporary.prior_pin_was_temporary) === 1) {
+        console.warn('[auth.login] rejected: previous_temporary_pin_superseded');
+        return res.status(401).json({ message: loginFailureMessage });
+      } else if (temporary.status === 'expired' || temporary.status === 'superseded' ||
+          ((temporary.status === 'cancelled' || temporary.status === 'failed') &&
+            (Number(temporary.prior_pin_was_temporary) === 1 || temporary.sent_at_ms != null))) {
+        console.warn('[auth.login] rejected: temporary_pin_invalidated');
+        return res.status(401).json({ message: loginFailureMessage });
+      }
+    }
+  }
   await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
 
   if (roleIn === 'admin') {
@@ -602,11 +909,41 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     }).immediate();
   }
 
-  const session = await createAuthenticatedSession(user, req.body?.rememberMe === true);
+  let effectiveRole = user.role;
+  if (!temporaryPinLogin && roleIn === 'student') {
+    const councilMembership = await db.prepare('SELECT active FROM council_memberships WHERE user_id=?').get(user.id);
+    if (Number(councilMembership?.active) === 1) effectiveRole = 'council';
+  }
+
+  let session;
+  if (temporaryPinLogin) {
+    // Consume a temporary PIN in the same transaction that creates its single restricted session.
+    // Row locking plus the conditional update prevents parallel logins from reusing the PIN.
+    const claimedSession = await db.transaction(async () => {
+      const lockSql = db.isPostgres
+        ? 'SELECT status,expires_at_ms,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=? FOR UPDATE'
+        : 'SELECT status,expires_at_ms,login_used_at_ms FROM pin_recovery_credentials WHERE user_id=?';
+      const recovery = await db.prepare(lockSql).get(user.id);
+      const nowMs = Date.now();
+      if (!recovery || recovery.status !== 'active' || recovery.login_used_at_ms != null || !recovery.expires_at_ms || Number(recovery.expires_at_ms) <= nowMs) return null;
+      const claimed = await db.prepare("UPDATE pin_recovery_credentials SET login_used_at_ms=?,updated_at_ms=? WHERE user_id=? AND status='active' AND login_used_at_ms IS NULL AND expires_at_ms>?")
+        .run(nowMs, nowMs, user.id, nowMs);
+      if (!claimed.changes) return null;
+      return createAuthenticatedSession(user, false, { effectiveRole }, true);
+    }).immediate();
+    if (!claimedSession) {
+      console.warn('[auth.login] rejected: temporary_pin_already_used_or_expired');
+      return res.status(401).json({ message: loginFailureMessage });
+    }
+    session = claimedSession;
+  } else {
+    session = await createAuthenticatedSession(user, req.body?.rememberMe === true, { effectiveRole }, false);
+  }
   setCookie(res, session.token, session.rememberMe, session.ttlMs);
   res.json({
-    user: { id: user.id, name: user.display_name, role: user.role, class: user.class_name, loginCode: user.login_code },
+    user: { id: user.id, name: user.display_name, role: effectiveRole, class: user.class_name, loginCode: effectiveRole === 'admin' ? user.login_code : null, permissions: permissionsForRole(effectiveRole) },
     rememberMe: session.rememberMe,
+    mustChangePin: temporaryPinLogin,
   });
 });
 
@@ -663,6 +1000,8 @@ app.get('/api/health', async (_req, res) => {
 app.post('/api/recovery/forgot-pin', recoveryRequestLimiter, sameOrigin, async (req, res) => {
   if (!recoveryConfigured()) return res.status(503).json({ message: 'Odzyskiwanie przez e-mail nie jest jeszcze skonfigurowane. Skontaktuj się z administratorem platformy.' });
   const roleIn = req.body?.role === 'admin' ? 'admin' : 'student';
+  // Student PIN recovery is exclusively manual; only administrator password reset keeps the e-mail link.
+  if (roleIn !== 'admin') return res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
   const email = normEmail(req.body?.email);
   let user = null;
   if (roleIn === 'admin') {
@@ -722,8 +1061,8 @@ app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (
   const now = Math.floor(Date.now() / 1000);
   const account = await db.prepare("SELECT u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1")
     .get(sha256(token), now);
-  if (!account) return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
-  const isAdmin = account.role === 'admin';
+  if (!account || account.role !== 'admin') return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
+  const isAdmin = true;
   if (isAdmin && (credential.length < 12 || credential.length > 128)) {
     return res.status(400).json({ message: 'Hasło administratora musi mieć co najmniej 12 i maksymalnie 128 znaków.' });
   }
@@ -748,7 +1087,219 @@ app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (
   res.json({ ok: true, message: isAdmin ? 'Hasło administratora zostało zmienione. Zaloguj się nowym hasłem.' : 'PIN został zmieniony. Zaloguj się przy użyciu nowego PIN-u.' });
 });
 
-app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+
+const PIN_RECOVERY_GENERIC_MESSAGE = 'Jeśli podane informacje pozwalają odnaleźć konto, zgłoszenie zostanie przekazane administratorowi do weryfikacji.';
+async function scheduleRecoveryAdminNotice(requestId, baseUrl, createdAtMs) {
+  const recipient = await resolveRecoveryAdminEmail();
+  if (!recipient || !recoveryConfigured()) return false;
+  await db.prepare("INSERT INTO pin_recovery_mail_queue(request_id,user_id,recipient_email,base_url,mail_type,available_at_ms,expires_at_ms,created_at_ms) VALUES(?,NULL,?,?,'admin_notice',?,?,?)")
+    .run(requestId, recipient, baseUrl, createdAtMs, createdAtMs + 7 * 24 * 60 * 60 * 1000, createdAtMs);
+  await db.prepare("UPDATE pin_recovery_requests SET notification_status='queued' WHERE id=?").run(requestId);
+  return true;
+}
+app.post('/api/recovery/manual-pin-request', manualPinRecoveryLimiter, sameOrigin, async (req, res) => {
+  const firstName = bodyText(req.body?.firstName, 60).replace(/\s+/g, ' ');
+  const lastName = bodyText(req.body?.lastName, 80).replace(/\s+/g, ' ');
+  const className = bodyText(req.body?.className, 12).toUpperCase().replace(/\s+/g, '');
+  if (!firstName || !lastName || !className || !/^[\p{L}][\p{L}\s'-]{0,59}$/u.test(firstName) ||
+      !/^[\p{L}][\p{L}\s'-]{0,79}$/u.test(lastName) || !/^[0-9]{1,2}[A-Z]{0,2}$/.test(className)) {
+    return res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
+  }
+  const candidates = await db.prepare("SELECT id,display_name,class_name,email FROM users WHERE role='student' AND active=1 AND registration_completed_at IS NOT NULL AND upper(replace(class_name,' ',''))=? ORDER BY id LIMIT 200")
+    .all(className);
+  const wantedName = normIdentity(firstName + ' ' + lastName);
+  const matches = candidates.filter((candidate) => normIdentity(candidate.display_name) === wantedName);
+  const match = matches.length === 1 ? matches[0] : null;
+  const nowMs = Date.now();
+  const status = match ? 'pending' : 'unmatched';
+  const matchStatus = matches.length === 1 ? 'matched' : matches.length > 1 ? 'ambiguous' : 'unmatched';
+  const requestId = await db.transaction(async () => {
+    // The throttle check and row creation are atomic per account, including concurrent submissions.
+    if (match) {
+      if (db.isPostgres) await db.prepare('SELECT id FROM users WHERE id=? FOR UPDATE').get(match.id);
+      const stats = await db.prepare('SELECT COUNT(*) AS total, MAX(created_at_ms) AS last_request FROM pin_recovery_requests WHERE user_id=? AND created_at_ms>?')
+        .get(match.id, nowMs - 24 * 60 * 60 * 1000);
+      if (Number(stats.total) >= 5 || (stats.last_request && Number(stats.last_request) > nowMs - 15 * 60 * 1000)) return null;
+    }
+    const inserted = await db.prepare("INSERT INTO pin_recovery_requests(user_id,first_name,last_name,class_name,match_status,status,created_at_ms) VALUES(?,?,?,?,?,?,?)")
+      .run(match ? match.id : null, firstName, lastName, className, matchStatus, status, nowMs);
+    return Number(inserted.lastInsertRowid);
+  }).immediate();
+  if (!requestId) return res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
+  const baseUrl = configuredOrigin || (req.protocol + '://' + req.get('host'));
+  try {
+    await scheduleRecoveryAdminNotice(requestId, baseUrl, nowMs);
+  } catch (error) {
+    await db.prepare("UPDATE pin_recovery_requests SET notification_status='failed' WHERE id=?").run(requestId);
+    console.error('[pin-recovery.notice] unable to queue admin notification: ' + String(error && error.message || 'queue_error').slice(0, 100));
+  }
+  res.status(200).json({ ok: true, message: PIN_RECOVERY_GENERIC_MESSAGE });
+});
+
+app.get('/api/admin/pin-recovery', auth, requirePermission('accounts:manage'), async (_req, res) => {
+  const rows = await db.prepare(`SELECT r.id,r.first_name,r.last_name,r.class_name,r.match_status,r.status,r.notification_status,
+    r.created_at_ms,r.reviewed_at_ms,r.reviewed_by,u.display_name AS student_name,u.email AS student_email,u.class_name AS student_class,
+    c.status AS temporary_pin_status,c.sent_at_ms AS pin_sent_at_ms,c.expires_at_ms AS pin_expires_at_ms,
+    q.status AS mail_status,q.last_error AS mail_error,q.attempts AS mail_attempts
+    FROM pin_recovery_requests r LEFT JOIN users u ON u.id=r.user_id
+    LEFT JOIN pin_recovery_credentials c ON c.user_id=r.user_id AND c.request_id=r.id
+    LEFT JOIN pin_recovery_mail_queue q ON q.request_id=r.id AND q.mail_type='student_temporary_pin'
+    WHERE r.status IN ('pending','queued','sent','rejected','failed','unmatched') AND r.match_status IN ('matched','unmatched','ambiguous')
+    ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,r.created_at_ms DESC LIMIT 100`).all();
+  res.json({ requests: rows.map((row) => ({
+    id: Number(row.id), firstName: row.first_name, lastName: row.last_name, name: row.student_name || (row.first_name + ' ' + row.last_name),
+    className: row.student_class || row.class_name, email: row.student_email || null,
+    matchStatus: row.match_status, status: row.status, notificationStatus: row.notification_status,
+    createdAtMs: Number(row.created_at_ms), reviewedAtMs: row.reviewed_at_ms == null ? null : Number(row.reviewed_at_ms),
+    temporaryPinStatus: row.temporary_pin_status || null, pinSentAtMs: row.pin_sent_at_ms == null ? null : Number(row.pin_sent_at_ms),
+    pinExpiresAtMs: row.pin_expires_at_ms == null ? null : Number(row.pin_expires_at_ms),
+    mailStatus: row.mail_status || null, mailError: row.mail_error || null, mailAttempts: Number(row.mail_attempts || 0),
+  })) });
+});
+
+app.post('/api/admin/pin-recovery/:id/approve', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
+  const requestId = Number(req.params.id);
+  if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
+  if (!recoveryConfigured()) return res.status(503).json({ message: 'Poczta SMTP nie jest jeszcze skonfigurowana. Zgłoszenie pozostaje oczekujące.' });
+  const pin = generateTemporaryPin();
+  const pinHash = await hashCredential(pin, 12);
+  const encrypted = encryptTemporaryPin(pin);
+  const nowMs = Date.now();
+  const appUrl = configuredOrigin || (process.env.APP_BASE_URL || '').trim();
+  if (!appUrl) return res.status(503).json({ message: 'Brakuje adresu aplikacji APP_BASE_URL.' });
+  let recipient = null;
+  try {
+    await db.transaction(async () => {
+      const lockSql = db.isPostgres ? 'SELECT * FROM pin_recovery_requests WHERE id=? FOR UPDATE' : 'SELECT * FROM pin_recovery_requests WHERE id=?';
+      const request = await db.prepare(lockSql).get(requestId);
+      if (!request || request.match_status !== 'matched' || request.status !== 'pending' || !request.user_id) throw new Error('PIN_RECOVERY_NOT_PENDING');
+      const userSql = db.isPostgres ? "SELECT id,email,active,role,registration_completed_at FROM users WHERE id=? FOR UPDATE" : "SELECT id,email,active,role,registration_completed_at FROM users WHERE id=?";
+      const user = await db.prepare(userSql).get(request.user_id);
+      if (!user || user.role !== 'student' || !user.active || !user.registration_completed_at || !validEmail(user.email)) throw new Error('PIN_RECOVERY_USER_NOT_ELIGIBLE');
+      recipient = normEmail(user.email);
+      await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='superseded' WHERE user_id=? AND mail_type='student_temporary_pin' AND status IN ('queued','processing')").run(user.id);
+      const prior = await db.prepare('SELECT status,prior_pin_was_temporary,sent_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(user.id);
+      let priorPinWasTemporary = prior && Number(prior.prior_pin_was_temporary) === 1 ? 1 : 0;
+      if (prior && prior.status === 'used') priorPinWasTemporary = 0;
+      else if (prior && (['active','expired','superseded'].includes(prior.status) ||
+          ((prior.status === 'cancelled' || prior.status === 'failed') && prior.sent_at_ms != null))) priorPinWasTemporary = 1;
+      await db.prepare(`INSERT INTO pin_recovery_credentials(user_id,request_id,status,prior_pin_was_temporary,updated_at_ms)
+        VALUES(?,?,'pending_delivery',?,?)
+        ON CONFLICT(user_id) DO UPDATE SET request_id=excluded.request_id,status='pending_delivery',
+        prior_pin_was_temporary=excluded.prior_pin_was_temporary,
+        sent_at_ms=NULL,expires_at_ms=NULL,login_used_at_ms=NULL,updated_at_ms=excluded.updated_at_ms`)
+        .run(user.id, requestId, priorPinWasTemporary, nowMs);
+      await db.prepare("UPDATE pin_recovery_credentials SET status='superseded',updated_at_ms=? WHERE user_id=? AND status='active' AND request_id<>?")
+        .run(nowMs, user.id, requestId);
+      await db.prepare("UPDATE pin_recovery_requests SET status='queued',reviewed_by=?,reviewed_at_ms=? WHERE id=? AND status='pending'")
+        .run(req.user.id, nowMs, requestId);
+      await db.prepare("INSERT INTO pin_recovery_mail_queue(request_id,user_id,recipient_email,base_url,mail_type,pin_ciphertext,pin_iv,pin_tag,pin_hash,available_at_ms,expires_at_ms,created_at_ms) VALUES(?,?,?,?, 'student_temporary_pin',?,?,?,?,?,?,?)")
+        .run(requestId, user.id, recipient, appUrl, encrypted.pinCiphertext, encrypted.pinIv, encrypted.pinTag, pinHash, nowMs, nowMs + 24 * 60 * 60 * 1000, nowMs);
+      await db.prepare("UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?").run(user.id);
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+      await logAudit(req.user.id, 'pin_recovery_approved', 'pin_recovery_request', requestId, { studentId: user.id, recipientValidated: true });
+    }).immediate();
+  } catch (error) {
+    if (error && ['PIN_RECOVERY_NOT_PENDING','PIN_RECOVERY_USER_NOT_ELIGIBLE'].includes(error.message)) {
+      return res.status(409).json({ message: error.message === 'PIN_RECOVERY_NOT_PENDING' ? 'Zgłoszenie nie jest już oczekujące.' : 'Nie można bezpiecznie wysłać PIN-u. Sprawdź konto ucznia i przypisany adres e-mail.' });
+    }
+    throw error;
+  }
+  res.json({ ok: true, message: 'Zatwierdzono zgłoszenie. Tymczasowy PIN zostanie wysłany na adres zapisany na koncie ucznia.', recipientMasked: recipient.replace(/^(.).+(@.+)$/, '$1•••$2') });
+});
+
+app.post('/api/admin/pin-recovery/:id/reject', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
+  const requestId = Number(req.params.id);
+  if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
+  const nowMs = Date.now();
+  const result = await db.transaction(async () => {
+    const sql = db.isPostgres ? 'SELECT * FROM pin_recovery_requests WHERE id=? FOR UPDATE' : 'SELECT * FROM pin_recovery_requests WHERE id=?';
+    const request = await db.prepare(sql).get(requestId);
+    if (!request || !['pending','unmatched'].includes(request.status)) return false;
+    await db.prepare("UPDATE pin_recovery_requests SET status='rejected',reviewed_by=?,reviewed_at_ms=? WHERE id=? AND status IN ('pending','unmatched')")
+      .run(req.user.id, nowMs, requestId);
+    await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='request_rejected' WHERE request_id=? AND status IN ('queued','processing')").run(requestId);
+    await logAudit(req.user.id, 'pin_recovery_rejected', 'pin_recovery_request', requestId);
+    return true;
+  }).immediate();
+  if (!result) return res.status(409).json({ message: 'Zgłoszenie nie jest już oczekujące.' });
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/pin-recovery/:id/cancel', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
+  const requestId = Number(req.params.id);
+  if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
+  const nowMs = Date.now();
+  const result = await db.transaction(async () => {
+    const sql = db.isPostgres ? 'SELECT user_id,status FROM pin_recovery_requests WHERE id=? FOR UPDATE' : 'SELECT user_id,status FROM pin_recovery_requests WHERE id=?';
+    const request = await db.prepare(sql).get(requestId);
+    if (!request || !request.user_id) return false;
+    const revoked = await db.prepare("UPDATE pin_recovery_credentials SET status='cancelled',updated_at_ms=? WHERE user_id=? AND request_id=? AND status IN ('active','pending_delivery')")
+      .run(nowMs, request.user_id, requestId);
+    if (!revoked.changes) return false;
+    await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,locked_until_ms=NULL,last_error='pin_cancelled' WHERE request_id=? AND status IN ('queued','processing')").run(requestId);
+    await db.prepare("UPDATE pin_recovery_requests SET status='cancelled',reviewed_by=?,reviewed_at_ms=? WHERE id=?")
+      .run(req.user.id, nowMs, requestId);
+    await db.prepare('DELETE FROM sessions WHERE user_id=?').run(request.user_id);
+    await logAudit(req.user.id, 'temporary_pin_cancelled', 'pin_recovery_request', requestId, { studentId: request.user_id });
+    return true;
+  }).immediate();
+  if (!result) return res.status(404).json({ message: 'Nie znaleziono aktywnego tymczasowego PIN-u.' });
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/pin-recovery/:id/status', auth, requirePermission('accounts:manage'), async (req, res) => {
+  const requestId = Number(req.params.id);
+  if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
+  const request = await db.prepare('SELECT id,status,notification_status,created_at_ms FROM pin_recovery_requests WHERE id=?').get(requestId);
+  if (!request) return res.status(404).json({ message: 'Nie znaleziono zgłoszenia.' });
+  const jobs = await db.prepare("SELECT mail_type,status,attempts,sent_at_ms,last_error FROM pin_recovery_mail_queue WHERE request_id=? ORDER BY id DESC").all(requestId);
+  res.json({ request: { id: Number(request.id), status: request.status, notificationStatus: request.notification_status, createdAtMs: Number(request.created_at_ms) }, mail: jobs.map(job => ({ type: job.mail_type, status: job.status, attempts: Number(job.attempts), sentAtMs: job.sent_at_ms == null ? null : Number(job.sent_at_ms), error: job.last_error || null })) });
+});
+
+app.get('/api/recovery/temporary-pin/status', auth, async (req, res) => {
+  if (req.user.role !== 'student' || !req.mustChangePin) return res.json({ required: false });
+  const row = await db.prepare("SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?").get(req.user.id);
+  if (!row || row.status !== 'active' || !row.expires_at_ms || Number(row.expires_at_ms) <= Date.now()) {
+    await db.prepare("UPDATE sessions SET must_change_pin=0 WHERE token_hash=?").run(req.sessionHash);
+    clearCookie(res);
+    await db.prepare('DELETE FROM sessions WHERE token_hash=?').run(req.sessionHash);
+    return res.status(401).json({ message: 'Tymczasowy PIN wygasł lub został unieważniony. Zgłoś odzyskanie dostępu ponownie.' });
+  }
+  res.json({ required: true, expiresAtMs: Number(row.expires_at_ms) });
+});
+
+app.post('/api/recovery/temporary-pin/change', auth, role('student'), sameOrigin, writeLimiter, async (req, res) => {
+  if (!req.mustChangePin) return res.status(409).json({ message: 'Nie ma aktywnego tymczasowego PIN-u do zmiany.' });
+  const pin = String(req.body?.pin || '').trim();
+  const confirmPin = String(req.body?.confirmPin || '').trim();
+  if (!/^\d{6,12}$/.test(pin)) return res.status(400).json({ message: 'Nowy PIN musi zawierać od 6 do 12 cyfr.' });
+  if (pin !== confirmPin) return res.status(400).json({ message: 'Wpisane PIN-y nie są identyczne.' });
+  const newHash = await hashCredential(pin, 12);
+  const nowMs = Date.now();
+  const changed = await db.transaction(async () => {
+    const sql = db.isPostgres ? "SELECT * FROM pin_recovery_credentials WHERE user_id=? FOR UPDATE" : 'SELECT * FROM pin_recovery_credentials WHERE user_id=?';
+    const recovery = await db.prepare(sql).get(req.user.id);
+    if (!req.mustChangePin || !recovery || recovery.status !== 'active' || !recovery.expires_at_ms || Number(recovery.expires_at_ms) <= nowMs) return 'expired';
+    const userSql = db.isPostgres ? 'SELECT pin_hash FROM users WHERE id=? FOR UPDATE' : 'SELECT pin_hash FROM users WHERE id=?';
+    const currentUser = await db.prepare(userSql).get(req.user.id);
+    if (!currentUser) return 'expired';
+    if (await compareCredential(pin, currentUser.pin_hash)) return 'same';
+    const updated = await db.prepare("UPDATE pin_recovery_credentials SET status='used',updated_at_ms=? WHERE user_id=? AND status='active' AND expires_at_ms>?")
+      .run(nowMs, req.user.id, nowMs);
+    if (!updated.changes) return 'expired';
+    await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(newHash, req.user.id);
+    await db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(req.user.id, req.sessionHash);
+    await db.prepare('UPDATE sessions SET must_change_pin=0 WHERE token_hash=?').run(req.sessionHash);
+    await logAudit(req.user.id, 'temporary_pin_changed', 'student_account', req.user.id);
+    return 'changed';
+  }).immediate();
+  if (changed === 'same') return res.status(400).json({ message: 'Nowy PIN musi być inny niż tymczasowy PIN.' });
+  if (changed !== 'changed') return res.status(409).json({ message: 'Tymczasowy PIN wygasł lub został unieważniony. Zgłoś odzyskanie dostępu ponownie.' });
+  res.json({ ok: true, message: 'PIN został zmieniony. Możesz korzystać z aplikacji.' });
+});
+
+app.post('/api/admin/students', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const name = bodyText(req.body?.name, 100), cls = bodyText(req.body?.className, 12).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), email = normEmail(req.body?.email);
   if (name.length < 2 || cls.length < 1 || (email && !validEmail(email))) return res.status(400).json({ message: 'Podaj imię i nazwisko, klasę oraz — opcjonalnie — prawidłowy e-mail.' });
   let code;
@@ -764,7 +1315,65 @@ app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, a
   await logAudit(req.user.id, 'created', 'student_account', info.lastInsertRowid);
   res.status(201).json({ id: Number(info.lastInsertRowid), name, class: cls, loginCode: code, message: 'Konto utworzono. Przekaż uczniowi kod rejestracji; uczeń sam ustawi PIN i e-mail.' });
 });
-app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.patch('/api/admin/students/:id/council-role', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
+  const id = Number(req.params.id);
+  const enabled = req.body?.enabled;
+  if (!Number.isSafeInteger(id) || id < 1 || typeof enabled !== 'boolean') {
+    return res.status(400).json({ message: 'Nieprawidłowe żądanie zmiany roli samorządu.' });
+  }
+  let changed = false;
+  let validationError = null;
+  const now = Math.floor(Date.now() / 1000);
+  await db.transaction(async () => {
+    // Lock the account row in PostgreSQL so a concurrent deactivation cannot race with a role grant.
+    // SQLite uses BEGIN IMMEDIATE for this transaction and therefore serializes competing writes.
+    const student = await db.prepare(`SELECT id,role,active,registration_completed_at FROM users WHERE id=?${db.isPostgres ? ' FOR UPDATE' : ''}`).get(id);
+    if (!student || student.role !== 'student') {
+      validationError = 'NOT_FOUND';
+      return;
+    }
+    if (enabled && (Number(student.active) !== 1 || !student.registration_completed_at)) {
+      validationError = 'NOT_ELIGIBLE';
+      return;
+    }
+
+    const current = await db.prepare('SELECT active FROM council_memberships WHERE user_id=?').get(id);
+    const isActive = Number(current?.active) === 1;
+    if (enabled && !isActive) {
+      await db.prepare(`INSERT INTO council_memberships(user_id,active,assigned_by,assigned_at,revoked_at)
+        VALUES(?,1,?,?,NULL)
+        ON CONFLICT(user_id) DO UPDATE SET active=1,assigned_by=excluded.assigned_by,assigned_at=excluded.assigned_at,revoked_at=NULL`)
+        .run(id, req.user.id, now);
+      changed = true;
+    } else if (!enabled && isActive) {
+      await db.prepare('UPDATE council_memberships SET active=0,revoked_at=? WHERE user_id=? AND active=1').run(now, id);
+      changed = true;
+    }
+
+    if (changed) {
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+      await logAudit(req.user.id, enabled ? 'granted_council_role' : 'revoked_council_role',
+        'student_account', id, { role: 'council', active: enabled });
+    }
+  }).immediate();
+
+  if (validationError === 'NOT_FOUND') {
+    return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
+  }
+  if (validationError === 'NOT_ELIGIBLE') {
+    return res.status(409).json({ message: 'Rola samorządu może być przyznana wyłącznie aktywnemu, zarejestrowanemu uczniowi.' });
+  }
+
+  return res.json({
+    ok: true,
+    active: enabled,
+    changed,
+    message: enabled ? (changed ? 'Przyznano rolę samorządu. Uczeń musi zalogować się ponownie.' : 'Uczeń ma już aktywną rolę samorządu.')
+      : (changed ? 'Odebrano rolę samorządu. Uczeń musi zalogować się ponownie.' : 'Uczeń nie miał aktywnej roli samorządu.'),
+  });
+});
+
+app.post('/api/admin/students/:id/reset-pin', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), student = await db.prepare("SELECT * FROM users WHERE id=? AND role='student'").get(id);
   if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
   const pin = randomPin();
@@ -779,7 +1388,7 @@ app.post('/api/admin/students/:id/reset-pin', auth, role('admin'), sameOrigin, w
   }).immediate();
   res.json({ loginCode: student.login_code, pin, name: student.display_name, class: student.class_name, message: 'Nowy PIN zapisany. Poprzedni PIN przestał działać; uczeń musi zalogować się ponownie.' });
 });
-app.patch('/api/admin/students/:id/email', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.patch('/api/admin/students/:id/email', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), email = normEmail(req.body?.email);
   if (!validEmail(email)) return res.status(400).json({ message: 'Podaj prawidłowy adres e-mail.' });
   const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
@@ -794,24 +1403,33 @@ app.patch('/api/admin/students/:id/email', auth, role('admin'), sameOrigin, writ
   res.json({ ok: true, message: 'Zaktualizowano e-mail odzyskiwania.' });
 });
 
-app.patch('/api/admin/students/:id/active', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
+app.patch('/api/admin/students/:id/active', auth, requirePermission('accounts:manage'), sameOrigin, writeLimiter, async (req, res) => {
   const id = Number(req.params.id), active = req.body?.active === true ? 1 : req.body?.active === false ? 0 : null;
   if (!active && active !== 0) return res.status(400).json({ message: 'Nieprawidłowy status.' });
-  const student = await db.prepare("SELECT id FROM users WHERE id=? AND role='student'").get(id);
-  if (!student) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
+  let notFound = false;
   await db.transaction(async () => {
+    // Match the council-role grant/revoke lock so a concurrent activation change
+    // cannot leave an active council membership on a deactivated account.
+    const student = await db.prepare(`SELECT id FROM users WHERE id=? AND role='student'${db.isPostgres ? ' FOR UPDATE' : ''}`).get(id);
+    if (!student) {
+      notFound = true;
+      return;
+    }
     await db.prepare('UPDATE users SET active=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(active,id);
     if (!active) {
+      const revokedAt = Math.floor(Date.now() / 1000);
+      await db.prepare('UPDATE council_memberships SET active=0,revoked_at=? WHERE user_id=? AND active=1').run(revokedAt,id);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
       await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(id);
       await cancelPendingPinResetMessages(id, 'account_deactivated');
     }
     await logAudit(req.user.id,'updated','student_account',id,{active:!!active});
   }).immediate();
+  if (notFound) return res.status(404).json({ message: 'Nie znaleziono konta ucznia.' });
   res.json({ ok: true, message: active ? 'Konto aktywowano.' : 'Konto dezaktywowano.' });
 });
 
-app.post('/api/admin/surveys', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/surveys', auth, requirePermission('surveys:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), description=bodyText(req.body?.description,2000), type=req.body?.type==='ZWYKŁA'?'ZWYKŁA':'ANONIMOWA';
   const points=type==='ANONIMOWA'?0:bodyInt(req.body?.points,0,10,1), questions=Array.isArray(req.body?.questions)?req.body.questions.slice(0,12):[];
   if(title.length<2 || !questions.length) return res.status(400).json({message:'Podaj tytuł i co najmniej jedno pytanie.'});
@@ -820,11 +1438,11 @@ app.post('/api/admin/surveys', auth, role('admin'), sameOrigin, writeLimiter, as
   const info=await db.prepare('INSERT INTO surveys(title,description,anonymous,points,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?)').run(title,description,type==='ANONIMOWA'?1:0,points,'active',JSON.stringify(normalized),req.user.id);
   await logAudit(req.user.id,'created','survey',info.lastInsertRowid); res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Ankietę opublikowano.'});
 });
-app.patch('/api/admin/surveys/:id/status', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/surveys/:id/status', auth, requirePermission('surveys:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const status=req.body?.status==='active'?'active':req.body?.status==='closed'?'closed':null; if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
   const id=Number(req.params.id); const info=await db.prepare('UPDATE surveys SET status=? WHERE id=?').run(status,id); if(!info.changes)return res.status(404).json({message:'Nie znaleziono ankiety.'}); await logAudit(req.user.id,'updated','survey',id,{status}); res.json({ok:true});
 });
-app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/events', auth, requirePermission('events:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120), date=bodyText(req.body?.date,80), time=bodyText(req.body?.time,20), place=bodyText(req.body?.place,160), description=bodyText(req.body?.description,2000), capacity=bodyInt(req.body?.capacity,1,1000,30);
   if(title.length<2||!date||!time||place.length<2)return res.status(400).json({message:'Uzupełnij nazwę, datę, godzinę i miejsce.'});
   if (!isValidEventDateTime(date, time)) return res.status(400).json({ message: 'Podaj prawidłową datę w formacie RRRR-MM-DD i godzinę w formacie HH:MM.' });
@@ -843,19 +1461,19 @@ app.post('/api/admin/events', auth, role('admin'), sameOrigin, writeLimiter, asy
     return res.status(500).json({message:'Serwer nie zapisał wydarzenia. Spróbuj ponownie. Jeśli problem się powtarza, administrator może sprawdzić logi serwera.'});
   }
 });
-app.patch('/api/admin/events/:id/status', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/events/:id/status', auth, requirePermission('events:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id), status=req.body?.status==='open'?'open':req.body?.status==='closed'?'closed':null;if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
   const result=await db.prepare('UPDATE events SET status=? WHERE id=?').run(status,id);if(!result.changes)return res.status(404).json({message:'Nie znaleziono wydarzenia.'});await logAudit(req.user.id,'updated','event',id,{status});res.json({ok:true});
 });
-app.post('/api/admin/events/:id/feedback/open', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/events/:id/feedback/open', auth, requirePermission('events:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id), result=await db.prepare('UPDATE events SET feedback_enabled=1 WHERE id=?').run(id); if(!result.changes)return res.status(404).json({message:'Nie znaleziono wydarzenia.'});await logAudit(req.user.id,'opened_feedback','event',id);res.json({ok:true});
 });
-app.post('/api/admin/feedback', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/feedback', auth, requirePermission('feedback:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const form=normalizeFeedback(req.body);if(!form.ok)return res.status(400).json({message:form.message});
   const x=form.data; const info=await db.prepare('INSERT INTO feedback_forms(title,description,related_event,category,is_short,points,anonymous,status,questions_json,created_by) VALUES(?,?,?,?,?,?,?,\'active\',?,?)').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),req.user.id);
   await logAudit(req.user.id,'created','feedback',info.lastInsertRowid);res.status(201).json({ok:true,id:Number(info.lastInsertRowid),message:'Formularz opinii opublikowano.'});
 });
-app.put('/api/admin/feedback/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.put('/api/admin/feedback/:id', auth, requirePermission('feedback:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const form=normalizeFeedback(req.body);if(!form.ok)return res.status(400).json({message:form.message});const x=form.data,id=Number(req.params.id);
   const info=await db.prepare('UPDATE feedback_forms SET title=?,description=?,related_event=?,category=?,is_short=?,points=?,anonymous=?,questions_json=? WHERE id=?').run(x.title,x.description,x.relatedEvent,x.category,x.short?1:0,x.points,x.anonymous?1:0,JSON.stringify(x.questions),id);
   if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id);res.json({ok:true,message:'Formularz zaktualizowano.'});
@@ -867,7 +1485,7 @@ function normalizeFeedback(body){
   const normalized=questions.map((q,i)=>({id:String(q.id||`q${i+1}`).slice(0,32),type:q.type,label:bodyText(q.label,240),required:q.required!==false,options:q.type==='single'?q.options.map(o=>bodyText(o,100)).filter(Boolean).slice(0,8):[]}));
   return {ok:true,data:{title,description,category,relatedEvent,points,questions:normalized,short,anonymous}};
 }
-app.patch('/api/admin/feedback/:id/status', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/feedback/:id/status', auth, requirePermission('feedback:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id),status=req.body?.status==='active'?'active':req.body?.status==='closed'?'closed':null;if(!status)return res.status(400).json({message:'Nieprawidłowy status.'});
   const info=await db.prepare('UPDATE feedback_forms SET status=? WHERE id=?').run(status,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono formularza.'});await logAudit(req.user.id,'updated','feedback',id,{status});res.json({ok:true});
 });
@@ -880,7 +1498,7 @@ const adminArchiveTables = Object.freeze({
   idea: { table: 'ideas', auditType: 'idea' },
   impact: { table: 'impacts', auditType: 'impact' },
 });
-app.patch('/api/admin/archive/:type/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/archive/:type/:id', auth, requirePermission('content:archive'), sameOrigin, writeLimiter, async (req,res)=>{
   const target = adminArchiveTables[String(req.params.type || '')];
   const id = Number(req.params.id);
   const archived = req.body?.archived === true ? 1 : req.body?.archived === false ? 0 : null;
@@ -896,23 +1514,23 @@ app.patch('/api/admin/archive/:type/:id', auth, role('admin'), sameOrigin, write
   if (!result) return res.status(404).json({ message: 'Nie znaleziono elementu.' });
   res.json({ ok: true, archived: !!archived, message: archived ? 'Element przeniesiono do archiwum.' : 'Element przywrócono.' });
 });
-app.post('/api/admin/ideas', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/ideas', auth, requirePermission('ideas:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';
   if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
   const info=await db.prepare("INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,'Nowy','Dodano przez administratora.',?)").run(title,description,category,req.user.id);
   await logAudit(req.user.id,'created','idea',info.lastInsertRowid);res.status(201).json({ok:true,message:'Pomysł dodano do systemu.'});
 });
-app.patch('/api/admin/ideas/:id', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.patch('/api/admin/ideas/:id', auth, requirePermission('ideas:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id), status=bodyText(req.body?.status,50), reply=bodyText(req.body?.reply,2000); const allowed=['Nowy','Analizujemy','W trakcie','Zrealizowany','Nie możemy zrealizować'];
   if(!allowed.includes(status))return res.status(400).json({message:'Nieprawidłowy status pomysłu.'});const info=await db.prepare('UPDATE ideas SET status=?,council_reply=? WHERE id=?').run(status,reply,id);if(!info.changes)return res.status(404).json({message:'Nie znaleziono pomysłu.'});await logAudit(req.user.id,'updated','idea',id,{status,replyChanged:Boolean(reply)});res.json({ok:true,message:'Zapisano status i odpowiedź samorządu.'});
 });
-app.post('/api/admin/impact', auth, role('admin'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/admin/impact', auth, requirePermission('impact:manage'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),status=bodyText(req.body?.status,50);
   if(title.length<2||description.length<2||!['ZREALIZOWANY','W TRAKCIE','ANALIZUJEMY','NIE MOŻEMY ZREALIZOWAĆ'].includes(status))return res.status(400).json({message:'Uzupełnij tytuł, opis i status.'});
   const info=await db.prepare('INSERT INTO impacts(title,status,description,created_by) VALUES(?,?,?,?)').run(title,status,description,req.user.id);await logAudit(req.user.id,'created','impact',info.lastInsertRowid);res.status(201).json({ok:true});
 });
 
-app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/vote', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const surveyId=Number(req.body?.surveyId), survey=await db.prepare('SELECT * FROM surveys WHERE id=?').get(surveyId);
   if(!survey||survey.status!=='active'||Number(survey.archived)===1)return res.status(409).json({message:'Ankieta nie jest już aktywna.'});
   const answers=Array.isArray(req.body?.answers)?req.body.answers:[], questions=jparse(survey.questions_json,[]);
@@ -941,7 +1559,7 @@ app.post('/api/student/vote', auth, role('student'), sameOrigin, writeLimiter, a
   }
   res.json({ok:true,message:anonymous ? 'Głos zapisany. Ta anonimowa ankieta nie przyznaje punktów indywidualnych.' : `Głos oddany. +${pointsAwarded} pkt`,pointsAwarded});
 });
-app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/register', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const eventId=Number(req.body?.eventId), event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);if(!event||event.status!=='open'||Number(event.archived)===1)return res.status(409).json({message:'Zapisy na to wydarzenie są zamknięte.'});
   try { await db.transaction(async () => {
     await db.lockEventCapacity(eventId);
@@ -962,7 +1580,7 @@ app.post('/api/student/register', auth, role('student'), sameOrigin, writeLimite
   }
   res.json({ok:true,message:'Zapisano na wydarzenie. +3 pkt',pointsAwarded:3});
 });
-app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/event-feedback', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const eventId=Number(req.body?.eventId),rating=bodyInt(req.body?.rating,1,5,0),note=bodyText(req.body?.note,2000);
   const event=await db.prepare('SELECT * FROM events WHERE id=?').get(eventId);
   if(!event||!event.feedback_enabled||Number(event.archived)===1)return res.status(409).json({message:'Formularz opinii tego wydarzenia nie jest otwarty.'});
@@ -982,16 +1600,16 @@ app.post('/api/student/event-feedback', auth, role('student'), sameOrigin, write
   }
   res.json({ok:true,message:'Opinia wysłana. +2 pkt',pointsAwarded:2});
 });
-app.post('/api/student/ideas', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/ideas', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const title=bodyText(req.body?.title,120),description=bodyText(req.body?.description,2000),category=bodyText(req.body?.category,60)||'Inne';if(title.length<3||description.length<5)return res.status(400).json({message:'Wpisz tytuł i opis pomysłu.'});
   const info=await db.prepare('INSERT INTO ideas(title,description,category,status,council_reply,user_id) VALUES(?,?,?,\'Analizujemy\',\'Pomysł został przesłany do samorządu.\',?)').run(title,description,category,req.user.id);await addPoints(req.user.id,'Zgłoszenie pomysłu',2);await logAudit(req.user.id,'created','idea',info.lastInsertRowid);res.status(201).json({ok:true,message:'Pomysł zgłoszony. +2 pkt',pointsAwarded:2});
 });
-app.post('/api/student/ideas/:id/support', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/ideas/:id/support', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const id=Number(req.params.id),idea=await db.prepare('SELECT user_id,archived FROM ideas WHERE id=?').get(id);if(!idea||Number(idea.archived)===1)return res.status(404).json({message:'Nie znaleziono pomysłu.'});if(idea.user_id===req.user.id)return res.status(409).json({message:'Nie możesz poprzeć własnego pomysłu.'});
   try{await db.prepare('INSERT INTO idea_supports(idea_id,user_id) VALUES(?,?)').run(id,req.user.id);}catch(err){if(isConstraintError(err))return res.status(409).json({message:'Ten pomysł został już przez Ciebie poparty.'});throw err;}
   await logAudit(req.user.id,'supported','idea',id);res.json({ok:true,message:'Dziękujemy za poparcie pomysłu.'});
 });
-app.post('/api/student/feedback/:id/submit', auth, role('student'), sameOrigin, writeLimiter, async (req,res)=>{
+app.post('/api/student/feedback/:id/submit', auth, requirePermission('student:participate'), sameOrigin, writeLimiter, async (req,res)=>{
   const formId=Number(req.params.id),form=await db.prepare('SELECT * FROM feedback_forms WHERE id=?').get(formId);if(!form||form.status!=='active'||Number(form.archived)===1)return res.status(409).json({message:'Ten formularz opinii nie jest już otwarty.'});
   const answers=Array.isArray(req.body?.answers)?req.body.answers:[],questions=jparse(form.questions_json,[]);
   if(!answers.length||!answers.some(a=>bodyText(a.answer,2000)))return res.status(400).json({message:'Uzupełnij przynajmniej jedną odpowiedź.'});
@@ -1110,29 +1728,108 @@ async function ensureBootstrapAdministrator() {
 
 async function startServer() {
   await db.init();
+  shutdownRequested = false;
   console.info(`[recovery.mail] configured: ${recoveryConfigured() ? 'yes' : 'no'}`);
   await ensureBootstrapAdministrator();
   await rotateAdministratorCredentialsOnce();
   const admins = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (!admins) console.log('Brak administratora. Uruchom: npm run setup-admin');
+
+  const backgroundTimers = [];
+  const backgroundTasks = new Set();
+  const scheduleBackgroundTask = (task, label) => {
+    if (shutdownRequested) return;
+    let taskPromise;
+    taskPromise = Promise.resolve()
+      .then(task)
+      .catch((err) => {
+        const message = err && err.message ? String(err.message).slice(0, 120) : 'unknown error';
+        console.error(`[background] ${label} failed: ${message}`);
+      })
+      .finally(() => backgroundTasks.delete(taskPromise));
+    backgroundTasks.add(taskPromise);
+    return taskPromise;
+  };
+  const cleanupExpiredJobs = () => scheduleBackgroundTask(async () => {
+    await expireStaleRecoveryMailJobs();
+    await expireStalePinRecoveryMailJobs();
+  }, 'recovery queue cleanup');
+  const scheduleRecoveryWorkers = () => {
+    scheduleBackgroundTask(processRecoveryMailQueue, 'admin recovery mail worker');
+    scheduleBackgroundTask(processPinRecoveryMailQueue, 'student PIN recovery mail worker');
+  };
+
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
   });
+  setImmediate(() => {
+    cleanupExpiredJobs();
+    if (recoveryConfigured()) scheduleRecoveryWorkers();
+  });
+
+  const pinRecoveryCleanupTimer = setInterval(cleanupExpiredJobs, 60000);
+  backgroundTimers.push(pinRecoveryCleanupTimer);
+  pinRecoveryCleanupTimer.unref?.();
+
   if (recoveryConfigured()) {
-    setImmediate(() => processRecoveryMailQueue());
-    const recoveryWorkerTimer = setInterval(() => processRecoveryMailQueue(), 2000);
+    const recoveryWorkerTimer = setInterval(scheduleRecoveryWorkers, 2000);
+    backgroundTimers.push(recoveryWorkerTimer);
     recoveryWorkerTimer.unref?.();
-    console.info('[recovery.queue] worker started; batch size ' + Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5)));
+    console.info('[recovery.queue] SMTP workers started.');
   }
+
+  let shutdownPromise = null;
+  server.shutdown = (signal = 'SIGTERM') => {
+    if (shutdownPromise) return shutdownPromise;
+    shutdownRequested = true;
+    for (const timer of backgroundTimers) clearInterval(timer);
+    console.info(`[shutdown] draining requests and background workers (${signal}).`);
+
+    shutdownPromise = (async () => {
+      server.closeIdleConnections?.();
+      const forceCloseTimer = setTimeout(() => {
+        console.error('[shutdown] force-closing remaining HTTP connections after 15 seconds.');
+        server.closeAllConnections?.();
+      }, 15000);
+      forceCloseTimer.unref?.();
+
+      try {
+        if (server.listening) {
+          await new Promise((resolve, reject) => {
+            server.close((error) => error ? reject(error) : resolve());
+          });
+        }
+        while (backgroundTasks.size > 0) {
+          await Promise.allSettled([...backgroundTasks]);
+        }
+        await db.close();
+      } finally {
+        clearTimeout(forceCloseTimer);
+      }
+      console.info(`[shutdown] graceful shutdown complete (${signal}).`);
+    })();
+    return shutdownPromise;
+  };
+
   return server;
 }
 
 if (require.main === module) {
-  startServer().catch(async (err) => {
+  startServer().then((server) => {
+    const handleSignal = (signal) => {
+      server.shutdown(signal).catch((err) => {
+        const message = err && err.message ? String(err.message).slice(0, 200) : 'unknown error';
+        console.error(`[shutdown] graceful shutdown failed: ${message}`);
+        process.exitCode = 1;
+      });
+    };
+    process.once('SIGTERM', () => handleSignal('SIGTERM'));
+    process.once('SIGINT', () => handleSignal('SIGINT'));
+  }).catch(async (err) => {
     console.error('[startup] Nie udało się uruchomić aplikacji:', err.message);
     await db.close().catch(() => {});
     process.exit(1);
   });
 }
 
-module.exports = { app, startServer, processRecoveryMailQueue };
+module.exports = { app, startServer, processRecoveryMailQueue, processPinRecoveryMailQueue, expireStalePinRecoveryMailJobs, expireStaleRecoveryMailJobs };

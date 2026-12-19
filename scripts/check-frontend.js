@@ -6,7 +6,7 @@ const html = fs.readFileSync(htmlPath, 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).filter(s => s.trim());
 if (!scripts.length) throw new Error('Nie znaleziono skryptu interfejsu.');
 for (let i = 0; i < scripts.length; i++) new vm.Script(scripts[i], { filename: `${htmlPath}#script-${i + 1}` });
-for (const expected of ['name="viewport"', 'name="theme-color"', 'function renderLogin()', 'async function checkServer()', 'Zapomniałem hasła / PIN-u', 'Zapomniałem kodu ucznia', 'Zarejestruj się', 'Pamiętaj mnie na tym urządzeniu', 'E-mail administratora', 'Zaloguj się na konto administratora.', 'Kod ucznia lub e-mail', 'Zaloguj się na swoje konto ucznia, aby być na bieżąco.', 'Podaj e-mail przypisany do konta podczas aktywacji. Nie musisz pamiętać kodu ucznia — wystarczy Twój adres e-mail.', 'function openStudentRegistration()', 'function renderPinResetView(token)', 'prefers-reduced-motion', 'class="auth-layout"', 'class="auth-story"', 'class="auth-content"', 'function togglePinVisibility()', 'function showLoginMessage(', 'id="pinVisibility"', 'id="loginMessage"', 'id="loginSubmitButton"', 'aria-live="assertive"', 'AUTH REFRESH v9', 'function newEvent()', 'function createEvent(e)', 'eventCreateForm', 'id="ed" type="date"', 'id="eh" type="time"', 'aria-live="polite"', 'function eventsPage()', 'function setEventFilter(value)', 'Moje zapisy']) {
+for (const expected of ['name="viewport"', 'name="theme-color"', 'function renderLogin()', 'async function checkServer()', 'Nie pamiętam PIN-u', 'Zapomniałem kodu ucznia', 'Zarejestruj się', 'Pamiętaj mnie na tym urządzeniu', 'E-mail administratora', 'Zaloguj się na konto administratora.', 'Kod ucznia lub e-mail', 'Zaloguj się na swoje konto ucznia, aby być na bieżąco.', 'Wpisz dane swojego konta. Zgłoszenie trafi do administratora szkoły do weryfikacji. Nie wpisuj tutaj adresu e-mail.', 'function openStudentRegistration()', 'function renderPinResetView(token)', 'prefers-reduced-motion', 'class="auth-layout"', 'class="auth-story"', 'class="auth-content"', 'function togglePinVisibility()', 'function showLoginMessage(', 'id="pinVisibility"', 'id="loginMessage"', 'id="loginSubmitButton"', 'aria-live="assertive"', 'AUTH REFRESH v9', 'function newEvent()', 'function createEvent(e)', 'eventCreateForm', 'id="ed" type="date"', 'id="eh" type="time"', 'aria-live="polite"', 'function eventsPage()', 'function setEventFilter(value)', 'Moje zapisy']) {
   if (!html.includes(expected)) throw new Error(`Brakuje ustawienia interfejsu: ${expected}`);
 }
 if (html.includes('1A-9131-A') || html.includes('7B-4829-X') || html.includes('1111')) throw new Error('Znaleziono przykładowe dane logowania.');
@@ -53,9 +53,12 @@ if (!html.includes('OGRANICZONE POWIĄZANIE')) {
 if (!html.includes('nie jest gwarancją pełnej anonimowości') && !html.includes('nie gwarantuje pełnej anonimowości')) {
   throw new Error('Frontend privacy check failed: limits of anonymity must be disclosed.');
 }
-if (!html.includes("state.role==='admin'?'Panel samorządu':esc(state.student.name)")) {
+if (!html.includes("state.role==='admin'?'Administrator':state.role==='council'?'Samorząd':esc(state.student.name)")) {
   throw new Error('Frontend security check failed: student name in the layout must be HTML-escaped.');
 }
+if (!html.includes("rootAdmin?'PANEL ADMINISTRATORA':admin?'PANEL SAMORZĄDU':'GŁOS UCZNIÓW'")) throw new Error('Council events page must identify the Samorząd panel separately from the administrator panel.');
+if (!html.includes('Zapisy są prezentowane wyłącznie zbiorczo.')) throw new Error('Council events page must explain that registrations are shown only as aggregates.');
+if (!html.includes('Lista osób zapisanych jest dostępna wyłącznie administratorowi.')) throw new Error('Council events page must reserve participant identities for administrators.');
 if (!html.includes('<b>${esc(k)}</b>')) {
   throw new Error('Frontend security check failed: feedback class names must be HTML-escaped.');
 }
@@ -69,9 +72,30 @@ if (!html.includes('Object.entries(s.classVotes||{}).map(([k,v])=>`<div class="r
   throw new Error('Frontend security check failed: anonymous survey class names must be HTML-escaped.');
 }
 
+const rendererStart = html.indexOf('function render(){');
+const rendererEnd = html.indexOf('function renderPinResetView(token)', rendererStart);
+if (rendererStart < 0 || rendererEnd <= rendererStart) {
+  throw new Error('Frontend router check failed: the role-aware render() function is missing.');
+}
+const renderer = html.slice(rendererStart, rendererEnd);
+for (const required of [
+  "if(state.role==='admin')",
+  "else if(state.role==='council')",
+  "else{",
+  "'pin-recovery':pinRecoveryPage",
+  'councilPages',
+  'studentPages',
+  "document.getElementById('root').innerHTML=content",
+]) {
+  if (!renderer.includes(required)) throw new Error('Frontend router check failed: missing ' + required);
+}
+for (const required of ['function adminDashboard()', 'function studentsPage()', 'function pinRecoveryPage()', 'function surveysPage()', 'function eventsPage()', 'function feedbackPage()', 'function ideasPage()', 'function impactPage()', 'function profilePage()']) {
+  if (!html.includes(required)) throw new Error('Frontend router check failed: missing page component ' + required);
+}
+
 const serverPath = path.join(__dirname, '..', 'server.js');
 const server = fs.readFileSync(serverPath, 'utf8');
-const recoveryMailer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'brevo-mailer.js'), 'utf8');
+const envExample = fs.readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8');
 
 const manifestPath = path.join(__dirname, '..', 'public', 'manifest.webmanifest');
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -95,6 +119,13 @@ for (const expected of ['href="/manifest.webmanifest"', 'apple-mobile-web-app-ca
 }
 
 if (!server.includes('reportOnly: true')) throw new Error('CSP powinna być włączona przynajmniej w trybie Report-Only.');
+if (!server.includes("reportUri: ['/api/security/csp-report']")) throw new Error('CSP Report-Only musi wysyłać raporty do własnego endpointu.');
+if (!server.includes("app.post('/api/security/csp-report'")) throw new Error('Brakuje odbiornika raportów CSP.');
+if (!server.includes("limit: '16kb'")) throw new Error('Raporty CSP muszą mieć ograniczony rozmiar żądania.');
+if (!server.includes("normalizeCspReports(req.body)") || !server.includes('res.status(204).end()')) throw new Error('Odbiornik CSP musi normalizować i bezpiecznie kończyć raporty.');
+const cspReporter = fs.readFileSync(path.join(__dirname, '..', 'lib', 'csp-report.js'), 'utf8');
+if (!cspReporter.includes('MAX_REPORTS_PER_REQUEST') || !cspReporter.includes('DIRECTIVE_PATTERN')) throw new Error('Brakuje limitowania i walidacji raportów CSP.');
+
 if (!server.includes("anonymous ? 0 : Math.floor(Date.now() / 1000)")) throw new Error('Privacy check failed: anonymous participation markers must not store precise timestamps.');
 if (!server.includes('if (!anonymous) {\n        await addPoints')) throw new Error('Privacy check failed: anonymous submissions must not create account-linked points.');
 if (!server.includes('if (!anonymous) {\n        await addPoints') || !server.includes("logAudit(req.user.id, 'voted'")) throw new Error('Privacy check failed: non-anonymous audit trail must remain explicit.');
@@ -113,20 +144,42 @@ if (!server.includes('configuredPassword.length < 12') || !server.includes('BOOT
   throw new Error('Backend security check failed: bootstrap administrator password must require 12–128 characters.');
 }
 const mutatingRoutes = [...server.matchAll(/app\.(post|put|patch|delete)\(['"](\/api\/[^'"]+)['"],([\s\S]*?)=>\s*\{/g)];
+const adminPermissionForRoute = (route) => {
+  if (route.startsWith('/api/admin/pin-recovery')) return 'accounts:manage';
+  if (route.startsWith('/api/admin/students')) return 'accounts:manage';
+  if (route.startsWith('/api/admin/surveys')) return 'surveys:manage';
+  if (route.startsWith('/api/admin/events')) return 'events:manage';
+  if (route.startsWith('/api/admin/feedback')) return 'feedback:manage';
+  if (route.startsWith('/api/admin/archive')) return 'content:archive';
+  if (route.startsWith('/api/admin/ideas')) return 'ideas:manage';
+  if (route.startsWith('/api/admin/impact')) return 'impact:manage';
+  return null;
+};
 for (const [, method, route, middleware] of mutatingRoutes) {
   if (route.startsWith('/api/admin/')) {
-    for (const required of ['auth', "role('admin')", 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} must include ${required}.`);
+    const permission = adminPermissionForRoute(route);
+    if (!permission) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' has no declared permission mapping.');
+    const permissionGuard = "requirePermission('" + permission + "')";
+    for (const required of ['auth', permissionGuard, 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' must include ' + required + '.');
     }
   } else if (route.startsWith('/api/student/')) {
-    for (const required of ['auth', "role('student')", 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: ${method.toUpperCase()} ${route} must include ${required}.`);
+    for (const required of ['auth', "requirePermission('student:participate')", 'sameOrigin', 'writeLimiter']) {
+      if (!middleware.includes(required)) throw new Error('Security check failed: ' + method.toUpperCase() + ' ' + route + ' must include ' + required + '.');
     }
   } else if (route === '/api/logout') {
     for (const required of ['auth', 'sameOrigin', 'writeLimiter']) {
-      if (!middleware.includes(required)) throw new Error(`Security check failed: POST ${route} must include ${required}.`);
+      if (!middleware.includes(required)) throw new Error('Security check failed: POST ' + route + ' must include ' + required + '.');
     }
   }
+}
+if (!server.includes("UPDATE council_memberships SET active=0,revoked_at=? WHERE user_id=? AND active=1") ||
+    !server.includes("db.isPostgres ? ' FOR UPDATE' : ''")) {
+  throw new Error('Security check failed: deactivating an account must revoke council membership under the user-row lock.');
+}
+const permissionModule = fs.readFileSync(path.join(__dirname, '..', 'lib', 'permissions.js'), 'utf8');
+for (const required of ["admin: Object.freeze(['*'])", "'events:manage'", "'surveys:manage'", "'feedback:manage'", "'ideas:manage'", "'impact:manage'", "'student:participate'"]) {
+  if (!permissionModule.includes(required)) throw new Error('RBAC check failed: missing permission declaration ' + required);
 }
 const dockerIgnore = fs.readFileSync(path.join(__dirname, '..', '.dockerignore'), 'utf8');
 for (const required of ['.env', '.env.*', '!.env.example', 'data/', 'backups/', '*.dump', '*.sqlite', '.git/', 'node_modules/']) {
@@ -165,12 +218,32 @@ if (!server.includes("if (roleIn === 'admin')") ||
     !server.includes("DELETE FROM admin_mfa WHERE user_id=?")) {
   throw new Error('Backend login simplification check failed: old administrator MFA material must be cleaned after a successful PIN login.');
 }
-if (!server.includes("const persistent = user.role === 'student' && rememberMe === true")) {
+if (!server.includes('const persistent = !mustChangePin && effectiveRole === \'student\' && rememberMe === true') || !server.includes('!mustChangePin')) {
   throw new Error('Backend MFA check failed: Remember me must never create a long-lived administrator session.');
 }
-if (!server.includes("recoveryEmailProvider === 'brevo'") ||
-    !recoveryMailer.includes("https://api.brevo.com/v3/smtp/email")) {
-  throw new Error('Recovery email check failed: Brevo HTTPS API transport must be available.');
+for (const expected of [
+  "process.env.RECOVERY_EMAIL_PROVIDER || 'smtp'",
+  'SMTP_HOST',
+  'SMTP_PASS',
+  'processPinRecoveryMailQueue',
+  '72 * 60 * 60 * 1000',
+  'manual-pin-request',
+  'pin_recovery_requests',
+  'pin_recovery_credentials',
+  'must_change_pin',
+  "requirePermission('accounts:manage')",
+  'PIN_CHANGE_REQUIRED',
+]) {
+  if (!server.includes(expected)) throw new Error('Manual PIN recovery security check failed: missing ' + expected);
+}
+if (!envExample.includes('SMTP_HOST=smtp.gmail.com') || !envExample.includes('SMTP_PORT=465') || !envExample.includes('SMTP_SECURE=true')) {
+  throw new Error('Manual PIN recovery must use the documented Gmail SMTP configuration.');
+}
+if (server.includes('createBrevoMailer') || server.includes('BREVO_API_KEY')) {
+  throw new Error('Manual PIN recovery must not depend on Brevo.');
+}
+for (const expected of ['function renderTemporaryPinChangeView(', 'function pinRecoveryPage()', 'Odzyskiwanie PIN-ów', 'Zatwierdź i wyślij tymczasowy PIN', 'Nie pamiętam PIN-u']) {
+  if (!html.includes(expected)) throw new Error('Manual PIN recovery frontend check failed: missing ' + expected);
 }
 
 for (const expected of [

@@ -1,7 +1,12 @@
 # Wstępny audyt prywatności i bezpieczeństwa — Głos Uczniów SLO7
 
+> **Stan kontrolny na 19.12.2026:** aktualna gałąź `feat/manual-pin-recovery` jest wdrożona na STAGING (commit `00c78bf`, deploy `dep-dcj8o53l550s73c29vpg`, status `LIVE`). Nie oznacza to odbioru funkcji: startowa kontrola Gmail SMTP kończy się `SMTP_AUTH_FAILED` / `535`, a pełnego E2E i rzeczywistego odbioru wiadomości nie potwierdzono. PR #18 pozostaje Draft. Zewnętrzne zapytanie do PostgreSQL jest blokowane pustą allowlistą IP; nie poszerzano dostępu. Projekt retencji danych aplikacyjnych pozostaje w repozytorium oznaczony jako `NIEZATWIERDZONY`. Historyczne wzmianki o braku wdrożenia i statusie sekretu należy interpretować według daty opisanej sekcji; aktualny status jest podany w tej notatce.
+
+
 **Data aktualizacji:** 27 listopada 2026 r. (audyt pierwotny: 14 listopada 2026 r.)
-**Zakres:** przegląd statyczny gałęzi `feat/postgres-backend-migration`, backendu Express, adaptera PostgreSQL/SQLite, frontendu oraz testów integracyjnych. Ten raport nie jest audytem prawnym, testem penetracyjnym ani potwierdzeniem bezpieczeństwa wdrożonej produkcji.
+**Zakres:** przegląd statyczny gałęzi `feat/postgres-backend-migration` oraz aktualizacje kodu na gałęzi `feat/manual-pin-recovery`, backendu Express, adaptera PostgreSQL/SQLite, frontendu i testów integracyjnych. Ten raport nie jest audytem prawnym, testem penetracyjnym ani potwierdzeniem bezpieczeństwa wdrożonej produkcji.
+
+> **Aktualizacja 9.12.2026 — odzyskiwanie PIN-u:** historyczne wzmianki o Brevo niżej opisują poprzedni stan z listopada i nie są aktualną decyzją. Gałąź `feat/manual-pin-recovery` usuwa aktywną integrację Brevo i wprowadza ręczną weryfikację przez administratora oraz Gmail SMTP. Tymczasowy PIN ma dokładnie 72 godziny od pozytywnego przyjęcia wiadomości przez SMTP, jest haszowany bcrypt i wymaga natychmiastowej zmiany. Kod nie został jeszcze wdrożony na staging; brak sekretu `SMTP_PASS`, rzeczywistej wysyłki i testu E2E na stagingu. Nie traktować tej aktualizacji jako odbioru funkcji.
 
 ## 1. Status i ograniczenia audytu
 
@@ -11,7 +16,7 @@
 - 22.11.2026 wykonano lokalny test odtworzenia rzeczywistego archiwum `pg_dump` do dedykowanej, pustej bazy PostgreSQL 16: suma SHA-256 poprawna, `pg_restore` zakończony kodem 0, odtworzono 19/19 tabel oraz wykryto 1 konto administratora i 2 konta uczniów. Test nie używał `DROP` ani `--clean` i nie wypisywał danych osobowych ani danych logowania. Potwierdza to odtwarzalność tego archiwum, ale nie kompletność docelowego zestawu danych produkcyjnych.
 - 26.11.2026 wdrożono na staging pakiet MFA administratora i transport Brevo HTTPS API. Wdrożenie `dep-dc47jih7lnhs73fkkn90` zakończyło się statusem `live`; uruchomiony obraz zawiera kod z commitu `6633733bc603b1e8b7a813c5eccd9529985baaf9`, a wdrożony commit dokumentacyjny to `041c2ca4aaea977d4a1ee1ce55ddebdc45cc9771`. Logi potwierdzają wykonanie `db.init()` i start serwera na porcie 10000. Render ma skonfigurowaną ścieżkę health check `/api/health`, ale bezpośrednia odpowiedź HTTP nie została potwierdzona w tej kontroli.
 - Po starcie z 18:26:51 UTC pojawił się 18:41:57 UTC log `npm error ... SIGTERM`. Odstęp ok. 15 minut jest zgodny z automatycznym usypianiem instancji Free po 15 minutach bez ruchu; w sprawdzonych zdarzeniach nie znaleziono `server_failed` ani `server_restarted`. To nie jest dowód błędu aplikacji, ale również nie zastępuje testu żądań HTTP i ponownego wybudzenia.
-- Staging nadal zgłasza `recovery.mail configured: no`. Nie skonfigurowano klucza Brevo ani zweryfikowanego nadawcy, a dostarczenie wiadomości i reset PIN-u nie zostały potwierdzone.
+- Historyczny kod z listopada zgłaszał `recovery.mail configured: no`; w aktualnej gałęzi przygotowano nową kolejkę Gmail SMTP. Render nadal nie ma `SMTP_PASS`, więc rzeczywista wysyłka nie jest skonfigurowana ani potwierdzona.
 - Staging ma plan obliczeniowy `free`, jedną instancję w regionie Frankfurt i wyłączone auto-deploy. Render wskazuje, że Free służy do testów, a nie do produkcyjnego ruchu; usługa usypia się po 15 minutach bez przychodzącego ruchu i potrzebuje czasu na wybudzenie. Plan workspace nie zastępuje planu obliczeniowego usługi.
 - Usługa demo/legacy `glos-uczniow-slo7-demo` nadal wskazuje na `main` i ma włączone automatyczne wdrożenia. Nie zmieniono tej usługi ani gałęzi `main`.
 
@@ -22,13 +27,13 @@
 - Nowe ankiety i formularze w trybie „ograniczone powiązanie” zapisują odpowiedź bez `user_id`; osobny znacznik jednokrotnego udziału zachowuje ID konta, ale bez dokładnego czasu. Dla tych odpowiedzi nie są zapisywane indywidualne punkty ani wpis audytowy. Nie jest to gwarancja pełnej anonimowości.
 - Żądania zmieniające stan z panelu administratora i ucznia wymagają uwierzytelnienia, właściwej roli, kontroli `Origin` i limitera żądań.
 - API ma `Cache-Control: no-store` dla odpowiedzi zawierających dane kont, ankiet i aktywności.
-- Na gałęzi migracyjnej włączono CSP w trybie `Report-Only`; kontrola `scripts/check-frontend.js` zabezpiecza konfigurację przed przypadkowym usunięciem. Polityka nie blokuje jeszcze skryptów inline i nie jest równoznaczna z egzekwowaniem restrykcyjnej CSP.
+- Na gałęzi integracyjnej włączono CSP w trybie `Report-Only` wraz z własnym endpointem raportów, limitem 16 KB/30 żądań na minutę i normalizatorem, który dopuszcza wyłącznie dyrektywę, dyspozycję i kod statusu. URL-e, referrery, próbki skryptów i treść polityki są pomijane. Zmiana nie została wdrożona na Render, nie blokuje inline JS i nie jest równoznaczna z egzekwowaniem restrykcyjnej CSP.
 - PIN-y są haszowane bcrypt; jednorazowe linki resetowania są przechowywane jako SHA-256, a sekret tokenu w kolejce jest szyfrowany AES-256-GCM.
 - Aktywacja konta ucznia, oddawanie głosu, zapis na wydarzenie i użycie tokenu resetu są objęte transakcjami oraz testami scenariuszy współbieżnych.
 - W testach CI baza testowa jest ograniczona do jawnie dozwolonych baz lokalnych; testy odmawiają połączenia z hostami zewnętrznymi i nazwami baz produkcyjnych.
 - Projekt harmonogramu retencji i protokół akceptacji przygotowano w `docs/DATA_RETENTION_AND_ANONYMITY.md`; wartości pozostają propozycją do decyzji szkoły, a automatyczne kasowanie danych głównych nie zostało włączone.
 - **26.11.2026 — MFA administratora:** dodano TOTP, szyfrowanie sekretu, jednorazowe kody awaryjne, blokadę powtórzeń i krótką sesję administratora. Oba workflowy CI przeszły. Pakiet wdrożono na staging (`dep-dc47jih7lnhs73fkkn90`, status `live`). Pozostaje interaktywny enrolment administratora, bezpieczne zapisanie kodów awaryjnych i test kolejnego logowania.
-- **26.11.2026 — poczta odzyskiwania:** dodano i wdrożono transport Brevo HTTPS API wraz z testami kontraktu. Staging zgłasza `recovery.mail configured: no`; klucz API i zweryfikowany nadawca nie są jeszcze skonfigurowane. Rzeczywista dostawa wiadomości i reset PIN-u nie są potwierdzone.
+- **9.12.2026 — ręczne odzyskiwanie PIN-u (gałąź nie wdrożona):** dodano schemat zgłoszeń i kolejki dla PostgreSQL/SQLite, ręczne zatwierdzanie przez administratora, wygenerowanie 12-cyfrowego PIN-u, bcrypt, szyfrowanie AES-256-GCM w kolejce, wymuszenie zmiany PIN-u i termin 72 godzin. Transport jest wyłącznie SMTP; aktywna integracja Brevo została usunięta. Automatyczne testy i rzeczywista wysyłka nadal wymagają potwierdzenia.
 
 ## 3. Znaleziska naprawione na gałęzi migracyjnej
 
@@ -77,6 +82,17 @@ W repozytorium dodano \`.dockerignore\`, wykluczający pliki środowiskowe i sek
 
 Endpoint \`/api/student/event-feedback\` sprawdza teraz w transakcji, czy konto ma zapis na wydarzenie, zanim zapisze opinię, naliczy punkty i utworzy wpis audytowy. Test integracyjny sprawdza, że niezapisany uczeń otrzymuje 403 i nie dostaje punktów, a zapisany uczeń może wysłać opinię.
 
+### 3.11. Raportowanie naruszeń CSP z minimalizacją danych
+
+Na gałęzi integracyjnej PR #23 dołączono wcześniej przygotowany odbiornik dla raportów CSP:
+- polityka `Content-Security-Policy-Report-Only` wskazuje własny endpoint `/api/security/csp-report`;
+- endpoint przyjmuje starszy format `application/csp-report` oraz format Reporting API, ogranicza treść żądania do 16 KB i ruch do 30 żądań na minutę;
+- zapisuje wyłącznie nazwę dyrektywy, opcjonalną dyspozycję i poprawny kod statusu;
+- celowo pomija URL dokumentu, blokowanego zasobu, referrer, próbkę skryptu i oryginalną treść polityki, ponieważ te pola mogą zawierać dane wpisane przez użytkownika lub tokeny;
+- raporty nie zmieniają danych aplikacyjnych i nie wymagają logowania.
+
+Zmiana znajduje się w gałęzi PR #23 i nie została wdrożona na Render. CSP pozostaje w trybie Report-Only, dopuszcza obecny inline JavaScript (`'unsafe-inline'`) i nie egzekwuje ograniczeń. Przed przejściem do CSP egzekwowanej trzeba przeanalizować rzeczywiste raporty, usunąć inline JS/handlery lub zastąpić je nonce/hash, a następnie wykonać osobny odbiór.
+
 ### 3.10. Ograniczenie śladów identyfikacyjnych w odpowiedziach o ograniczonym powiązaniu
 
 Dla nowych odpowiedzi w trybie ograniczonego powiązania:
@@ -98,12 +114,12 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 |---|---|---|
 | **Bloker przed prawdziwymi danymi** | Retencja i usuwanie | Przygotowano projekt harmonogramu, inwentaryzację i protokół akceptacji w `docs/DATA_RETENTION_AND_ANONYMITY.md`. Okresy nie są zatwierdzone przez szkołę/IOD, a automatyczne kasowanie danych głównych nie jest włączone. Przed użyciem prawdziwych danych szkoła musi określić okresy, właściciela procesu, wyjątki i sposób obsługi żądań osób, których dane dotyczą. |
 | **Bloker przed deklaracją pełnej anonimowości** | Ankiety i formularze o ograniczonym powiązaniu | Dla nowych odpowiedzi `user_id = NULL`; znacznik jednorazowego udziału zachowuje ID ucznia, ale ma `created_at = 0`. Nie ma indywidualnych punktów ani wpisu audytowego za taką odpowiedź, a panel nie pokazuje listy osób ani frekwencji klas. Nadal możliwe są wnioski z treści odpowiedzi, małej liczby respondentów, zewnętrznej wiedzy lub dostępu operatora do bazy. To nie jest pełna anonimizacja. Szkoła musi zatwierdzić model i komunikat dla uczniów. Historyczne rekordy zachowują poprzednie metadane. |
-| **Wysoki** | Content Security Policy | Naprawiono pierwszy etap: `helmet` ustawia CSP `Report-Only` na gałęzi migracyjnej, a `scripts/check-frontend.js` sprawdza obecność tej konfiguracji. Polityka dopuszcza obecny inline JavaScript (`'unsafe-inline'`) i nie egzekwuje ograniczeń; nie należy jej przedstawiać jako pełnej ochrony przed XSS. Kolejny etap: przenieść skrypt i obsługę zdarzeń do bezpiecznego modelu z nonce/hash lub zewnętrznych plików, zebrać naruszenia, następnie wdrożyć CSP w trybie egzekwowania. |
+| **Wysoki** | Content Security Policy | Na gałęzi integracyjnej PR #23 CSP ma tryb `Report-Only`, własny endpoint raportów, limit 16 KB/30 żądań na minutę oraz normalizator pomijający dane mogące zawierać identyfikatory, tokeny i treść uczniów. Zmiana nie została wdrożona. Polityka nadal dopuszcza inline JavaScript (`'unsafe-inline'`) i nie chroni w pełni przed XSS. Kolejny etap: przejrzeć raporty po wdrożeniu testowym, przenieść skrypt i obsługę zdarzeń do nonce/hash lub zewnętrznych plików, a dopiero potem rozważyć egzekwowanie CSP. |
 | **Staging LIVE 26.11.2026 — enrolment ręczny do potwierdzenia** | Administrator i TOTP MFA | Dodano obowiązkowy drugi składnik TOTP po poprawnym e-mailu i PIN-ie, szyfrowanie sekretu AES-256-GCM, ograniczenie prób, blokadę ponownego użycia tego samego kroku TOTP, 10 jednorazowych kodów awaryjnych (w bazie zapisany HMAC), endpoint regeneracji kodów wyłącznie dla administratora oraz limit sesji admina do 12 godzin bez „Pamiętaj mnie”. CI testuje enrolment, logowanie kodem awaryjnym, ponowne użycie kodu i długość sesji. Pakiet wdrożono na staging (`dep-dc47jih7lnhs73fkkn90`, status `live`); pozostał ręczny enrolment administratora, zapis kodów awaryjnych i test kolejnego logowania. |
 | **Średni** | Rate limiting | `express-rate-limit` korzysta z pamięci procesu, więc limity resetują się po restarcie i nie są współdzielone pomiędzy instancjami. Dla aktualnego pojedynczego stagingu to ograniczenie, ale przed skalowaniem potrzebny jest wspólny store (np. Redis/Valkey) i przegląd limitów dla wspólnego szkolnego Wi-Fi. |
 | **Średni** | Brak pełnego cyklu życia konta | Dostępna jest dezaktywacja, ale nie ma zatwierdzonego procesu eksportu, usunięcia/anonymizacji konta ani wszystkich powiązanych danych zgodnie z harmonogramem retencji. |
 | **Średni** | Backup/restore i plan PostgreSQL | Rzeczywiste archiwum `pg_dump` zostało lokalnie odtworzone 22.11.2026 (PostgreSQL 16, 19/19 tabel, kod wyjścia 0 — według udokumentowanego wyniku testu). Render potwierdza plan DB `0.1c-256mb` — płatny Basic 256 MB, nie Free; PITR jest dostępne dla płatnych instancji. Mechanizmy odzyskiwania hostingu nie zastępują kopii przechowywanej w lokalizacji kontrolowanej przez szkołę. Cotygodniowy eksport i comiesięczny `pg_dump` są opisane jako procedura, ale nie skonfigurowano automatycznego harmonogramu. Szkoła musi zatwierdzić miejsce, dostęp i okres przechowywania kopii. Zewnętrzny odczyt bazy przez hosted connector jest obecnie zablokowany pustą listą IP; nie otwierać publicznego `0.0.0.0/0`. |
-| **Bloker operacyjny — konfiguracja zewnętrzna** | Recovery e-mail | Dodano i wdrożono transport Brevo HTTPS API (port 443) jako alternatywę dla SMTP, pozostawiając dotychczasową trwałą kolejkę, szyfrowanie tokenu, retry i limity. Testy jednostkowe pokrywają format żądania, walidację adresu i odpowiedzi błędów. Staging po wdrożeniu nadal zgłasza `recovery.mail configured: no`, ponieważ w Render Environment nie ma skonfigurowanego klucza Brevo i zweryfikowanego adresu nadawcy. Wymagane: uprawnione konto Brevo, zweryfikowany adres nadawcy, sekrety w Render Environment oraz rzeczywisty test dostarczenia i resetu PIN-u na koncie testowym. Nie umieszczać klucza w Git lub czacie. |
+| **W trakcie — gałąź `feat/manual-pin-recovery`** | Ręczne odzyskiwanie PIN-u | Kod wprowadza zgłoszenia i ręczną weryfikację administratora, Gmail SMTP, 12-cyfrowy PIN tymczasowy, bcrypt, szyfrowanie AES-256-GCM kolejki, wymuszoną zmianę oraz termin 72 godzin liczony od akceptacji przez SMTP. Gałąź nie została jeszcze wdrożona na staging. `SMTP_PASS` nie jest obecnie ustawione w Render; rzeczywista dostawa i test E2E pozostają niepotwierdzone. Nie umieszczać hasła aplikacji w Git lub czacie. |
 | **Zamknięte 26.11.2026** | Legacy SQLite — brak danych uczniów | Właściciel projektu potwierdził, że stara usługa `glos-uczniow-slo7-demo` nigdy nie zawierała prawdziwych danych uczniów, wyłącznie dane testowe/demo. Backup i migracja tej bazy nie są wymagane dla ochrony danych szkolnych. Usługa Free bez Persistent Disk nie może być używana do przechowywania prawdziwych danych; pozostaje bez zmian do osobnej decyzji o wyłączeniu. |
 | **Bloker organizacyjny** | Akceptacja szkoły — polityka danych aplikacyjnych | Nadal wymagane jest zatwierdzenie przez szkołę/IOD celów i zakresu danych uczniów, informacji dla uczniów/rodziców, retencji danych aplikacyjnych, uprawnień administratora i procedur incydentów. Odrębnie szkoła potwierdziła 26.11.2026 akceptację miejsca przechowywania kopii zapasowych, dostępu do nich i okresu retencji samych kopii. Ten raport nie zastępuje formalnej akceptacji pozostałych kwestii ani konsultacji prawnej. |
 
@@ -115,7 +131,7 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 
 - Potwierdzono: build, deploy `live`, `db.init()`, start serwera i port 10000.
 - Potwierdzono: PostgreSQL Render ma status `available`; zewnętrzna allowlista IP bazy pozostaje pusta. Nie należy jej otwierać publicznie w celu testów.
-- Nie potwierdzono: bezpośredniej odpowiedzi `/api/health`, interaktywnego logowania administratora, enrolmentu MFA, rzeczywistej dostawy Brevo ani pełnego smoke testu przeglądarkowego.
+- W historycznym audycie nie potwierdzono: bezpośredniej odpowiedzi `/api/health`, interaktywnego logowania administratora ani testu przeglądarkowego. Dla nowej gałęzi ręcznego PIN-u wszystkie testy stagingowe i SMTP pozostają do wykonania.
 - Próba otwarcia publicznego URL stagingu z użytych narzędzi zakończyła się błędem dostępności połączenia, a nie odpowiedzią aplikacji. Brak takiej odpowiedzi nie jest dowodem błędu serwera.
 ## 5. Testy i walidacja
 
@@ -123,7 +139,7 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 - Dla wcześniejszego kodowego HEAD `d6da5dc611b2018c8146ebbab792e6f44c5d1c65` workflow PostgreSQL i bootstrap administratora zakończyły się **success** (run 45189148149 i 45189148037).
 - Dla kodowego commita `6633733bc603b1e8b7a813c5eccd9529985baaf9` oba workflowy zakończyły się **success**: PostgreSQL integration (run `45875575237`) i admin bootstrap (run `45875575223`). Job PostgreSQL przeszedł raport podatności (0 podatności w raporcie tego uruchomienia), testy składni/integracji z PostgreSQL i build obrazu Docker; job bootstrap przeszedł test utworzenia i ochrony istniejącego administratora. To są wyniki dla kodowego commita, nie test ręczny całej aplikacji.
 - Dla aktualnego kodowego HEAD `9e275babde36a6faa58e147b74ebb1f49bb940e8` workflow PostgreSQL (run `46185822649`) zakończył się **success** 28.11.2026: instalacja zależności, raport podatności i próg wysokich podatności, testy składni/integracji PostgreSQL oraz build produkcyjnego obrazu Docker przeszły. To wynik testów kodu w PR #10; nie jest testem wdrożonej usługi ani ręcznego logowania w przeglądarce.
-- Pakiet MFA/Brevo wdrożono na staging 26.11.2026: deploy `dep-dc47jih7lnhs73fkkn90`, status `live`, wdrożony commit `041c2ca4aaea977d4a1ee1ce55ddebdc45cc9771` (kod MFA/Brevo pochodzi z `6633733bc603b1e8b7a813c5eccd9529985baaf9`). Start serwera i `db.init()` są potwierdzone logami. Późniejszy `SIGTERM` po ok. 15 minutach bez zarejestrowanych żądań jest zgodny z polityką usypiania Free; nie znaleziono zdarzenia `server_failed` ani `server_restarted`. Ścieżka health check `/api/health` jest ustawiona, ale bezpośredni GET i zachowanie w przeglądarce nie zostały potwierdzone. Nie znaleziono request-logów potwierdzających ręczne testy po wdrożeniu.
+- Pakiet z 26.11.2026 (historyczny kod MFA/Brevo) był wdrożony na staging; jego deploy i commit nie są wdrożeniem aktualnej gałęzi ręcznego odzyskiwania. Aktualny kod `feat/manual-pin-recovery` nie został jeszcze wdrożony. Nie wolno przenosić statusu dawnego deployu na nową funkcję.
 - Poprzedni deploy z 23.11 (`dep-dc25tk4s728c73aaq150`) dotyczył wcześniejszego kodu i został zastąpiony 26.11 nowym wdrożeniem. Nie należy traktować historycznego wyniku health check z 23.11 jako testu aktualnego pakietu MFA/Brevo.
 - Testy CI korzystają z odizolowanego PostgreSQL 16 i nie są testem połączenia ani odtworzenia danych z bazy Render. Wykonany lokalny test archiwum opisano w sekcji 1.
 
@@ -133,9 +149,9 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 2. Model „ograniczonego powiązania” i komunikaty dla uczniów zostają zatwierdzone przez szkołę/IOD; interfejs nie składa silniejszej obietnicy niż rzeczywiste właściwości systemu.
 3. Szkoła zatwierdza harmonogram retencji, usuwanie/anonimizację, informację o przetwarzaniu, wyjątki, retencję backupów i właściciela procesu.
 4. Po rezygnacji z TOTP wymagany jest odbiór nowego modelu logowania e-mail + hasło na staging, sprawdzenie usuwania starych rekordów MFA po pierwszym poprawnym logowaniu oraz akceptacja niższego poziomu ochrony przez szkołę.
-5. CSP Report-Only jest aktywne na gałęzi migracyjnej; tryb egzekwowania pozostaje otwarty do czasu refaktoryzacji inline JavaScript i obsługi zdarzeń.
+5. CSP Report-Only i prywatnościowy odbiornik raportów są przygotowane na gałęzi integracyjnej PR #23, ale nie są wdrożone na Render. Tryb egzekwowania pozostaje otwarty do czasu przeglądu raportów i refaktoryzacji inline JavaScript/handlerów.
 6. Rzeczywisty backup i test lokalnego odtworzenia są udokumentowane; staging deploy i health check `/api/health` przeszły 23.11.2026. Nadal wymagany jest interaktywny test logowania administratora w przeglądarce.
-7. Brevo HTTPS transport jest zaimplementowany i testowany jednostkowo; pozostało ustawić klucz API oraz zweryfikowany adres nadawcy w Render, sprawdzić recoveryEmailConfigured=true i wykonać rzeczywisty test wysłania/resetu na koncie testowym.
+7. Dla nowej gałęzi należy ustawić `RECOVERY_EMAIL_PROVIDER=smtp`, dane dedykowanego Gmail SMTP i sekret `SMTP_PASS`, następnie sprawdzić `recoveryEmailConfigured: true` oraz wykonać rzeczywisty test wysyłki i pełny proces resetu na koncie testowym.
 
 **Wniosek:** kod zawiera solidne mechanizmy uwierzytelniania, kontroli ról, transakcji i ochrony sesji, ale przed przekazaniem aplikacji uczniom pozostają istotne kwestie prywatności i operacyjnego bezpieczeństwa. PR nr 7 nie powinien być scalany do `main`, dopóki kryteria powyżej nie zostaną spełnione i zatwierdzone.
 
@@ -148,7 +164,7 @@ W gałęzi `feat/pwa-installability` aktualizowana jest ścieżka uwierzytelnian
 - **Uczeń:** bez zmian — kod ucznia lub przypisany e-mail oraz numeryczny PIN.
 - Po 5 błędnych próbach konto jest blokowane na 15 minut; sesja administratora wygasa maksymalnie po 12 godzinach i nie obsługuje długiej opcji „Pamiętaj mnie”.
 - Nowe hasło administratora ma 12–128 znaków. Jest przechowywane jako hash bcrypt w historycznej kolumnie `pin_hash`; jawne hasło nie jest zapisywane.
-- Odzyskiwanie przez e-mail dobiera procedurę do roli: administrator ustawia nowe hasło, uczeń nowy PIN. Link jest jednorazowy i ważny 30 minut.
+- Historyczny reset przez e-mail wykorzystywał jednorazowy link 30-minutowy. W gałęzi `feat/manual-pin-recovery` automatyczny reset PIN-u ucznia jest wyłączony; tylko administrator może zatwierdzić zgłoszenie i wysłać PIN tymczasowy przez SMTP.
 - Po pierwszym poprawnym logowaniu administratora w nowej wersji usuwane są stare sekrety TOTP, oczekujące wyzwania oraz kody awaryjne. Nie oznacza to czyszczenia tabel historycznych poza kontem, które zalogowało się poprawnie.
 - Zgodność migracyjna zachowuje starsze wartości `BOOTSTRAP_ADMIN_PIN` / `BOOTSTRAP_ADMIN_PIN_HASH`, aby nie blokować istniejących wdrożeń. Dla nowych haseł używa się `BOOTSTRAP_ADMIN_PASSWORD`; kontrolowana rotacja wymaga `ADMIN_CREDENTIALS_RESET_ID`.
 
@@ -162,7 +178,7 @@ Po zatwierdzeniu i wdrożeniu wymagane jest sprawdzenie na stagingu:
 1. Administrator loguje się istniejącym, kontrolowanie zaktualizowanym hasłem i trafia bezpośrednio do panelu bez TOTP.
 2. Uczeń nadal loguje się kodem / e-mailem oraz PIN-em.
 3. Nieudane logowanie uruchamia blokadę po pięciu próbach, a sesja administratora nie przekracza 12 godzin.
-4. Odzyskiwanie hasła administratora i PIN-u ucznia przechodzi pełny test dostarczenia e-maila i użycia jednorazowego linku.
+4. Odzyskiwanie hasła administratora i ręczny reset PIN-u ucznia przechodzi pełny test dostarczenia SMTP; dla ucznia musi zostać sprawdzona zmiana tymczasowego PIN-u i dokładne 72 godziny.
 5. Po poprawnym logowaniu administratora nie pojawia się ponownie żaden monit TOTP, a przypisane stare rekordy MFA zostały usunięte.
 
 Testy CI nie zastępują ręcznego odbioru w przeglądarce oraz na telefonach.
@@ -201,7 +217,7 @@ Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują st
 - Po deployu `dep-dc62pgd6e07s73ckgm40` Render potwierdził `deploy_ended: succeeded`, a log aplikacji potwierdził udany start po inicjalizacji bazy i nasłuch na porcie 10000. Kod `db.init()` wykonuje inicjalizację schematu i `SELECT 1` przed nasłuchem serwera; to potwierdza udany startup z bazą, ale nie jest tym samym co ręczne pobranie odpowiedzi JSON z `/api/health`.
 - Bezpośredni GET `/api/health` nie został potwierdzony przez narzędzia audytowe (publiczny URL nie był osiągalny w podglądzie web); brak request-logu dla tego endpointu. W dniu odbioru należy wykonać ręczny smoke test.
 - Zewnętrzny read-only query do PostgreSQL został zablokowany przez pustą allowlistę IP. To bezpieczne ustawienie; nie otwierać bazy do `0.0.0.0/0`.
-- Log startowy z 29.11.2026 nadal zgłasza `[recovery.mail] configured: no`. Brevo HTTPS transport jest zaimplementowany, ale klucz API i nadawca nie zostały skonfigurowane; rzeczywista dostawa e-mail i reset PIN-u/hasła nie są potwierdzone.
+- Log startowy z 29.11.2026 jest historyczny i zgłaszał `[recovery.mail] configured: no`. Aktualny branch używa Gmail SMTP zamiast Brevo; `SMTP_PASS` nie jest ustawione na Render, więc rzeczywista dostawa nowego przepływu nie jest potwierdzona.
 
 ### 9.4. Kopia zapasowa
 
@@ -213,7 +229,7 @@ Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują st
 
 - Manifest, ikony, service worker i test automatyczny PWA istnieją w repozytorium. Service worker nie cache'uje API, sesji ani danych uczniów; moduły wymagają internetu.
 - CI nie zastępuje testu instalacji na fizycznym iPhonie ani Androidzie. Takiego testu nie wykonano podczas audytu.
-- CSP w aktualnej gałęzi pozostaje `Report-Only` i nadal dopuszcza `'unsafe-inline'`; nie jest egzekwowaną ochroną przed XSS. PR #9 z odbiornikiem raportów CSP pozostaje oddzielnym Draft PR i nie jest częścią potwierdzonego stagingu.
+- CSP w gałęzi integracyjnej PR #23 pozostaje `Report-Only` i nadal dopuszcza `'unsafe-inline'`; nie jest egzekwowaną ochroną przed XSS. Odbiornik raportów CSP jest dołączony do PR #23, lecz nie został wdrożony na Render ani odebrany w przeglądarkach.
 - Projekt retencji i model ograniczonego powiązania ankiet nadal nie są zatwierdzone przez szkołę/IOD. Treść odpowiedzi i osobny znacznik udziału mogą umożliwić wnioskowanie o autorze; nie wolno obiecywać pełnej anonimowości.
 
 ### 9.6. Testy na aktualnym HEAD
@@ -221,10 +237,10 @@ Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują st
 Dla aktualnego kodowego commitu `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e` oba workflow GitHub Actions zakończyły się sukcesem 29.11.2026:
 - PostgreSQL backend workflow run `46267240386`: kontrola składni, `npm test` na PostgreSQL 16, raport i próg podatności oraz build produkcyjnego obrazu Docker.
 - Admin bootstrap workflow run `46267240395`: kontrola składni i test utworzenia administratora oraz ochrony istniejącego konta.
-- W `npm test` zaliczono 20/20 testów (0 nieudanych), w tym integrację PostgreSQL, backup utilities, admin bootstrap, Brevo mailer, testy MFA library i PWA.
+- W historycznym `npm test` zaliczono 20/20 testów dla wcześniejszego commita. Aktualny branch dodaje test SQLite ręcznego odzyskiwania i rozszerza integrację PostgreSQL; nowe wyniki CI nie zostały jeszcze uzyskane.
 - `npm audit` w tym uruchomieniu wykazał 0 znanych podatności w zależnościach.
 
-Wyniki CI nie potwierdzają rzeczywistej dostawy Brevo, ręcznego logowania w przeglądarce, instalacji na urządzeniach, świeżego backupu Render ani bezpośredniego GET `/api/health`.
+Wyniki historycznego CI nie potwierdzają rzeczywistej dostawy Gmail SMTP, ręcznego logowania w przeglądarce, instalacji na urządzeniach, świeżego backupu Render ani bezpośredniego GET `/api/health`.
 
 **Wniosek aktualny:** staging pozostaje środowiskiem testowym. Limiter kohortowy i aktualne testy automatyczne są już zaliczone na HEAD. Brak gotowości do danych prawdziwych do czasu bezpośredniego smoke testu, konfiguracji recovery, świeżego backupu oraz formalnej akceptacji szkoły/IOD. Nie scalać Draft PR #7 ani #9 automatycznie i nie wdrażać do `main`.
 

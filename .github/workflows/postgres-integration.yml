@@ -5,10 +5,17 @@ on:
     branches:
       - feat/postgres-backend-migration
       - feat/admin-archive-management
+      - feat/manual-pin-recovery
+      - fix/recovery-smtp-log-safety-2026-12-19
+      - feat/council-role-permissions
+      - integrate/council-permissions-pin-recovery-2026-12-19
   pull_request:
     branches:
       - main
+      - staging
       - feat/postgres-backend-migration
+      - feat/council-role-permissions
+      - feat/manual-pin-recovery
 
 permissions:
   contents: read

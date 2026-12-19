@@ -14,6 +14,20 @@ function fail(message) {
   throw new Error(message);
 }
 
+function safeClientEnvironment() {
+  const allowed = [
+    'PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC',
+    'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+    'APPDATA', 'LOCALAPPDATA', 'LANG', 'LC_ALL', 'TZ',
+    'SSL_CERT_FILE', 'SSL_CERT_DIR', 'PGSSLROOTCERT', 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH',
+  ];
+  const env = {};
+  for (const key of allowed) {
+    if (typeof process.env[key] === 'string') env[key] = process.env[key];
+  }
+  return env;
+}
+
 function run(command, args, env, captureStdout = false) {
   const result = spawnSync(command, args, {
     env,
@@ -89,7 +103,7 @@ async function main() {
   // database name, not the full connection URL; otherwise pg_dump falls back
   // to localhost and tries the default port.
   const childEnv = {
-    ...process.env,
+    ...safeClientEnvironment(),
     PGHOST: connection.host,
     PGPORT: connection.port,
     PGUSER: connection.user,

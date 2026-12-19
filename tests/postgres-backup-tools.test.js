@@ -58,6 +58,21 @@ test('restore utility maps a local URL to individual libpq connection parameters
   assert.doesNotMatch(source, /PGDATABASE:\s*restoreUrl/);
 });
 
+test('restore utility verifies all current tables including council and PIN recovery', () => {
+  const source = fs.readFileSync(restoreScript, 'utf8');
+  const match = source.match(/const EXPECTED_TABLES = \[([\s\S]*?)\n\];/);
+  assert.ok(match, 'Expected table inventory must be explicit.');
+  const actual = [...match[1].matchAll(/'([a-z0-9_]+)'/g)].map(item => item[1]).sort();
+  const expected = [
+    'admin_mfa','admin_mfa_challenges','admin_mfa_recovery_codes','audit_log','council_memberships',
+    'event_feedback','event_registrations','events','feedback_forms','feedback_responses','feedback_submission_marks',
+    'idea_supports','ideas','impacts','pin_recovery_credentials','pin_recovery_mail_queue','pin_recovery_requests',
+    'points_log','recovery_mail_events','recovery_mail_queue','recovery_tokens','sessions','survey_vote_marks',
+    'survey_votes','surveys','users',
+  ].sort();
+  assert.deepEqual(actual, expected);
+});
+
 test('restore utility supplies an explicit database target and never drops existing objects', () => {
   const source = fs.readFileSync(restoreScript, 'utf8');
   assert.match(source, /'--dbname',\s*databaseName/);
@@ -73,6 +88,18 @@ test('backup utility refuses to run without DATABASE_URL', () => {
   const result = execute(backupScript, [], env);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Brak DATABASE_URL/);
+});
+
+test('PostgreSQL client child processes receive only an allow-listed environment', () => {
+  for (const scriptPath of [backupScript, restoreScript]) {
+    const source = fs.readFileSync(scriptPath, 'utf8');
+    assert.match(source, /function safeClientEnvironment\(\)/);
+    assert.match(source, /\.\.\.safeClientEnvironment\(\)/);
+    assert.doesNotMatch(source, /\.\.\.process\.env/);
+  }
+  const restoreSource = fs.readFileSync(restoreScript, 'utf8');
+  assert.equal((restoreSource.match(/'--no-password'/g) || []).length, 3,
+    'psql preflight, psql verification and pg_restore must not prompt for passwords.');
 });
 
 test('restore utility refuses a remote PostgreSQL host', () => {
