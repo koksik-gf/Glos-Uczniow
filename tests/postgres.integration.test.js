@@ -229,6 +229,7 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     const tempPin = studentMessage.text.match(/Tymczasowy PIN:\s*(\d{12})/)?.[1];
     assert.match(tempPin || '', /^\d{12}$/, 'System powinien wygenerować 12-cyfrowy PIN.');
     assert.match(studentMessage.text, /72 godziny/, 'Wiadomość ucznia powinna informować o ważności 72 godzin.');
+    assert.match(studentMessage.text, /potwierdzenia przyjęcia tej wiadomości przez serwer SMTP/, 'Wiadomość musi poprawnie wskazywać moment rozpoczęcia okresu 72 godzin.');
     assert.match(studentMessage.text, /ustawienie nowego|ustawienia nowego|ustawić nowy/i, 'Wiadomość powinna przypominać o zmianie PIN-u.');
     const sentCredential = await db.prepare('SELECT status,sent_at_ms,expires_at_ms FROM pin_recovery_credentials WHERE user_id=?').get(manualStudent);
     assert.equal(sentCredential.status, 'active');
