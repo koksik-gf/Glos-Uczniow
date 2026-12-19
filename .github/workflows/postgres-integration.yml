@@ -6,6 +6,7 @@ on:
       - feat/postgres-backend-migration
       - feat/admin-archive-management
       - feat/manual-pin-recovery
+      - fix/recovery-smtp-log-safety-2026-12-19
   pull_request:
     branches:
       - main
