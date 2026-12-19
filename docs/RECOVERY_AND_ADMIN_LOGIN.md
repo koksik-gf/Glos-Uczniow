@@ -3,7 +3,7 @@
 **Aktualizacja kodu:** 9 grudnia 2026 r.  
 **Gałąź implementacyjna:** `feat/manual-pin-recovery`  
 **Baza zgodności:** `feat/postgres-backend-migration`  
-**Staging:** `glos-uczniow-staging` — kod tej gałęzi nie został jeszcze wdrożony na staging.
+**Staging (weryfikacja 19.12.2026):** `glos-uczniow-staging` działa z gałęzi `feat/manual-pin-recovery`, commit `00c78bf` (`dep-dcj8o53l550s73c29vpg`, status `LIVE`). Funkcja odzyskiwania PIN-u nie jest jednak odebrana: kontrola SMTP kończy się `SMTP_AUTH_FAILED` / `535`; PR #18 pozostaje Draft i nie jest scalony.
 
 ## 1. Logowanie
 
@@ -140,3 +140,22 @@ Kontrola odczytowa została wykonana na koncie `kozapro10@gmail.com`, workspace 
 - [ ] Nie wykonano pełnego E2E odzyskiwania PIN-u na fikcyjnym koncie w Render.
 
 **Decyzja:** przed wdrożeniem trzeba potwierdzić routing domen niestandardowych. W tej rundzie nie było deployu, zmiany sekretów, migracji ani operacji na danych. 
+
+
+## 10. Aktualizacja kontroli Render — 19.12.2026
+
+Kontrola odczytowa usługi STAGING i repozytorium została powtórzona 19.12.2026. Poniższe wyniki zastępują wcześniejsze statusy wdrożenia opisane w sekcjach historycznych.
+
+- Usługa: `glos-uczniow-staging` (`srv-dbrj47t6e07s73bsl96g`), Frankfurt, plan `0.5c-512mb`, jedna instancja, health check `/api/health`.
+- Gałąź: `feat/manual-pin-recovery`; auto-deploy pozostaje wyłączony.
+- Najnowszy deploy: `dep-dcj8o53l550s73c29vpg`, commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`, zakończony statusem `LIVE` 19.12.2026 o 13:52:51 UTC.
+- Logi aktualnego uruchomienia potwierdzają start serwera na porcie 10000 i uruchomienie kolejki SMTP. Aplikacja zgłosiła `recovery.mail configured: yes`, ale kontrola `mailer.verify()` zakończyła się `SMTP_AUTH_FAILED`, `responseCode=535`. Sama obecność kluczy zmiennych środowiskowych nie dowodzi poprawności ich wartości; wartości sekretów nie były odczytywane.
+- Wykresy Render pokazują pojedyncze żądanie HTTP z kodem 200 w badanym oknie; nie jest to dowód pełnego scenariusza API/E2E ani potwierdzenie dostarczenia poczty.
+- PostgreSQL 16 `glos_uczniow` pozostaje w stanie `available`. Zewnętrzne zapytanie audytowe zostało zablokowane przez pustą allowlistę IP. Nie zmieniano tej listy ani dostępu do bazy.
+- GitHub Actions dla commita `00c78bf`: workflow `Testy PostgreSQL backendu` zakończony sukcesem dla `push` i `pull_request`; log testów raportuje 26 zaliczonych, 0 błędów, `npm audit` — 0 wykrytych podatności, a obraz Docker zbudowano poprawnie.
+- PR #18 nadal ma status Draft i nie jest scalony. CI nie potwierdza rzeczywistej dostawy SMTP ani kompletnego testu E2E na STAGING.
+- Nie znaleziono odrębnej usługi webowej produkcyjnej w zweryfikowanym wykazie usług Render. Powiązanie domeny docelowej z usługą nie zostało potwierdzone; nie zmieniano DNS, domen ani ruchu.
+- Nie wykonano świeżego eksportu PostgreSQL ani nowego odtworzenia. Udokumentowany test z 22.11.2026 pozostaje dowodem historycznym, nie odbiorem świeżej kopii.
+- Nie zmieniano zmiennych środowiskowych, danych bazy, konfiguracji DNS ani ustawień produkcyjnych.
+
+**Wniosek:** aktualny kod odzyskiwania PIN-u znajduje się na STAGING, lecz nie można odebrać go jako działającego, dopóki SMTP nie przejdzie kontroli uwierzytelnienia, wiadomość nie dotrze do kontrolowanej skrzynki i cały przepływ nie przejdzie testu E2E.
