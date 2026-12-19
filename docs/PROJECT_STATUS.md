@@ -91,7 +91,7 @@ Dokładny aktualny HEAD PR #20 oraz bazowy SHA gałęzi `staging` należy odczyt
 Ostatni kompletny snapshot automatyczny przed aktualizacją zapisu domeny:
 - HEAD `9af9b5d07f6b41a4adee6858cf155ebdaf22f010`.
 - Admin bootstrap run `50531769344`: **success**; wszystkie kroki testowe przeszły.
-- PostgreSQL run `50531769501`: job **success** jako kontrola warunkowa, ale instalacja zależności, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped**. Brak `package-lock.json` i `tests/postgres.integration.test.js` w bazowym `staging` spowodował prawidłowe pominięcie właściwego zestawu.
+- PostgreSQL run `50531769501`: job **success** jako kontrola warunkowa, ale instalacja zależności, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped**. Workflow pull_request sprawdza merge ref PR; oba pliki nie występowały w sprawdzanej rewizji (nie ma ich również w bazowym `staging`), więc właściwy zestaw został prawidłowo pominięty.
 - Nie klasyfikować warunkowo pominiętego zestawu jako zaliczonych testów PostgreSQL. Po każdym kolejnym commicie wymagane jest ponowne sprawdzenie CI dla nowego HEAD.
 
 ### E. Komentarze audytowe w GitHub — 100% opublikowania
