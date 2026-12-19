@@ -92,3 +92,49 @@ Ta sekcja uzupełnia wcześniejszy snapshot o stan zweryfikowany bezpośrednio w
 ## Aktualny stan kontroli PR #20
 
 Zapis powyżej odzwierciedla stan PR po ostatniej aktualizacji gałęzi. Nie uznawaj etapu za ukończony, dopóki formalnego zatwierdzenia nie wystawi niezależna osoba z uprawnieniami do repozytorium. `mergeable=true` oznacza wyłącznie techniczną możliwość scalenia i nie zastępuje review ani odbioru.
+
+
+---
+
+## Kanoniczny stan po uporządkowaniu PR — 19.12.2026
+
+Ta sekcja **zastępuje wcześniejsze tabele statusów PR i kolejności integracji** w historycznych snapshotach powyżej. Status należy ponownie sprawdzać w GitHub przed każdym merge.
+
+### Otwarte PR-y
+
+| PR | Rola w wydaniu | Base ← head | Aktualny stan |
+|---|---|---|---|
+| [#20](https://github.com/koksik-gf/Glos-Uczniow/pull/20) | Governance, dokumentacja i CI staging | `staging ← chore/infrastructure-governance-2026-12-19` | Open / Ready for review / mergeable; niezależne review: 0 |
+| [#7](https://github.com/koksik-gf/Glos-Uczniow/pull/7) | Fundament PostgreSQL — korzeń stosu RC1 | `staging ← feat/postgres-backend-migration` | Open / Draft / mergeable; HEAD `262538fa722e37630d3ef54bb7df8c2d3f4dafce` |
+| [#23](https://github.com/koksik-gf/Glos-Uczniow/pull/23) | Jedyny zbiorczy kandydat funkcjonalny RC1 | `feat/postgres-backend-migration ← integrate/council-permissions-pin-recovery-2026-12-19` | Open / Draft / mergeable; GitHub `mergeable_state=clean`; HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919` |
+| [#15](https://github.com/koksik-gf/Glos-Uczniow/pull/15) | Opcjonalne TOTP MFA, poza RC1 | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | Open / Draft; wymaga osobnej decyzji właściciela i szkoły |
+| [#4](https://github.com/koksik-gf/Glos-Uczniow/pull/4) | Dokumentacja profili agentów, poza RC1 | `main ← agents/programista-recenzent` | Open / Draft; brak aktualnego CI |
+
+### Zamknięte jako zastąpione — bez merge i bez usuwania branchy
+
+- #14 — rola Samorządu i granice uprawnień; zawarte w #23.
+- #18 — ręczne odzyskiwanie PIN-u 72h; zawarte w #23.
+- #19 — bezpieczne logi SMTP i treść ważności PIN-u; zawarte w #23.
+- #9 — CSP Report-Only i odbiornik raportów; zawarte w #23.
+- #5 — starsze poprawki prywatności opinii i walidacji wydarzeń; zachowane w późniejszym kodzie RC1, z nowszymi testami.
+
+Wszystkie powyższe PR-y mają komentarz wyjaśniający zastąpienie. Ich gałęzie i commity nie zostały usunięte. PR-y nie zostały scalone przez samo zamknięcie.
+
+### Dowody CI i ich ograniczenia
+
+- #20, HEAD `e7c097889f5d69fbc9a8d7d1117685171157ddce`: admin bootstrap run `50531960980` — success. PostgreSQL run `50531961002` — workflow zakończył się success jako kontrola warunkowa, ale testy aplikacji/PostgreSQL, audit i Docker zostały pominięte z powodu braku wymaganych plików w bazowym `staging`. **Nie jest to zaliczenie integracji PostgreSQL.**
+- #7, HEAD `262538fa722e37630d3ef54bb7df8c2d3f4dafce`: push PostgreSQL run `50525654385` — success, 23/23 testów, 0 skipped; admin bootstrap `50525654383` — success. Nie znaleziono PR-event workflow dla dokładnie tego HEAD.
+- #23, HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`: PR workflow `50525685441` — success; raport integracji wskazuje 38/38 testów, 0 skipped, audit bez wykrytych podatności i Docker build success. Wynik pochodzi z tego HEAD; po retargetowaniu base wymagany jest świeży PR CI dla aktualnego base przed merge.
+- PR #20 i #23 nie mają jeszcze formalnych recenzji ani wątków review według ostatniego odczytu GitHub.
+
+### Obowiązująca kolejność
+
+1. #20 — niezależne review; następnie merge dokumentacji/workflow do `staging`, jeśli reviewer zatwierdzi treść, a CI po merge jest prawidłowe.
+2. #7 — świeży PR CI, niezależne review i odbiór migracji na odizolowanym STAGING PostgreSQL.
+3. #23 — świeży PR CI po retargetowaniu, niezależne review oraz testy administratora, Samorządu i ucznia na właściwym STAGING.
+4. Zamknąć blokady SMTP, backup/restore, PWA, domeny/HTTPS, prywatności i odbioru szkoły.
+5. Dopiero po formalnym odbiorze otworzyć PR `staging → main` i uzyskać oddzielną zgodę na produkcyjny deploy.
+
+### Granice wydania RC1
+
+RC1 obejmuje PostgreSQL, rolę Samorządu, ręczne odzyskiwanie PIN-u, poprawki prywatności wydarzeń, CSP Report-Only, testy i bezpieczne zamykanie procesu. **Obowiązkowe TOTP MFA z #15 pozostaje poza RC1.** Produkcja pozostaje na aktualnym live deployu, z wyłączonym auto-deploy; nie używać PR preview ani legacy/demo jako STAGING PostgreSQL.
