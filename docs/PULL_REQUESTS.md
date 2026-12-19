@@ -30,7 +30,7 @@ Stan: 19.12.2026. Mergeability i CI odnoszą się do konkretnego HEAD; przed kol
 |---|---|---|---|
 | #4 | profile agentów Programista/Recenzent | `main ← agents/programista-recenzent` | Open, mergeable; brak potwierdzonego aktualnego CI; oddzielna decyzja właściciela |
 | #5 | starsze poprawki prywatności/wydarzeń/testów | `main ← fix/audit-privacy-testing` | Draft, konfliktowy; nie zamykać bez porównania unikalnych zmian |
-| #9 | raportowanie CSP | `feat/postgres-backend-migration ← fix/csp-reporting-and-privacy-safe-logging` | Draft, konfliktowy względem aktualnego #7; wymaga osobnego przeglądu i integracji |
+| #9 | raportowanie CSP | `feat/postgres-backend-migration ← fix/csp-reporting-and-privacy-safe-logging` | Draft, mergeable; HEAD `67fe3dc9114975ce62b79931fc9297e74da1a81e`; CI run `50510927133` success (audit, PostgreSQL, CSP tests, Docker); manual review i odbiór STAGING wymagane |
 
 ## Zintegrowane prace — nie mylić z merge do main
 
@@ -49,3 +49,11 @@ Merge commity aktualizujące historię zależnych gałęzi (#7 → #14/#18 → #
 5. #20/#21 — review i integracja dokumentacji/quality gates po zweryfikowaniu aktualnych warunków.
 
 Nie scalaj PR automatycznie tylko dlatego, że CI jest zielone. Nie usuwaj branchy, nie zmieniaj base bez porównania commitów i nie traktuj testów CI jako manualnego odbioru na Render.
+
+
+## Integracja CSP — 19.12.2026
+
+- PR #9 został zaktualizowany względem aktualnej bazy PostgreSQL bez force-push. Aktualny HEAD `67fe3dc9114975ce62b79931fc9297e74da1a81e`, mergeable.
+- GitHub Actions run `50510927133`: instalacja `npm ci`, audit high, pełne testy `npm test` (PostgreSQL i CSP) oraz Docker build — **success**.
+- CSP Report-Only nie egzekwuje polityki i nadal dopuszcza obecny inline JavaScript; przejście do enforce wymaga osobnej refaktoryzacji.
+- Nie wykonano deployu Render ani niezależnego review.
