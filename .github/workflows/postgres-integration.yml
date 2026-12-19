@@ -10,7 +10,10 @@ on:
   pull_request:
     branches:
       - main
+      - staging
       - feat/postgres-backend-migration
+      - feat/council-role-permissions
+      - feat/manual-pin-recovery
 
 permissions:
   contents: read
