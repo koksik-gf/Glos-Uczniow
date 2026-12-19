@@ -1,33 +1,51 @@
 # Rejestr i kolejność Pull Requestów
 
-Stan odczytany 19.12.2026. CI i mergeability są chwilowym stanem konkretnego commita — sprawdzaj ponownie przed integracją.
+Stan: 19.12.2026. Mergeability i CI odnoszą się do konkretnego HEAD; przed kolejną integracją należy je sprawdzić ponownie.
 
-## Otwarte PR-y
+## Aktywne PR-y fundamentu i zależności
+
+| PR | Zakres | Base ← head | Aktualny HEAD | Status |
+|---|---|---|---|---|
+| #7 | migracja PostgreSQL i utwardzenie | `staging ← feat/postgres-backend-migration` | `b53501e1ecd0ab2ffacde8070484f7ce2a122838` | Draft, mergeable; CI PostgreSQL + Docker success |
+| #14 | rola Samorządu i granice uprawnień | `feat/postgres-backend-migration ← feat/council-role-permissions` | `be35ee3db5996bc1c404395d316cc5f4bbbfad5a` | Open, mergeable; CI success |
+| #15 | MFA administratora TOTP i kody awaryjne | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | `59b97f89b45c2c1f807fca722f60d9f4a74e4af3` | Draft, mergeable; CI jeszcze trwa w chwili tego zapisu; wymaga decyzji właściciela i szkoły |
+| #18 | ręczne odzyskiwanie PIN-u ucznia | `feat/postgres-backend-migration ← feat/manual-pin-recovery` | `87945fa2e0e1187afb3c13518db1908abfdb3c29` | Draft, mergeable; PR/push CI success; SMTP E2E zablokowane |
+| #19 | redakcja błędów SMTP i treść ważności PIN-u | `feat/manual-pin-recovery ← fix/recovery-smtp-log-safety-2026-12-19` | `1a55fc23fadadbfc522a34673c933d9d33472ac7` | Draft, mergeable; PR/push CI success; rzeczywistej dostawy SMTP nie potwierdzono |
+| #20 | dokumentacja środowisk, branchy i procesu wdrożeń | `staging ← chore/infrastructure-governance-2026-12-19` | `2bbd4aaffac47f5c567d7c595065a150f12aa4dd` | Draft, mergeable; workflow PostgreSQL celowo pomija testy przed integracją kodu migracji |
+| #21 | bazowe kontrole jakości dla `main` | `main ← chore/main-ci-baseline-2026-12-19` | `16a83c41e32ba94391f7ea8905f8bc9760e8ed67` | Draft, mergeable; Project checks i bootstrap success |
+
+## Potwierdzone przebiegi CI — 19.12.2026
+
+- #7: run `50509372443` — PostgreSQL integration, audit i Docker build **success**; run `50509372447` — admin bootstrap **success**.
+- #14: run `50509661818` — audit, testy PostgreSQL i Docker build **success**.
+- #18: run `50509768678` (PR) i `50509762466` (push) — audit, PostgreSQL integration i Docker build **success**.
+- #19: run `50509832360` (PR) i `50509827131` (push) — audit, PostgreSQL integration i Docker build **success**.
+- #21: run `50508965425` — `npm ci`, `npm audit --audit-level=high`, `npm run check`, Docker build **success**; run `50508965413` — admin bootstrap **success**.
+- #15: run `50510021535` — nadal in progress w chwili tego zapisu.
+- #20: run `50505972126` zakończył się statusem success, ale krok wykrywania bazowej gałęzi pominął instalację, audit, testy i Docker. Nie jest to zaliczenie testów PostgreSQL. Run `50505972042` — admin bootstrap **success**.
+
+## Pozostałe otwarte PR-y
 
 | PR | Zakres | Base ← head | Status audytu |
 |---|---|---|---|
-| #4 | profile agentów Programista/Recenzent | `main` ← `agents/programista-recenzent` | Otwarty, mergeable; bez wykrytego przebiegu CI. Niezależny, wymaga decyzji czy profile nadal są potrzebne. |
-| #5 | starsze poprawki prywatności/wydarzeń/testów | `main` ← `fix/audit-privacy-testing` | Draft, konfliktowy; nie zamykać przed porównaniem unikalnych poprawek z nowszymi zmianami. |
-| #7 | migracja PostgreSQL i utwardzenie | `staging` ← `feat/postgres-backend-migration` | Draft, obecnie nierozwiązywalny bez poprawek; główny PR fundamentu. |
-| #9 | raportowanie CSP | `feat/postgres-backend-migration` ← `fix/csp-reporting-and-privacy-safe-logging` | Draft, zależny od #7; ma zielony przebieg PR CI dla badanego HEAD, ale ma rozjazd gałęzi. |
-| #14 | rola Samorządu i granice uprawnień | `feat/postgres-backend-migration` ← `feat/council-role-permissions` | Otwarty, zależny od #7; przebieg PR CI był zielony, gałąź wymaga ponownego porównania. |
-| #15 | MFA administratora TOTP i kody awaryjne | `feat/council-role-permissions` ← `feat/admin-mfa-enforcement` | Otwarty, zależny od #14; w chwili audytu mergeable, PR CI zielone. Nadal wymaga testu ręcznego enrolmentu. |
-| #18 | ręczne odzyskiwanie PIN-u ucznia | `feat/postgres-backend-migration` ← `feat/manual-pin-recovery` | Draft; PR CI dla badanego HEAD zielone. E-mail SMTP i pełny E2E niezaliczone. |
-| #19 | redakcja błędów SMTP i treść ważności PIN-u | `feat/manual-pin-recovery` ← `fix/recovery-smtp-log-safety-2026-12-19` | Draft, zależny od #18. Wykryto brak triggera PR CI dla base manual recovery; zakres triggera poprawiono w workflow, należy sprawdzić świeży przebieg PR CI. |
+| #4 | profile agentów Programista/Recenzent | `main ← agents/programista-recenzent` | Open, mergeable; brak potwierdzonego aktualnego CI; oddzielna decyzja właściciela |
+| #5 | starsze poprawki prywatności/wydarzeń/testów | `main ← fix/audit-privacy-testing` | Draft, konfliktowy; nie zamykać bez porównania unikalnych zmian |
+| #9 | raportowanie CSP | `feat/postgres-backend-migration ← fix/csp-reporting-and-privacy-safe-logging` | Draft, konfliktowy względem aktualnego #7; wymaga osobnego przeglądu i integracji |
 
-## Zintegrowane PR-y — ważne rozróżnienie
+## Zintegrowane prace — nie mylić z merge do main
 
 PR #1, #2, #3 i #6 zostały scalone do `main`.
 
-PR #8, #10, #11, #12, #13, #16 i #17 zostały scalone do `feat/postgres-backend-migration`, a nie do `main`. Ich kod należy do stosu zmian migracyjnych i nie jest jeszcze częścią głównej gałęzi produkcyjnej.
+PR #8, #10, #11, #12, #13, #16 i #17 zostały scalone do `feat/postgres-backend-migration`, a nie do `main`.
 
-## Kolejność integracji
+Merge commity aktualizujące historię zależnych gałęzi (#7 → #14/#18 → #19 oraz #14 → #15) nie scalają PR-ów do ich bazowych gałęzi wydaniowych. Żaden z PR-ów #7, #14, #15, #18, #19, #20 ani #21 nie został scalony w ramach audytu.
 
-1. #7 — rozwiązać konflikty, przeprowadzić pełny review i testy migracji.
-2. #9, #14 i #18 — integrować osobno po sprawdzeniu zależności i wspólnego kodu; nie zakładać, że zielone CI oznacza brak konfliktów semantycznych.
-3. #15 po #14.
-4. #19 po #18; wymaga rzeczywistej kontroli logów SMTP i E2E.
-5. #5 — po porównaniu z #7 i nowszymi poprawkami zdecydować, które unikalne zmiany zachować.
-6. #4 — oddzielna decyzja właściciela; nie blokuje fundamentu aplikacji.
+## Kolejność dalszej integracji
 
-Nie zamykaj automatycznie żadnego PR i nie usuwaj gałęzi. Przed każdym merge sprawdź aktualny HEAD, base SHA, mergeability, wymagane checki i wynik niezależnego review.
+1. #7 — niezależny review, rzeczywisty staging PostgreSQL i ręczny odbiór.
+2. #14 — niezależny review oraz odbiór granic danych/uprawnień na STAGING.
+3. #18/#19 — odblokowanie SMTP, test kontrolowanej skrzynki, pełny E2E PIN-u.
+4. #15 — wyłącznie po świadomej decyzji właściciela i szkoły dotyczącej obowiązkowego MFA.
+5. #20/#21 — review i integracja dokumentacji/quality gates po zweryfikowaniu aktualnych warunków.
+
+Nie scalaj PR automatycznie tylko dlatego, że CI jest zielone. Nie usuwaj branchy, nie zmieniaj base bez porównania commitów i nie traktuj testów CI jako manualnego odbioru na Render.
