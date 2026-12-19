@@ -44,7 +44,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Sprawdź, czy kod PostgreSQL jest już w bazowej gałęzi
+      - name: Sprawdź, czy sprawdzana rewizja zawiera pliki backendu PostgreSQL
         id: postgres-readiness
         run: |
           if [ -f package-lock.json ] && [ -f tests/postgres.integration.test.js ]; then
@@ -52,9 +52,9 @@ jobs:
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Pomiń testy PostgreSQL przed integracją migracji
+      - name: Pomiń testy PostgreSQL, jeśli brakuje plików w sprawdzanej rewizji
         if: steps.postgres-readiness.outputs.ready != 'true'
-        run: echo "Brak package-lock.json lub tests/postgres.integration.test.js — integracyjny zestaw PostgreSQL zostanie uruchomiony po integracji PR migracyjnego."
+        run: echo "Brak package-lock.json lub tests/postgres.integration.test.js w sprawdzanej rewizji (commit albo merge ref PR) — integracja PostgreSQL nie jest uruchamiana dla tego zestawu plików."
       - name: Zainstaluj zależności
         if: steps.postgres-readiness.outputs.ready == 'true'
         run: npm ci
