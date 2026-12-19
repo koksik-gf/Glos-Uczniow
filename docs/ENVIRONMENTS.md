@@ -37,7 +37,8 @@
 - Auto-deploy: włączony po commicie.
 - Plan: `free`, jedna instancja, Frankfurt.
 - Health check: brak skonfigurowanej ścieżki.
-- Klucze środowiskowe obejmują `DB_PATH`, `NODE_ENV` i `APP_SECRET`; nie ma `DATABASE_URL` ani skonfigurowanego transportu SMTP.
+- Klucze środowiskowe obejmują `DB_PATH`, `NODE_ENV`, `APP_SECRET` oraz `BOOTSTRAP_ADMIN_CODE`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_PIN` i `BOOTSTRAP_ADMIN_PIN_HASH`; nie ma `DATABASE_URL` ani skonfigurowanego transportu SMTP. Odczytano wyłącznie nazwy kluczy, nie ich wartości.
+- Log startowy po wdrożeniu #21 potwierdził utworzenie początkowego konta administratora z konfiguracji usługi. Przed testami należy potwierdzić w panelu Render, że dane bootstrap administratora STAGING są odrębne od produkcyjnych; nie kopiować ani nie publikować ich wartości.
 - Ostatni potwierdzony live deployment: `dep-dcjbnhbl550s73aa7e30`, commit `075c1e11c4b4fc81f461e49dc0fde2db65d117ac` (merge PR #21).
 
 **Ocena:** wdrożenie techniczne po merge #21 jest `live`, ale nie jest odbiorem aplikacji ani architektury PostgreSQL. W kodzie `main` istnieje handler `GET /api/health`, lecz bezpośrednia odpowiedź endpointu nie została niezależnie potwierdzona i Render nie ma ustawionej ścieżki HTTP health check.
