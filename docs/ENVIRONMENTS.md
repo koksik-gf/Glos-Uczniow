@@ -25,7 +25,7 @@
 - Ostatni potwierdzony live deployment: `dep-dcj8o53l550s73c29vpg`, commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`.
 - Nazwy kluczy środowiskowych obejmują `DATABASE_URL`, `APP_BASE_URL`, `APP_SECRET` oraz ustawienia SMTP. Wartości sekretów nie były odczytywane.
 - Log z 19.12.2026: `[smtp] verify failed: SMTP_AUTH_FAILED responseCode=535`. Dostawa wiadomości nie jest potwierdzona.
-- Render nie potwierdził w metadanych mapowania domeny niestandardowej. Nie zmieniano domen ani DNS.
+- Log ostatniego wdrożenia Render wskazał `https://xn--gos-uczniw-obb35g.pl` jako primary URL głównej usługi (`+ 2 more domains`). Nie wykonano jednak niezależnego testu HTTP/HTTPS z przeglądarki ani ręcznej kontroli certyfikatu. Nie zmieniano domen ani DNS.
 
 **Ocena:** usługa jest `live`, ale nie ma odbioru wydaniowego. Nie zmieniaj gałęzi, sluga, domen, sekretów ani bazy bez osobnego planu i zgody właściciela.
 
@@ -70,7 +70,7 @@ Historyczny lokalny test odtworzenia archiwum z 21.11.2026, zakończony 19/19 ta
 
 ## Warunki przed dalszą konfiguracją
 
-1. Potwierdzić w Render, że domena `xn--gos-uczniw-obb35g.pl` jest przypisana do usługi PRODUCTION wskazanej przez właściciela.
+1. Wykonać zewnętrzny test HTTPS domeny `xn--gos-uczniw-obb35g.pl` oraz `GET /api/health`; log Render wskazuje tę domenę jako primary URL, ale to nie zastępuje niezależnego testu hosta i certyfikatu.
 2. Zapewnić odizolowaną bazę PostgreSQL dla STAGING albo zatwierdzić równoważny bezpieczny sposób izolacji; nie podłączać STAGING do jedynej bazy bez potwierdzenia separacji.
 3. Potwierdzić mapowanie produkcyjnego `DATABASE_URL` bez odczytywania ani publikowania jego wartości.
 4. Przełączyć STAGING na zaakceptowaną gałąź PostgreSQL dopiero po potwierdzeniu izolacji bazy i ścieżki wycofania.
@@ -97,4 +97,4 @@ Nie zmieniać DNS ani domen, nie przełączać produkcji na inną gałąź, nie 
 - Usługa PRODUCTION nadal obsługuje ostatni deploy `dep-dcj8o53l550s73c29vpg` z commitem `00c78bfdeb11525ea1d02a1462d2543523c56e5a`; auto-deploy jest wyłączony.
 - Porównanie HEAD gałęzi z live commitem: 6 commitów ahead, ale jedyna różnica w plikach to 4 dodatnie linie w `.github/workflows/postgres-integration.yml`. Nie zmieniono kodu runtime — brak potrzeby wymuszonego deployu wyłącznie dla tej zmiany CI.
 - Ostatni start aplikacji potwierdził `[recovery.mail] configured: yes`, ale SMTP verification i kolejka nadal raportują `SMTP_AUTH_FAILED` / odpowiedź 535. Dostawa e-maila jest niepotwierdzona.
-- Render MCP zwrócił status usługi i health-check path, ale nie udostępnił statusu domen niestandardowych. Weryfikacja przypisania i certyfikatu dla `xn--gos-uczniw-obb35g.pl` pozostaje otwarta w Render Dashboard.
+- Log ostatniego deployu Render wskazał `https://xn--gos-uczniw-obb35g.pl` jako primary URL (`+ 2 more domains`). Nadal brak niezależnego testu HTTP/HTTPS i potwierdzenia certyfikatu z przeglądarki; nie zmieniano ustawień domeny.
