@@ -60,7 +60,7 @@ test('restore utility maps a local URL to individual libpq connection parameters
 
 test('restore utility verifies all current tables including council and PIN recovery', () => {
   const source = fs.readFileSync(restoreScript, 'utf8');
-  const match = source.match(/const EXPECTED_TABLES = \\[([\\s\\S]*?)\\n\\];/);
+  const match = source.match(/const EXPECTED_TABLES = \[([\s\S]*?)\n\];/);
   assert.ok(match, 'Expected table inventory must be explicit.');
   const actual = [...match[1].matchAll(/'([a-z0-9_]+)'/g)].map(item => item[1]).sort();
   const expected = [
