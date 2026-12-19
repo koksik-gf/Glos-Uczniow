@@ -274,7 +274,7 @@ function sendRecoveryMailLater(user, purpose, token, req) {
       await sendRecoveryEmail({ from: mailFrom, to: user.email, subject, text, html });
       console.info(`[recovery.mail] sent: ${purpose}`);
     } catch (err) {
-      console.error('Nie udało się wysłać wiadomości odzyskiwania:', err && err.message ? err.message : 'błąd dostawcy e-mail');
+      console.error('[recovery.mail] wysyłka nieudana: ' + classifySmtpError(err));
       try {
         if (purpose === 'pin_reset') await db.prepare('DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL').run(sha256(token));
       } catch (cleanupError) { console.error('Nie udało się unieważnić tokenu odzyskiwania.'); }
@@ -479,10 +479,10 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
           subject = 'Odzyskiwanie dostępu – Głos Uczniów SLO7';
           const appUrl = job.base_url;
           text = 'Twoja prośba o odzyskanie dostępu do Głosu Uczniów SLO7 została zatwierdzona.\n\nTymczasowy PIN: ' + rawPin +
-            '\n\nPIN jest ważny dokładnie 72 godziny od chwili przekazania tej wiadomości do wysyłki. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.\nAdres aplikacji: ' + appUrl +
+            '\n\nPIN jest ważny dokładnie 72 godziny od chwili potwierdzenia przyjęcia tej wiadomości przez serwer SMTP. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.\nAdres aplikacji: ' + appUrl +
             '\nNie przekazuj tego PIN-u innym osobom. Jeśli nie zgłaszałeś/zgłaszałaś prośby, skontaktuj się z administratorem szkoły.';
           html = '<p>Twoja prośba o odzyskanie dostępu do Głosu Uczniów SLO7 została zatwierdzona.</p><p><strong>Tymczasowy PIN: ' + rawPin +
-            '</strong></p><p>PIN jest ważny dokładnie 72 godziny od chwili przekazania tej wiadomości do wysyłki. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.</p><p><a href="' + appUrl + '">Otwórz Głos Uczniów SLO7</a></p><p>Nie przekazuj tego PIN-u innym osobom.</p>';
+            '</strong></p><p>PIN jest ważny dokładnie 72 godziny od chwili potwierdzenia przyjęcia tej wiadomości przez serwer SMTP. Po zalogowaniu aplikacja poprosi Cię o ustawienie nowego, prywatnego PIN-u.</p><p><a href="' + appUrl + '">Otwórz Głos Uczniów SLO7</a></p><p>Nie przekazuj tego PIN-u innym osobom.</p>';
         } else {
           if (['rejected','cancelled'].includes(request.status)) throw new Error('PIN_RECOVERY_NOTICE_INVALIDATED');
           subject = 'Nowe zgłoszenie odzyskiwania PIN-u – Głos Uczniów SLO7';
