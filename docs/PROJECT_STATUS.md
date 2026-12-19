@@ -187,3 +187,60 @@ Stan odczytany z GitHub 19.12.2026:
 - Niezależny przegląd techniczny asystenta objął wszystkie 9 zmienionych plików. Wykryte sprzeczności dotyczące statusu domeny oraz nieaktualne odniesienia do commitów zostały poprawione. Nie wykryto zmiany kodu runtime ani bezpośredniego ryzyka dla danych produkcyjnych w diffie.
 - PR nie wymaga wdrożenia Render; nie zmieniono usług, baz, sekretów, DNS ani danych.
 - **Decyzja:** etap pozostaje częściowy do czasu formalnej recenzji przez niezależny podmiot z uprawnieniami do repozytorium i późniejszego merge do `staging`. Sam przegląd asystenta nie tworzy formalnego GitHub `APPROVE` ani nie spełnia wymogu recenzji przez inną osobę.
+
+---
+
+## 9. Kanoniczny stan wydania i PR-ów — 19.12.2026
+
+Ten rozdział jest nowszy niż wcześniejsza tabela „Wszystkie aktualnie otwarte PR-y” w sekcji 5 i **zastępuje jej statusy**.
+
+### Decyzja o wersji
+
+Przyjęty kandydat roboczy: **RC1 — Głos Uczniów SLO7**. To kandydat do odbioru, nie zatwierdzone wydanie produkcyjne.
+
+Zakres RC1:
+- PostgreSQL 16 jako docelowy backend po odizolowaniu STAGING;
+- obecne logowanie uczniów i administratora;
+- osobna rola Samorządu z ograniczonym dostępem do danych;
+- ręczne odzyskiwanie PIN-u z 72-godzinnym, jednorazowym PIN-em tymczasowym;
+- bezpieczniejsza obsługa błędów SMTP i prywatności logów;
+- poprawki prywatności opinii, walidacji wydarzeń, CSP Report-Only, backup/restore i PWA.
+
+Obowiązkowe TOTP MFA z PR #15 jest poza RC1 i wymaga osobnej decyzji właściciela projektu oraz szkoły.
+
+### Aktualny rejestr PR
+
+| PR | Rola | Base ← head | Stan |
+|---|---|---|---|
+| [#20](https://github.com/koksik-gf/Glos-Uczniow/pull/20) | Dokumentacja/governance/CI | `staging ← chore/infrastructure-governance-2026-12-19` | Open / Ready for review / mergeable; review: 0 |
+| [#7](https://github.com/koksik-gf/Glos-Uczniow/pull/7) | Fundament PostgreSQL | `staging ← feat/postgres-backend-migration` | Open / Draft / mergeable; HEAD `262538fa722e37630d3ef54bb7df8c2d3f4dafce` |
+| [#23](https://github.com/koksik-gf/Glos-Uczniow/pull/23) | Zbiorczy kandydat funkcjonalny RC1 | `feat/postgres-backend-migration ← integrate/council-permissions-pin-recovery-2026-12-19` | Open / Draft / mergeable; HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919` |
+| [#15](https://github.com/koksik-gf/Glos-Uczniow/pull/15) | Opcjonalne MFA TOTP | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | Open / Draft; poza RC1 |
+| [#4](https://github.com/koksik-gf/Glos-Uczniow/pull/4) | Profile agentów | `main ← agents/programista-recenzent` | Open / Draft; poza RC1, brak aktualnego CI |
+
+PR #14, #18, #19, #9 i #5 zamknięto jako zastąpione przez PR #23. Wszystkie mają komentarze wyjaśniające; nie zostały scalone, a ich branche pozostają w repozytorium.
+
+### Aktualne dowody automatyczne
+
+- #7: push PostgreSQL run `50525654385` success — 23/23 testów, 0 skipped; bootstrap `50525654383` success. Brak PR-event run dla dokładnego bieżącego HEAD.
+- #23: PR run `50525685441` success dla HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`; raport PR wskazuje 38/38 testów, 0 skipped, npm audit bez wykrytych podatności i Docker build success. Po zmianie base wymagany świeży PR CI przed merge.
+- #20: bootstrap `50531960980` success; PostgreSQL workflow `50531961002` zakończony jako kontrola warunkowa, ale kroki instalacji/audit/testów PostgreSQL/Docker były skipped z powodu braku wymaganych plików w bazowym `staging`. Nie zaliczać jako testu PostgreSQL.
+- #20 i #23: ostatni odczyt GitHub wykazał 0 formalnych recenzji i 0 wątków review.
+
+### Obowiązująca kolejność
+
+1. Niezależny review #20 i aktualizacja dokumentacji/workflow do `staging`.
+2. Odizolowana testowa baza PostgreSQL; niezależny review, aktualne CI PR i odbiór PR #7.
+3. Niezależny review #23, aktualne CI po zmianie base i manualne testy wszystkich trzech ról na właściwym STAGING.
+4. Potwierdzenie SMTP w kontrolowanej skrzynce, świeży backup/restore, PWA Android/iOS, health/domena/HTTPS oraz odbiór szkoły/IOD.
+5. Dopiero po spełnieniu powyższego przygotować PR `staging → main` i oddzielną zgodę na deploy produkcyjny.
+
+### Stan bezpieczeństwa infrastruktury
+
+- Główna usługa Render `srv-dbrj47t6e07s73bsl96g` pozostaje na live deployu `dep-dcj8o53l550s73c29vpg` / commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`; auto-deploy OFF.
+- Preview PR #23 `srv-dcjd2v8u01pc73c26ck0` jest Free + SQLite i służy wyłącznie do danych syntetycznych.
+- W workspace jest tylko jedna instancja PostgreSQL — produkcyjna; nie podłączać do niej STAGING/preview i nie otwierać publicznej allowlisty.
+- SMTP z produkcyjnej usługi raportował `SMTP_AUTH_FAILED` / 535. Test rzeczywistej dostawy i E2E PIN-u nie są zaliczone.
+- Nie wykonano zmian w sekretach, DNS, domenach, bazach, planach ani deployu produkcyjnego w ramach porządkowania PR.
+
+**Decyzja:** RC1 pozostaje kandydatem do odbioru, nie jest gotowy do merge do `main` ani do wdrożenia dla uczniów.
