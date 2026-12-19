@@ -11,6 +11,7 @@ const { normalizeSmtpPassword, buildSmtpTransportOptions, classifySmtpError, isS
 const db = require('./db');
 const { isValidEventDateTime } = require('./lib/event-validation');
 const { hasPermission, permissionsForRole } = require('./lib/permissions');
+const { normalizeCspReports } = require('./lib/csp-report');
 
 // Use bcryptjs' asynchronous APIs for request-time work so a cohort of students
 // cannot block the Express event loop while passwords/PINs are being checked or hashed.
@@ -104,6 +105,7 @@ app.use(helmet({
   contentSecurityPolicy: {
     reportOnly: true,
     directives: {
+      reportUri: ['/api/security/csp-report'],
       defaultSrc: ["'self'"],
       baseUri: ["'self'"],
       objectSrc: ["'none'"],
@@ -121,6 +123,36 @@ app.use(helmet({
 }));
 // Dane sesji, uczniów i ankiet nie mogą być przechowywane w cache HTTP.
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store, private, max-age=0'); res.set('Pragma', 'no-cache'); next(); });
+
+// CSP reports are unauthenticated by design: browsers may omit Origin on report requests.
+// Keep the endpoint small, rate-limited and deliberately blind to URLs, samples and policy text.
+const cspReportLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { ok: true },
+});
+app.post('/api/security/csp-report',
+  cspReportLimiter,
+  express.json({
+    limit: '16kb',
+    type: ['application/csp-report', 'application/reports+json', 'application/json'],
+  }),
+  (req, res) => {
+    for (const violation of normalizeCspReports(req.body)) {
+      console.warn('[security.csp] violation ' + JSON.stringify(violation));
+    }
+    return res.status(204).end();
+  },
+  (err, _req, res, next) => {
+    if (err?.type === 'entity.parse.failed' || err?.type === 'entity.too.large') {
+      return res.status(400).end();
+    }
+    return next(err);
+  }
+);
+
 app.use(express.json({ limit: '300kb' }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 

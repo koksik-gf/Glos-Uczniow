@@ -95,6 +95,13 @@ for (const expected of ['href="/manifest.webmanifest"', 'apple-mobile-web-app-ca
 }
 
 if (!server.includes('reportOnly: true')) throw new Error('CSP powinna być włączona przynajmniej w trybie Report-Only.');
+if (!server.includes("reportUri: ['/api/security/csp-report']")) throw new Error('CSP Report-Only musi wysyłać raporty do własnego endpointu.');
+if (!server.includes("app.post('/api/security/csp-report'")) throw new Error('Brakuje odbiornika raportów CSP.');
+if (!server.includes("limit: '16kb'")) throw new Error('Raporty CSP muszą mieć ograniczony rozmiar żądania.');
+if (!server.includes("normalizeCspReports(req.body)") || !server.includes('res.status(204).end()')) throw new Error('Odbiornik CSP musi normalizować i bezpiecznie kończyć raporty.');
+const cspReporter = fs.readFileSync(path.join(__dirname, '..', 'lib', 'csp-report.js'), 'utf8');
+if (!cspReporter.includes('MAX_REPORTS_PER_REQUEST') || !cspReporter.includes('DIRECTIVE_PATTERN')) throw new Error('Brakuje limitowania i walidacji raportów CSP.');
+
 if (!server.includes("anonymous ? 0 : Math.floor(Date.now() / 1000)")) throw new Error('Privacy check failed: anonymous participation markers must not store precise timestamps.');
 if (!server.includes('if (!anonymous) {\n        await addPoints')) throw new Error('Privacy check failed: anonymous submissions must not create account-linked points.');
 if (!server.includes('if (!anonymous) {\n        await addPoints') || !server.includes("logAudit(req.user.id, 'voted'")) throw new Error('Privacy check failed: non-anonymous audit trail must remain explicit.');

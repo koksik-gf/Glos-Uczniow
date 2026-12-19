@@ -27,7 +27,7 @@
 - Nowe ankiety i formularze w trybie „ograniczone powiązanie” zapisują odpowiedź bez `user_id`; osobny znacznik jednokrotnego udziału zachowuje ID konta, ale bez dokładnego czasu. Dla tych odpowiedzi nie są zapisywane indywidualne punkty ani wpis audytowy. Nie jest to gwarancja pełnej anonimowości.
 - Żądania zmieniające stan z panelu administratora i ucznia wymagają uwierzytelnienia, właściwej roli, kontroli `Origin` i limitera żądań.
 - API ma `Cache-Control: no-store` dla odpowiedzi zawierających dane kont, ankiet i aktywności.
-- Na gałęzi migracyjnej włączono CSP w trybie `Report-Only`; kontrola `scripts/check-frontend.js` zabezpiecza konfigurację przed przypadkowym usunięciem. Polityka nie blokuje jeszcze skryptów inline i nie jest równoznaczna z egzekwowaniem restrykcyjnej CSP.
+- Na gałęzi integracyjnej włączono CSP w trybie `Report-Only` wraz z własnym endpointem raportów, limitem 16 KB/30 żądań na minutę i normalizatorem, który dopuszcza wyłącznie dyrektywę, dyspozycję i kod statusu. URL-e, referrery, próbki skryptów i treść polityki są pomijane. Zmiana nie została wdrożona na Render, nie blokuje inline JS i nie jest równoznaczna z egzekwowaniem restrykcyjnej CSP.
 - PIN-y są haszowane bcrypt; jednorazowe linki resetowania są przechowywane jako SHA-256, a sekret tokenu w kolejce jest szyfrowany AES-256-GCM.
 - Aktywacja konta ucznia, oddawanie głosu, zapis na wydarzenie i użycie tokenu resetu są objęte transakcjami oraz testami scenariuszy współbieżnych.
 - W testach CI baza testowa jest ograniczona do jawnie dozwolonych baz lokalnych; testy odmawiają połączenia z hostami zewnętrznymi i nazwami baz produkcyjnych.
@@ -82,6 +82,17 @@ W repozytorium dodano \`.dockerignore\`, wykluczający pliki środowiskowe i sek
 
 Endpoint \`/api/student/event-feedback\` sprawdza teraz w transakcji, czy konto ma zapis na wydarzenie, zanim zapisze opinię, naliczy punkty i utworzy wpis audytowy. Test integracyjny sprawdza, że niezapisany uczeń otrzymuje 403 i nie dostaje punktów, a zapisany uczeń może wysłać opinię.
 
+### 3.11. Raportowanie naruszeń CSP z minimalizacją danych
+
+Na gałęzi integracyjnej PR #23 dołączono wcześniej przygotowany odbiornik dla raportów CSP:
+- polityka `Content-Security-Policy-Report-Only` wskazuje własny endpoint `/api/security/csp-report`;
+- endpoint przyjmuje starszy format `application/csp-report` oraz format Reporting API, ogranicza treść żądania do 16 KB i ruch do 30 żądań na minutę;
+- zapisuje wyłącznie nazwę dyrektywy, opcjonalną dyspozycję i poprawny kod statusu;
+- celowo pomija URL dokumentu, blokowanego zasobu, referrer, próbkę skryptu i oryginalną treść polityki, ponieważ te pola mogą zawierać dane wpisane przez użytkownika lub tokeny;
+- raporty nie zmieniają danych aplikacyjnych i nie wymagają logowania.
+
+Zmiana znajduje się w gałęzi PR #23 i nie została wdrożona na Render. CSP pozostaje w trybie Report-Only, dopuszcza obecny inline JavaScript (`'unsafe-inline'`) i nie egzekwuje ograniczeń. Przed przejściem do CSP egzekwowanej trzeba przeanalizować rzeczywiste raporty, usunąć inline JS/handlery lub zastąpić je nonce/hash, a następnie wykonać osobny odbiór.
+
 ### 3.10. Ograniczenie śladów identyfikacyjnych w odpowiedziach o ograniczonym powiązaniu
 
 Dla nowych odpowiedzi w trybie ograniczonego powiązania:
@@ -103,7 +114,7 @@ Endpoint przypominania kodu wysyła kod tylko wtedy, gdy imię i nazwisko po nor
 |---|---|---|
 | **Bloker przed prawdziwymi danymi** | Retencja i usuwanie | Przygotowano projekt harmonogramu, inwentaryzację i protokół akceptacji w `docs/DATA_RETENTION_AND_ANONYMITY.md`. Okresy nie są zatwierdzone przez szkołę/IOD, a automatyczne kasowanie danych głównych nie jest włączone. Przed użyciem prawdziwych danych szkoła musi określić okresy, właściciela procesu, wyjątki i sposób obsługi żądań osób, których dane dotyczą. |
 | **Bloker przed deklaracją pełnej anonimowości** | Ankiety i formularze o ograniczonym powiązaniu | Dla nowych odpowiedzi `user_id = NULL`; znacznik jednorazowego udziału zachowuje ID ucznia, ale ma `created_at = 0`. Nie ma indywidualnych punktów ani wpisu audytowego za taką odpowiedź, a panel nie pokazuje listy osób ani frekwencji klas. Nadal możliwe są wnioski z treści odpowiedzi, małej liczby respondentów, zewnętrznej wiedzy lub dostępu operatora do bazy. To nie jest pełna anonimizacja. Szkoła musi zatwierdzić model i komunikat dla uczniów. Historyczne rekordy zachowują poprzednie metadane. |
-| **Wysoki** | Content Security Policy | Naprawiono pierwszy etap: `helmet` ustawia CSP `Report-Only` na gałęzi migracyjnej, a `scripts/check-frontend.js` sprawdza obecność tej konfiguracji. Polityka dopuszcza obecny inline JavaScript (`'unsafe-inline'`) i nie egzekwuje ograniczeń; nie należy jej przedstawiać jako pełnej ochrony przed XSS. Kolejny etap: przenieść skrypt i obsługę zdarzeń do bezpiecznego modelu z nonce/hash lub zewnętrznych plików, zebrać naruszenia, następnie wdrożyć CSP w trybie egzekwowania. |
+| **Wysoki** | Content Security Policy | Na gałęzi integracyjnej PR #23 CSP ma tryb `Report-Only`, własny endpoint raportów, limit 16 KB/30 żądań na minutę oraz normalizator pomijający dane mogące zawierać identyfikatory, tokeny i treść uczniów. Zmiana nie została wdrożona. Polityka nadal dopuszcza inline JavaScript (`'unsafe-inline'`) i nie chroni w pełni przed XSS. Kolejny etap: przejrzeć raporty po wdrożeniu testowym, przenieść skrypt i obsługę zdarzeń do nonce/hash lub zewnętrznych plików, a dopiero potem rozważyć egzekwowanie CSP. |
 | **Staging LIVE 26.11.2026 — enrolment ręczny do potwierdzenia** | Administrator i TOTP MFA | Dodano obowiązkowy drugi składnik TOTP po poprawnym e-mailu i PIN-ie, szyfrowanie sekretu AES-256-GCM, ograniczenie prób, blokadę ponownego użycia tego samego kroku TOTP, 10 jednorazowych kodów awaryjnych (w bazie zapisany HMAC), endpoint regeneracji kodów wyłącznie dla administratora oraz limit sesji admina do 12 godzin bez „Pamiętaj mnie”. CI testuje enrolment, logowanie kodem awaryjnym, ponowne użycie kodu i długość sesji. Pakiet wdrożono na staging (`dep-dc47jih7lnhs73fkkn90`, status `live`); pozostał ręczny enrolment administratora, zapis kodów awaryjnych i test kolejnego logowania. |
 | **Średni** | Rate limiting | `express-rate-limit` korzysta z pamięci procesu, więc limity resetują się po restarcie i nie są współdzielone pomiędzy instancjami. Dla aktualnego pojedynczego stagingu to ograniczenie, ale przed skalowaniem potrzebny jest wspólny store (np. Redis/Valkey) i przegląd limitów dla wspólnego szkolnego Wi-Fi. |
 | **Średni** | Brak pełnego cyklu życia konta | Dostępna jest dezaktywacja, ale nie ma zatwierdzonego procesu eksportu, usunięcia/anonymizacji konta ani wszystkich powiązanych danych zgodnie z harmonogramem retencji. |
@@ -138,7 +149,7 @@ Staging jest usługą testową na planie Render Free, a nie środowiskiem produk
 2. Model „ograniczonego powiązania” i komunikaty dla uczniów zostają zatwierdzone przez szkołę/IOD; interfejs nie składa silniejszej obietnicy niż rzeczywiste właściwości systemu.
 3. Szkoła zatwierdza harmonogram retencji, usuwanie/anonimizację, informację o przetwarzaniu, wyjątki, retencję backupów i właściciela procesu.
 4. Po rezygnacji z TOTP wymagany jest odbiór nowego modelu logowania e-mail + hasło na staging, sprawdzenie usuwania starych rekordów MFA po pierwszym poprawnym logowaniu oraz akceptacja niższego poziomu ochrony przez szkołę.
-5. CSP Report-Only jest aktywne na gałęzi migracyjnej; tryb egzekwowania pozostaje otwarty do czasu refaktoryzacji inline JavaScript i obsługi zdarzeń.
+5. CSP Report-Only i prywatnościowy odbiornik raportów są przygotowane na gałęzi integracyjnej PR #23, ale nie są wdrożone na Render. Tryb egzekwowania pozostaje otwarty do czasu przeglądu raportów i refaktoryzacji inline JavaScript/handlerów.
 6. Rzeczywisty backup i test lokalnego odtworzenia są udokumentowane; staging deploy i health check `/api/health` przeszły 23.11.2026. Nadal wymagany jest interaktywny test logowania administratora w przeglądarce.
 7. Dla nowej gałęzi należy ustawić `RECOVERY_EMAIL_PROVIDER=smtp`, dane dedykowanego Gmail SMTP i sekret `SMTP_PASS`, następnie sprawdzić `recoveryEmailConfigured: true` oraz wykonać rzeczywisty test wysyłki i pełny proces resetu na koncie testowym.
 
@@ -218,7 +229,7 @@ Poniższe informacje korygują historyczne sekcje 1, 2, 4, 5, 7 i 8; opisują st
 
 - Manifest, ikony, service worker i test automatyczny PWA istnieją w repozytorium. Service worker nie cache'uje API, sesji ani danych uczniów; moduły wymagają internetu.
 - CI nie zastępuje testu instalacji na fizycznym iPhonie ani Androidzie. Takiego testu nie wykonano podczas audytu.
-- CSP w aktualnej gałęzi pozostaje `Report-Only` i nadal dopuszcza `'unsafe-inline'`; nie jest egzekwowaną ochroną przed XSS. PR #9 z odbiornikiem raportów CSP pozostaje oddzielnym Draft PR i nie jest częścią potwierdzonego stagingu.
+- CSP w gałęzi integracyjnej PR #23 pozostaje `Report-Only` i nadal dopuszcza `'unsafe-inline'`; nie jest egzekwowaną ochroną przed XSS. Odbiornik raportów CSP jest dołączony do PR #23, lecz nie został wdrożony na Render ani odebrany w przeglądarkach.
 - Projekt retencji i model ograniczonego powiązania ankiet nadal nie są zatwierdzone przez szkołę/IOD. Treść odpowiedzi i osobny znacznik udziału mogą umożliwić wnioskowanie o autorze; nie wolno obiecywać pełnej anonimowości.
 
 ### 9.6. Testy na aktualnym HEAD
