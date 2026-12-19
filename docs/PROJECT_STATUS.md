@@ -244,3 +244,13 @@ PR #14, #18, #19, #9 i #5 zamknięto jako zastąpione przez PR #23. Wszystkie ma
 - Nie wykonano zmian w sekretach, DNS, domenach, bazach, planach ani deployu produkcyjnego w ramach porządkowania PR.
 
 **Decyzja:** RC1 pozostaje kandydatem do odbioru, nie jest gotowy do merge do `main` ani do wdrożenia dla uczniów.
+
+
+### Korekta CI po ostatniej aktualizacji dokumentacji — 19.12.2026
+
+Aktualny HEAD PR #20: `ef1f7de5778bbfd2e178627dc0cf1563a57d8f44`.
+
+- PR run `50540725163` — admin bootstrap: **success**.
+- PR run `50540725095` — workflow PostgreSQL: **success jako kontrola warunkowa**, ale kroki instalacji, npm audit, podstawowych kontroli, testów PostgreSQL i Docker zostały **skipped**, ponieważ bazowe `staging` nie zawiera wymaganych plików.
+- Tego wyniku nie wolno opisywać jako zaliczenia testów PostgreSQL ani pełnego CI aplikacji.
+- PR #20 nadal Open / Ready for review / mergeable. Formalne review i wątki review: 0. Niezależne zatwierdzenie nadal wymagane przed merge.
