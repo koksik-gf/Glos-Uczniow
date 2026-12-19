@@ -57,3 +57,22 @@ Render deploy jest asynchroniczny. Za zakończony odbiór uznawaj go dopiero wte
 - aplikacja obsługuje testowe żądania na właściwej bazie;
 - testy ról, zapisów, ankiet, wydarzeń i odzyskiwania PIN-u przechodzą;
 - po deployu nie pojawiają się nowe krytyczne błędy w logach.
+
+
+## Aktualny stan kontrolny — 19.12.2026 (wieczór)
+
+### PRODUCTION
+- Usługa `srv-dbrj47t6e07s73bsl96g` jest aktywna; ostatni live deploy to `dep-dcj8o53l550s73c29vpg` / commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`.
+- Gałąź `feat/manual-pin-recovery` ma HEAD `87945fa2e0e1187afb3c13518db1908abfdb3c29`; jest 6 commitów przed wdrożonym SHA, ale porównanie wykazało tylko zmianę workflow CI (4 linie w `.github/workflows/postgres-integration.yml`). Kod aplikacji nie różni się — nie uruchamiać deployu tylko w celu aktualizacji tego pliku.
+- Auto-deploy nadal wyłączony. Pozostawienie tej kontroli ręcznej jest celowe.
+- SMTP jest skonfigurowane na poziomie obecności zmiennych, ale aplikacja nadal raportuje `SMTP_AUTH_FAILED` / 535. Nie uznawaj odzyskiwania PIN-u przez e-mail za odebrane, dopóki kontrolowana skrzynka nie otrzyma wiadomości i test jednorazowego PIN-u nie przejdzie.
+- Podczas wygaszania poprzedniej instancji po deployu 19.12 logi zawierały `npm error signal SIGTERM`. PR #23 zawiera poprawkę uruchamiania Node bez pośredniego procesu npm oraz test czystego zamknięcia; poprawka pozostaje w nie scalonym PR i nie jest jeszcze częścią produkcji.
+- Status dodania i weryfikacji domeny `xn--gos-uczniw-obb35g.pl` nie został potwierdzony w dostępnych metadanych Render. Sprawdź sekcję Custom Domains usługi przed uznaniem domeny za odebraną.
+
+### PR #23 — preview i granice odbioru
+- CI PR i push dla `086ed540d0f44ebbd3461c2c8f1bed0850c4d919` zakończone sukcesem: 38/38 testów, 0 failures, 0 skipped, audit bez wykrytych podatności, Docker build success.
+- Preview `srv-dcjd2v8u01pc73c26ck0` jest live, ale na Free + SQLite (`DB_PATH`), bez `DATABASE_URL` i SMTP. Służy wyłącznie do syntetycznych testów; nie jest docelowym STAGING PostgreSQL ani miejscem na rzeczywiste dane.
+- PR #23 pozostaje Draft. Przed merge wymagane są niezależne review oraz smoke test administratora, członka Samorządu i ucznia. CI nie potwierdza jeszcze ręcznego odbioru na Render.
+
+### Zasada przed kolejnym wdrożeniem
+Nie zmieniaj gałęzi usługi głównej, nie włączaj auto-deploy, nie przełączaj bazy i nie wdrażaj PR #7/#23 na PRODUCTION jako skrótu do testów. Najpierw należy przygotować odizolowane STAGING PostgreSQL, potwierdzić SMTP, backup/restore, domenę oraz odbiór przeglądarkowy.
