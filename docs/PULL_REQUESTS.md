@@ -63,12 +63,11 @@ Nie scalaj PR automatycznie tylko dlatego, że CI jest zielone. Nie usuwaj branc
 
 Ta sekcja uzupełnia wcześniejszy snapshot o stan zweryfikowany bezpośrednio w GitHub i Render wieczorem 19.12.2026.
 
-### PR #20 — dokumentacja i CI (aktualizacja 19.12.2026, 20:35 CET)
-- HEAD: `f75ae3dd26ef670faae661a1fc52848e52864677`; base SHA `d1ded4601d279c6f64cc034c12955d5201540806`; PR Open / Ready for review / mergeable.
+### PR #20 — dokumentacja i CI (aktualizacja 19.12.2026)
+- Dokładny HEAD i SHA bazowego `staging` pobieraj każdorazowo z [metadanych PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20); ostatnie przebiegi CI dopasuj po identycznym `head_sha`.
+- Ostatni zarejestrowany snapshot przed kolejną korektą dokumentacji: HEAD `1527895abbad09484e9c9cfbeab895eaed902824`; admin bootstrap `50530791589` success, PostgreSQL `50530791532` success jako kontrola warunkowa, przy czym audit/check/testy PostgreSQL/Docker były skipped.
 - Brak formalnych recenzji, wątków review i zgłoszonych recenzentów — niezależne review nadal wymagane przed merge.
-- Workflow administratora `50530141160`: success; wszystkie kroki testowe przeszły.
-- Workflow PostgreSQL `50530141050`: job success jako kontrola warunkowa, ale instalacja, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped** z powodu braku `package-lock.json` oraz `tests/postgres.integration.test.js` w bazowym `staging`. To nie jest zaliczenie testów integracyjnych.
-- GitHub branch metadata zgłasza `protected=false` dla `main` i `staging`; standardowe zabezpieczenie gałęzi nie jest obecnie potwierdzone.
+- GitHub branch metadata zgłasza `protected=false` dla `main` i `staging`; standardowa ochrona tych gałęzi nie jest aktywna.
 
 ### PR #7 — migracja PostgreSQL
 - HEAD: `262538fa722e37630d3ef54bb7df8c2d3f4dafce`; PR: Open / Draft / mergeable.
