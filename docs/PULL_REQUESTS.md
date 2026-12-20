@@ -1,10 +1,10 @@
-> **Bieżący rejestr PR, HEAD-ów, CI i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md) — sekcje 2, 5 i 6 są nadrzędne. Poniższe wcześniejsze zestawienia i snapshoty zachowano jako historię audytową; przy rozbieżności pierwszeństwo ma kanoniczny rejestr oraz aktualny stan GitHub.
+> **Bieżący rejestr stanu projektu i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md). Sekcja 5 poniżej jest snapshotem historycznym z 19.12.2026; aktualny stan review PR #20 opisano w sekcji 8 rejestru projektu. Bieżący HEAD i checks zawsze weryfikuj bezpośrednio w GitHub.
 
 # Rejestr i kolejność Pull Requestów
 
 Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wskazanego HEAD; przed kolejną integracją należy je odczytać ponownie z GitHub.
 
-## Aktywne PR-y fundamentu i zależności
+## Historyczny snapshot PR-ów fundamentu i zależności — 19.12.2026
 
 | PR | Zakres | Base ← head | Aktualny HEAD | Status |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wsk
 | #20 | dokumentacja środowisk, branchy i procesu wdrożeń | `staging ← chore/infrastructure-governance-2026-12-19` | aktualny HEAD widoczny w metadanych PR #20 | Open / Ready for review / mergeable; bootstrap success; pełne testy PostgreSQL skipped warunkowo, bo baza `staging` nie zawiera jeszcze migracji |
 | #9 | CSP Report-Only i bezpieczne raportowanie | `feat/postgres-backend-migration ← fix/csp-reporting-and-privacy-safe-logging` | `67fe3dc9114975ce62b79931fc9297e74da1a81e` | Open / Draft / mergeable; CI PostgreSQL/CSP/Docker success; review i staging acceptance wymagane |
 
-## Pozostałe PR-y
+## Pozostałe PR-y — snapshot z 19.12.2026
 
 | PR | Zakres | Status |
 |---|---|---|
@@ -89,14 +89,14 @@ Ta sekcja uzupełnia wcześniejszy snapshot o stan zweryfikowany bezpośrednio w
 - Domena `xn--gos-uczniw-obb35g.pl` pozostaje przypisana docelowo przez właściciela, ale status jej dodania/weryfikacji w Render nie został potwierdzony w dostępnych metadanych.
 
 
-## Aktualny stan kontroli PR #20
+## Historyczny snapshot kontroli PR #20 — 19.12.2026
 
 Zapis powyżej odzwierciedla stan PR po ostatniej aktualizacji gałęzi. Nie uznawaj etapu za ukończony, dopóki formalnego zatwierdzenia nie wystawi niezależna osoba z uprawnieniami do repozytorium. `mergeable=true` oznacza wyłącznie techniczną możliwość scalenia i nie zastępuje review ani odbioru.
 
 
 ---
 
-## Kanoniczny stan po uporządkowaniu PR — 19.12.2026
+## Snapshot kanonicznego stanu po uporządkowaniu PR — 19.12.2026
 
 Ta sekcja **zastępuje wcześniejsze tabele statusów PR i kolejności integracji** w historycznych snapshotach powyżej. Status należy ponownie sprawdzać w GitHub przed każdym merge.
 
@@ -140,15 +140,22 @@ Wszystkie powyższe PR-y mają komentarz wyjaśniający zastąpienie. Ich gałę
 RC1 obejmuje PostgreSQL, rolę Samorządu, ręczne odzyskiwanie PIN-u, poprawki prywatności wydarzeń, CSP Report-Only, testy i bezpieczne zamykanie procesu. **Obowiązkowe TOTP MFA z #15 pozostaje poza RC1.** Produkcja pozostaje na aktualnym live deployu, z wyłączonym auto-deploy; nie używać PR preview ani legacy/demo jako STAGING PostgreSQL.
 
 
-### Korekta CI po ostatniej aktualizacji dokumentacji — 19.12.2026
+### Historyczny snapshot CI PR #20 — 19.12.2026
 
-Aktualny HEAD PR #20: `ef1f7de5778bbfd2e178627dc0cf1563a57d8f44`.
+HEAD PR #20 w tym historycznym snapshotie: `ef1f7de5778bbfd2e178627dc0cf1563a57d8f44` (nie jest to bieżący HEAD).
 
 - PR run `50540725163` — admin bootstrap: **success**.
 - PR run `50540725095` — workflow PostgreSQL: **success jako kontrola warunkowa**, ale kroki instalacji, npm audit, podstawowych kontroli, testów PostgreSQL i Docker zostały **skipped**, ponieważ bazowe `staging` nie zawiera wymaganych plików.
 - Tego wyniku nie wolno opisywać jako zaliczenia testów PostgreSQL ani pełnego CI aplikacji.
 - PR #20 nadal Open / Ready for review / mergeable. Formalne review i wątki review: 0. Niezależne zatwierdzenie nadal wymagane przed merge.
 
+
+### Kontrola PR #20 — 20.12.2026
+
+- Pierwszy odczyt w tej turze wskazywał HEAD `ec6e6ea5d5d946f36405da9a0999460386f8e8a6`; admin bootstrap run `50540914073` zakończył się success, a PostgreSQL run `50540914083` zakończył się success warunkowo z pominięciem właściwych testów backendu.
+- Te runy nie potwierdzają późniejszych commitów dokumentacji. Aktualny `head.sha` i aktualne checks pobieraj z metadanych PR #20.
+- Formalne GitHub reviews: 0; wątki review: 0; requested reviewers: brak w odczycie z 20.12.2026. Próba zgłoszenia Copilot przez dostępną integrację nie utworzyła widocznego żądania.
+- Techniczny przegląd asystenta nie zastępuje formalnego zatwierdzenia przez inną osobę z uprawnieniami do repozytorium.
 
 ### Zasada aktualnego HEAD po aktualizacjach rejestru
 

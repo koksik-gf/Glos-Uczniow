@@ -27,7 +27,7 @@
 
 **Ważne:** nazwa gałęzi GitHub nie dowodzi, którą gałąź wdraża usługa Render. Obecne STAGING wdraża `main`, nie `staging`, i nie jest jeszcze środowiskiem odbioru backendu PostgreSQL. Nie podłączaj go do jedynej istniejącej instancji PostgreSQL bez wcześniejszego potwierdzenia izolacji danych.
 
-## Zależności i aktywne PR-y
+## Historyczny snapshot zależności PR-ów — 19.12.2026
 
 | PR | Base ← head | HEAD gałęzi | Stan |
 |---|---|---|---|
@@ -105,15 +105,21 @@ PR #14, #18, #19, #9 i #5 zamknięto po potwierdzeniu, że ich funkcjonalne zmia
 - Produkcja pozostaje bez zmian; deploy dopiero po osobnej akceptacji i świeżym backup/restore.
 
 
-### Korekta CI po ostatniej aktualizacji dokumentacji — 19.12.2026
+### Historyczny snapshot CI PR #20 — 19.12.2026
 
-Aktualny HEAD PR #20: `ef1f7de5778bbfd2e178627dc0cf1563a57d8f44`.
+HEAD PR #20 w tym historycznym snapshotie: `ef1f7de5778bbfd2e178627dc0cf1563a57d8f44` (nie jest to bieżący HEAD).
 
 - PR run `50540725163` — admin bootstrap: **success**.
 - PR run `50540725095` — workflow PostgreSQL: **success jako kontrola warunkowa**, ale kroki instalacji, npm audit, podstawowych kontroli, testów PostgreSQL i Docker zostały **skipped**, ponieważ bazowe `staging` nie zawiera wymaganych plików.
 - Tego wyniku nie wolno opisywać jako zaliczenia testów PostgreSQL ani pełnego CI aplikacji.
 - PR #20 nadal Open / Ready for review / mergeable. Formalne review i wątki review: 0. Niezależne zatwierdzenie nadal wymagane przed merge.
 
+
+### Kontrola PR #20 — 20.12.2026
+
+- Pierwszy odczyt w tej turze wskazywał HEAD `ec6e6ea5d5d946f36405da9a0999460386f8e8a6`. Admin bootstrap run `50540914073` zakończył się sukcesem; PostgreSQL run `50540914083` zakończył się warunkowo, z pominięciem instalacji/audytu/check/testów PostgreSQL/Docker.
+- Powyższe wyniki dotyczą wyłącznie wskazanego snapshotu. Aktualny HEAD i statusy po późniejszych commitach dokumentacji sprawdź w metadanych PR #20 oraz GitHub Actions.
+- Formalne GitHub reviews: 0; review threads: 0; requested reviewers: brak w odczycie z 20.12.2026. Formalny review przez inną osobę nadal jest wymagany przed merge.
 
 ### Zasada aktualnego HEAD po aktualizacjach rejestru
 
