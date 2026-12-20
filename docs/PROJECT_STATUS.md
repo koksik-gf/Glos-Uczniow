@@ -1,6 +1,6 @@
 # Głos Uczniów SLO7 — kanoniczny rejestr stanu projektu
 
-**Ostatnia weryfikacja:** 19.12.2026 (CET)  
+**Ostatnia weryfikacja:** 20.12.2026 (CET)  
 **Repozytorium:** `koksik-gf/Glos-Uczniow`  
 **Ten dokument jest nadrzędnym, aktualnym rejestrem wykonanych prac, dowodów i otwartych blokad.** Starsze snapshoty w dokumentach operacyjnych należy traktować jako historię; przy rozbieżności pierwszeństwo ma ten plik i najnowszy stan odczytany w GitHub/Render.
 
@@ -84,15 +84,15 @@ HEAD: `262538fa722e37630d3ef54bb7df8c2d3f4dafce`.
 - Admin bootstrap run `50525654383`: success.
 - Dla tego HEAD nie znaleziono osobnego przebiegu zdarzenia `pull_request`; wynik push CI nie może być opisywany jako PR workflow.
 
-### D. Kontrola PR #20 — CI i aktualność dowodów
+### D. Kontrola PR #20 — CI i aktualność dowodów (20.12.2026)
 
-Dokładny aktualny HEAD PR #20 oraz bazowy SHA gałęzi `staging` należy odczytywać z metadanych [PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20). Przed merge dopasuj przebiegi GitHub Actions do dokładnego `head_sha` z tych metadanych; nie traktuj wcześniejszych przebiegów jako potwierdzenia późniejszego commita.
+Aktualny HEAD odczytany bezpośrednio z metadanych PR #20: `ec6e6ea5d5d946f36405da9a0999460386f8e8a6`.
 
-Ostatni kompletny snapshot automatyczny przed aktualizacją zapisu domeny:
-- HEAD `9af9b5d07f6b41a4adee6858cf155ebdaf22f010`.
-- Admin bootstrap run `50531769344`: **success**; wszystkie kroki testowe przeszły.
-- PostgreSQL run `50531769501`: job **success** jako kontrola warunkowa, ale instalacja zależności, audit, `npm run check`, testy PostgreSQL i Docker zostały **skipped**. Workflow pull_request sprawdza merge ref PR; oba pliki nie występowały w sprawdzanej rewizji (nie ma ich również w bazowym `staging`), więc właściwy zestaw został prawidłowo pominięty.
-- Nie klasyfikować warunkowo pominiętego zestawu jako zaliczonych testów PostgreSQL. Po każdym kolejnym commicie wymagane jest ponowne sprawdzenie CI dla nowego HEAD.
+- Admin bootstrap PR run `50540914073`: **success**. Checkout, setup Node.js 22, instalacja zależności i polecenie `node --check server.js && node --test tests/admin-bootstrap.integration.test.js` zakończyły się powodzeniem.
+- PostgreSQL PR run `50540914083`: job zakończył się **success jako kontrola warunkowa**. Utworzenie kontenera, checkout, setup Node.js i kontrola gotowości przeszły; `npm ci`, raport/audyt podatności, `npm run check`, `npm test` i Docker build zostały **skipped**, ponieważ w sprawdzanej rewizji merge PR brakowało wymaganych plików `package-lock.json` lub `tests/postgres.integration.test.js`.
+- Wynik PostgreSQL workflow nie jest zaliczeniem audytu zależności, testów aplikacji ani integracji PostgreSQL. Te kontrole pozostają niepotwierdzone dla PR #20.
+- Bieżący odczyt GitHub: PR Open / Ready for review / mergeable; formalne recenzje: 0; wątki review: 0; zgłoszeni recenzenci: 0.
+- Przed merge ponownie pobierz aktualny HEAD i sprawdź CI dla dokładnie tego SHA. Nie używaj starszych runów jako dowodu dla późniejszego commita.
 
 ### E. Komentarze audytowe w GitHub — 100% opublikowania
 
@@ -137,9 +137,9 @@ Nie wykonano zmian w produkcyjnej usłudze, DNS, sekretach, bazie ani planie. Au
 - Upoważniony właściciel skrzynki powinien sprawdzić dane logowania i ustawić prawidłowy sekret bezpośrednio w Render Environment. Hasła/aplikacyjnego sekretu nie wklejać do GitHub ani czatu.
 - Po korekcie: wymagana kontrolowana dostawa do skrzynki testowej oraz pełny test jednorazowego PIN-u i limitu 72 godzin. Nie testować na danych prawdziwych uczniów.
 
-## 5. Wszystkie aktualnie otwarte PR-y — rejestr kontroli
+## 5. Historyczny snapshot otwartych PR-ów — 19.12.2026
 
-Stan odczytany z GitHub 19.12.2026:
+Snapshot z GitHub z 19.12.2026, sprzed późniejszego zamknięcia części PR-ów zastąpionych. Nie traktować jako bieżącej listy:
 
 | PR | Zakres | Base ← head | Status GitHub |
 |---|---|---|---|
@@ -178,17 +178,18 @@ Stan odczytany z GitHub 19.12.2026:
 - Wszystkie konta testowe i testy manualne wyłącznie na danych syntetycznych.
 - Po każdym kolejnym etapie aktualizować ten rejestr i dołączać identyfikatory commitów, runów CI oraz deployów. Nie oznaczać „100%” bez dowodu.
 
-## 8. Kontrola końcowa PR #20 — 19.12.2026
+## 8. Kontrola końcowa PR #20 — 20.12.2026
 
-- PR: `staging ← chore/infrastructure-governance-2026-12-19`; status i aktualny HEAD należy pobierać z [metadanych PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20).
-- Ostatni odczyt review: PR Open / Ready for review / mergeable; formalne recenzje: 0; wątki review: 0; zgłoszeni recenzenci: 0. Żądanie dodania Copilot code reviewer nie pojawiło się w GitHub `requested_reviewers`; brak dowodu, że GitHub je przyjął.
-- Ostatni kompletny snapshot CI przed tą aktualizacją to HEAD `9af9b5d07f6b41a4adee6858cf155ebdaf22f010`: admin bootstrap `50531769344` — success; PostgreSQL `50531769501` — warunkowy success, właściwe testy PostgreSQL/audit/check/Docker pominięte z powodu braku wymaganych plików na bazowym `staging`.
-- GitHub branch metadata zwróciło `protected=false` zarówno dla `main`, jak i `staging`. Endpoint rulesets nie był dostępny przez podłączoną integrację (HTTP 403); nie zakładaj, że repo wymusza review lub checki przed merge.
-- Niezależny przegląd techniczny asystenta objął wszystkie 9 zmienionych plików. Wykryte sprzeczności dotyczące statusu domeny oraz nieaktualne odniesienia do commitów zostały poprawione. Nie wykryto zmiany kodu runtime ani bezpośredniego ryzyka dla danych produkcyjnych w diffie.
-- PR nie wymaga wdrożenia Render; nie zmieniono usług, baz, sekretów, DNS ani danych.
-- **Decyzja:** etap pozostaje częściowy do czasu formalnej recenzji przez niezależny podmiot z uprawnieniami do repozytorium i późniejszego merge do `staging`. Sam przegląd asystenta nie tworzy formalnego GitHub `APPROVE` ani nie spełnia wymogu recenzji przez inną osobę.
+- PR: `staging ← chore/infrastructure-governance-2026-12-19`; HEAD `ec6e6ea5d5d946f36405da9a0999460386f8e8a6`; stan Open / Ready for review / mergeable.
+- Admin bootstrap PR run `50540914073`: **success**, łącznie z testem integracyjnym bootstrapu administratora.
+- PostgreSQL PR run `50540914083`: **success warunkowy**, ale kroki instalacji, npm audit, `npm run check`, testów PostgreSQL i Docker zostały **skipped**. Nie klasyfikować tego jako pełnego CI backendu.
+- Odczyt GitHub z 20.12: formalne recenzje: 0; wątki review: 0; requested reviewers: brak. Próba zgłoszenia Copilot przez dostępną integrację nie utworzyła widocznego żądania ani recenzji.
+- Wykonano niezależny od poprzedniego zapisu przegląd techniczny asystenta wszystkich 9 zmienionych plików. Zmiany runtime aplikacji, sekretów, DNS, baz i konfiguracji Render nie występują w diffie.
+- Przegląd wykrył nieaktualne odniesienia do HEAD/runów PR #20 w dokumentacji oraz starsze listy PR-ów wyglądające na bieżące. Oznaczenia historyczne i bieżący stan zostały rozdzielone w tym PR.
+- Przegląd asystenta nie jest formalnym GitHub `APPROVE` ani recenzją przez inną osobę z uprawnieniami do repozytorium. To nadal wymagana bramka przed merge.
+- W tej turze nie zmieniono usług Render, baz, sekretów, DNS ani danych; nie wykonano deployu.
 
----
+**Decyzja:** etap technicznego review i aktualizacji dokumentacji jest wykonany, ale całość pozostaje częściowa do czasu formalnego niezależnego review. Nie scalać PR #20 przed tym zatwierdzeniem.
 
 ## 9. Kanoniczny stan wydania i PR-ów — 19.12.2026
 
