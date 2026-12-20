@@ -1,10 +1,11 @@
 name: Test odzyskiwania administratora
 on:
   pull_request:
-    branches: [main]
+    branches: [main, staging]
   push:
     branches:
       - main
+      - staging
       - feat/postgres-backend-migration
 permissions:
   contents: read

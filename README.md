@@ -1,3 +1,5 @@
+> **Aktualny stan projektu i środowisk (20.12.2026):** źródłem prawdy o tym, co jest wdrożone, przetestowane i gotowe do odbioru, jest [kanoniczny rejestr projektu](docs/PROJECT_STATUS.md). Ten README zawiera opis funkcji i instrukcje techniczne; nie traktuj go jako samodzielnego potwierdzenia gotowości produkcyjnej. Zasady środowisk i wdrożeń znajdują się w [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md) i [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 # Głos Uczniów SLO7 — wersja webowa 1.3.0
 
 **To instalowalna aplikacja internetowa PWA, a nie natywny program ze sklepu.** Uczeń otwiera jeden adres w przeglądarce na telefonie, tablecie lub komputerze. Na obsługiwanych urządzeniach może dodać ją do ekranu początkowego i uruchamiać w trybie aplikacji; nie potrzeba pliku APK ani instalacji ze sklepu. Widok dostosowuje się do szerokości ekranu.

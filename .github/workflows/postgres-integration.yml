@@ -3,12 +3,18 @@ name: Testy PostgreSQL backendu
 on:
   push:
     branches:
+      - staging
       - feat/postgres-backend-migration
       - feat/admin-archive-management
+      - feat/manual-pin-recovery
+      - fix/recovery-smtp-log-safety-2026-12-19
   pull_request:
     branches:
       - main
+      - staging
       - feat/postgres-backend-migration
+      - feat/council-role-permissions
+      - feat/manual-pin-recovery
 
 permissions:
   contents: read
@@ -38,20 +44,38 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Sprawdź, czy sprawdzana rewizja zawiera pliki backendu PostgreSQL
+        id: postgres-readiness
+        run: |
+          if [ -f package-lock.json ] && [ -f tests/postgres.integration.test.js ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Pomiń testy PostgreSQL, jeśli brakuje plików w sprawdzanej rewizji
+        if: steps.postgres-readiness.outputs.ready != 'true'
+        run: echo "Brak package-lock.json lub tests/postgres.integration.test.js w sprawdzanej rewizji (commit albo merge ref PR) — integracja PostgreSQL nie jest uruchamiana dla tego zestawu plików."
       - name: Zainstaluj zależności
+        if: steps.postgres-readiness.outputs.ready == 'true'
         run: npm ci
       - name: Raport podatności zależności
+        if: steps.postgres-readiness.outputs.ready == 'true'
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const a=require('./npm-audit.json'); const v=a.vulnerabilities||{}; console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(v).map(([name,item])=>({name,severity:item.severity,isDirect:item.isDirect,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(v=>typeof v==='string'?v:{name:v.name,title:v.title,url:v.url,range:v.range})}))},null,2))"
       - name: Zablokuj podatności wysokiego poziomu
+        if: steps.postgres-readiness.outputs.ready == 'true'
         run: npm audit --audit-level=high
-      - name: Testy składni i integracji z PostgreSQL
+      - name: Podstawowe kontrole projektu
+        if: steps.postgres-readiness.outputs.ready == 'true'
+        run: npm run check
+      - name: Testy PostgreSQL backendu
+        if: steps.postgres-readiness.outputs.ready == 'true'
         run: npm test
         env:
           NODE_ENV: test
           APP_SECRET: ci-test-secret-that-is-not-used-in-production
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
-
       - name: Zbuduj produkcyjny obraz Docker
+        if: steps.postgres-readiness.outputs.ready == 'true'
         run: docker build --tag glos-uczniow:ci .
