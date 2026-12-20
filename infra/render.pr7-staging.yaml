@@ -1,0 +1,34 @@
+# Tymczasowy odbiór PR #7. Nie jest to konfiguracja produkcji.
+# Cel: osobna usługa Free + osobna testowa baza Free PostgreSQL 16 w Frankfurt.
+# Baza jest istniejącym zasobem Render; nie deklarujemy jej w "databases",
+# aby ten Blueprint nie próbował jej zastąpić ani zarządzać jej cyklem życia.
+services:
+  - type: web
+    name: glos-uczniow-pr7-staging-app
+    runtime: docker
+    repo: https://github.com/koksik-gf/Glos-Uczniow
+    branch: feat/postgres-backend-migration
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: off
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: glos-uczniow-pr7-staging-test
+          property: connectionString
+      - key: APP_SECRET
+        generateValue: true
+      - key: APP_BASE_URL
+        fromService:
+          name: glos-uczniow-pr7-staging-app
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        value: pr7-admin@example.test
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        generateValue: true
+      - key: DB_POOL_MAX
+        value: "5"
