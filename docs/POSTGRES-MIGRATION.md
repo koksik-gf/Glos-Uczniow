@@ -39,4 +39,4 @@ Przed dopuszczeniem prawdziwych danych uczniów:
 - nie usuwaj instancji starej bazy ani nie zmieniaj produkcyjnego połączenia bez udokumentowanego testu odtworzenia.
 
 ## Granice wdrożenia
-Ten PR nie tworzy instancji Render, nie ustawia sekretów i nie przełącza działającej usługi. Po scaleniu produkcyjna usługa nie może wystartować, dopóki administrator Render nie utworzy bazy i nie ustawi `DATABASE_URL`. Przed cutover wymagany jest przegląd PR, zielony CI i smoke test na osobnej instancji Render.
+Zmiany kodu w PR #7 nie przełączają produkcji ani nie zmieniają jej `DATABASE_URL`. W osobnej gałęzi operacyjnej utworzono tymczasową usługę testową Free i odizolowaną bazę PostgreSQL 16 w Frankfurtcie, wyłącznie do danych syntetycznych; baza wygasa `2027-01-19` i nie ma backupów. Przed cutover nadal wymagane są formalne niezależne review, trwały STAGING, test backup/restore, ręczny smoke test i osobna zgoda na produkcyjny deploy.

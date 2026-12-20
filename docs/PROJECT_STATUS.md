@@ -13,7 +13,9 @@ Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96
 | **PRODUCTION — usługa dla uczniów** | `srv-dbrj47t6e07s73bsl96g` | `https://xn--gos-uczniw-obb35g.pl/`; techniczny URL `https://glos-uczniow-staging.onrender.com`; branch `feat/manual-pin-recovery` | `LIVE`; auto-deploy OFF; paid plan `0.5c-512mb`; Frankfurt; health path `/api/health` |
 | Legacy/demo STAGING | `srv-dbdn91mq1p3s739708u0` | `https://glos-uczniow-slo7-demo.onrender.com`; branch `main` | Stara usługa testowa Free + SQLite; nie jest odbiorem migracji PostgreSQL |
 | Preview PR #23 | `srv-dcjd2v8u01pc73c26ck0` | `https://glos-uczniow-pr23-preview.onrender.com`; branch `integrate/council-permissions-pin-recovery-2026-12-19` | `LIVE`; Free + SQLite; wyłącznie testy syntetyczne/UI; nie jest trwałym STAGING |
-| Jedyna instancja Render PostgreSQL | `dpg-dbrj0mtbedkc73dopnk0-a` | DB `glos_uczniow`; Frankfurt; PostgreSQL 16 | `available`; plan `0.1c-256mb`; dysk 1 GB; traktowana jako PRODUKCJA |
+| **Tymczasowa usługa testowa PR #7** | `srv-dcjtboeq1p3s738aio1g` | `https://glos-uczniow-pr7-staging-app-5fzp.onrender.com`; branch `feat/postgres-backend-migration` | `LIVE`; Free; Frankfurt; auto-deploy OFF; health path `/api/health`; wyłącznie syntetyczny odbiór |
+| **PRODUCTION PostgreSQL** | `dpg-dbrj0mtbedkc73dopnk0-a` | DB `glos_uczniow`; Frankfurt; PostgreSQL 16 | `available`; plan `0.1c-256mb`; dysk 1 GB; traktowana jako PRODUKCJA |
+| **Tymczasowy PostgreSQL PR #7** | `dpg-dcjsv3dbedkc738pgnvg-a` | DB `glos_uczniow_pr7_staging_test`; Frankfurt; PostgreSQL 16 | `available`; Free; wygasa `2027-01-19`; brak backupów; tylko dane syntetyczne |
 
 **Twarda zasada:** nie podłączać legacy/demo STAGING ani preview PR #23 do jedynej bazy PostgreSQL. Nie wykonywać migracji, resetu ani testów destrukcyjnych na bazie produkcyjnej. Nie kopiować prawdziwych danych uczniów do preview lub STAGING.
 
@@ -31,11 +33,13 @@ Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96
 
 ### Baza PostgreSQL
 
-- W workspace znaleziono dokładnie jedną instancję PostgreSQL: `dpg-dbrj0mtbedkc73dopnk0-a`.
-- Status `available`, wersja 16, Frankfurt, plan `0.1c-256mb`, dysk 1 GB, brak read replicas i HA.
-- Zewnętrzna allowlista IP bazy jest pusta. Nie dodano `0.0.0.0/0`; nie należy otwierać publicznego dostępu w celu audytu.
-- Nie utworzono osobnej instancji PostgreSQL STAGING. Przed jej utworzeniem trzeba zatwierdzić koszt/plan i sposób izolacji.
-- Świeży eksport produkcyjnej bazy i odtworzenie do odrębnej pustej bazy testowej nie zostały wykonane w tej turze. Historyczny lokalny test z listopada nie zastępuje świeżego odbioru.
+- W workspace są dwie instancje PostgreSQL: produkcyjna `dpg-dbrj0mtbedkc73dopnk0-a` oraz tymczasowa testowa PR #7 `dpg-dcjsv3dbedkc738pgnvg-a`.
+- Produkcja: PostgreSQL 16, Frankfurt, plan `0.1c-256mb`, dysk 1 GB; traktowana jako PRODUKCJA.
+- Test PR #7: PostgreSQL 16, Frankfurt, plan Free, DB `glos_uczniow_pr7_staging_test`; Render podaje datę wygaśnięcia `2027-01-19`; plan Free nie zapewnia backupów.
+- Testowa usługa `srv-dcjtboeq1p3s738aio1g` korzysta z osobnej bazy PR #7 przez `DATABASE_URL`; deploy `dep-dcjtbove40os73ethu6g` ma status `live`. Logi potwierdzają inicjalizację aplikacji i utworzenie jednego syntetycznego konta administratora. Recovery mail nie jest skonfigurowany.
+- Zewnętrzna allowlista obu baz pozostaje pusta. Odczyt SQL przez Render MCP był blokowany przez pustą allowlistę; nie dodano adresów IP ani nie otwarto dostępu publicznego.
+- Tymczasowa baza PR #7 służy wyłącznie do testów syntetycznych. Nie jest trwałym ani szkolnym STAGING i nie wolno w niej przechowywać danych uczniów.
+- Świeży eksport produkcyjnej bazy ani restore nie zostały wykonane w tej turze. Baza Free PR #7 nie ma backupów, więc nie może być celem ani źródłem procedury backupowej dla produkcji.
 
 ## 2. Prace ukończone w 100% — dowody
 
@@ -45,7 +49,7 @@ Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96
 
 Gałąź: `chore/infrastructure-governance-2026-12-19`  
 PR: [#20 — porządek środowisk, branchy i procesu wydań](https://github.com/koksik-gf/Glos-Uczniow/pull/20)  
-PR #20 pozostaje Open / Ready for review / mergeable; aktualny HEAD należy odczytywać bezpośrednio z [metadanych PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20), ponieważ kolejne porządkujące commity dokumentacji aktualizują tę gałąź.
+PR #20 został scalony do `staging` 20.12.2026 (merge commit `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6`). Dokumenty wymienione poniżej są już częścią `staging`; branch PR #7 odziedziczył je podczas synchronizacji.
 
 | Plik | Rola w pakiecie dokumentacji |
 |---|---|
@@ -57,7 +61,7 @@ PR #20 pozostaje Open / Ready for review / mergeable; aktualny HEAD należy odcz
 | `CONTRIBUTING.md` | Zasady pracy kolejnych programistów i recenzentów |
 | `README.md` | Odsyłacz do aktualnego rejestru i ostrzeżenie o historycznej instrukcji 1.3 |
 
-Początkowe commity tworzące poszczególne dokumenty oraz dodające odsyłacze pozostają w historii gałęzi. Powyższa tabela celowo nie przedstawia ich jako aktualnych commitów plików: kolejne poprawki i synchronizacje zmieniały ich zawartość. Wszystkie dokumenty są nadal wyłącznie na gałęzi PR #20; dopóki PR nie zostanie scalony, nie są częścią `staging` ani `main`.
+Początkowe commity tworzące poszczególne dokumenty oraz dodające odsyłacze pozostają w historii gałęzi. PR #20 został scalony do `staging`; bieżące poprawki rejestru wykonywane w ramach PR #7 pozostają na gałęzi migracyjnej do czasu jej osobnego review i integracji.
 
 ### B. CI pełnego zestawu PR #23 — 100% zaliczonych kontroli automatycznych dla wskazanego HEAD
 
@@ -75,18 +79,32 @@ HEAD: `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`.
 
 **Ograniczenie preview:** Free + SQLite (`DB_PATH`), bez `DATABASE_URL` i SMTP. Preview jest wyłącznie do danych fikcyjnych i testów interfejsu. Nie jest stagingiem PostgreSQL.
 
-### C. CI PostgreSQL PR #7 — ostatnia pełna weryfikacja kodu
+### C. PR #7 — migracja PostgreSQL, poprawka SQLite, CI i testowe Render (20.12.2026)
 
 PR: [#7 — migracja backendu PostgreSQL](https://github.com/koksik-gf/Glos-Uczniow/pull/7)  
-Kodowy SHA objęty pełną weryfikacją: `2145aa4a7cf065126eb28fa874d877c9e16edcb4`. Po tej weryfikacji wykonano wyłącznie dokumentacyjne odświeżenia rejestru. Aktualny SHA gałęzi PR oraz najnowsze checks zawsze pobieraj z metadanych GitHub PR #7; ten dokument nie używa samoodniesieniowego numeru HEAD.
+Aktualny HEAD w czasie tego odświeżenia: `56b2221f1542ebc0fd29a1692e5987224c83fa26`; base `staging` jest włączony do historii gałęzi (`behind_by=0`, `mergeable=true`).
 
-- PostgreSQL push run `50624103567` i PR run `50624107412`: oba success dla wskazanego kodowego SHA.
-- Pełny zestaw PostgreSQL 16: **23/23 testów, 0 błędów, 0 pominiętych**.
-- `npm ci`: 124 pakiety; audyt zależności: 0 podatności; `npm audit --audit-level=high`: success.
-- `npm run check`: success; produkcyjny build Docker: success.
-- Admin bootstrap push run `50624103581` i PR run `50624107717`: oba success; test bootstrapu **1/1, 0 błędów, 0 pominiętych**.
-- Wszystkie cztery runy odnoszą się do SHA `2145aa4a7cf065126eb28fa874d877c9e16edcb4`. Testy działały na efemerycznych kontenerach PostgreSQL w GitHub Actions, a nie na produkcyjnej bazie Render.
-- Formalne, niezależne review oraz odbiór na odizolowanym Render STAGING PostgreSQL pozostają wymagane; zielone CI nie zastępuje tych etapów.
+**Poprawka wykryta dodatkowym testem regresji:**
+- Usunięto nieobsługiwaną przez SQLite składnię `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`.
+- Migracja starszej bazy dodaje `recovery_mail_queue.base_url` tylko wtedy, gdy kolumny brakuje, przez `PRAGMA table_info` i bez utraty istniejących wierszy.
+- Dodano `tests/sqlite-adapter.test.js`, sprawdzający migrację starej bazy i inicjalizację świeżej bazy; test jest częścią głównego `npm test`.
+
+**CI dla dokładnego SHA `56b2221f1542ebc0fd29a1692e5987224c83fa26`:**
+- PostgreSQL integration PR run `50630207696` i push run `50630200713`: oba success.
+- Admin bootstrap PR run `50630207713` i push run `50630200651`: oba success.
+- Zestaw PostgreSQL + SQLite: **24/24 testy, 0 błędów, 0 pominiętych**.
+- Bootstrap administratora: **1/1**, 0 błędów, 0 pominiętych.
+- `npm audit`: 0 podatności; `npm run check`: success; produkcyjny build Docker: success.
+- Testy PostgreSQL w GitHub Actions działały na efemerycznym PostgreSQL 16, nie na bazie produkcyjnej Render.
+
+**Testowe Render (wyłącznie dane syntetyczne):**
+- Usługa: `srv-dcjtboeq1p3s738aio1g`, URL https://glos-uczniow-pr7-staging-app-5fzp.onrender.com, branch `feat/postgres-backend-migration`, Free, Frankfurt, auto-deploy OFF.
+- Deploy `dep-dcjtbove40os73ethu6g`: `live`; health path `/api/health`.
+- Baza: `dpg-dcjsv3dbedkc738pgnvg-a`, PostgreSQL 16, Free, Frankfurt; wygaśnięcie `2027-01-19`; brak backupów; allowlista zewnętrzna pusta.
+- Logi potwierdzają start aplikacji, utworzenie jednego syntetycznego administratora i brak skonfigurowanego recovery e-mail.
+- Render oznaczył deploy jako `live` z ustawionym health path; niezależnego zewnętrznego GET /api/health i ręcznego logowania w przeglądarce nie wykonano. SQL przez zewnętrzny Render MCP był zablokowany pustą allowlistą; nie otwierano dostępu publicznego.
+
+**Pozostaje otwarte:** formalne niezależne review, ręczny smoke test UI na koncie testowym przez właściciela, testy ról/ankiet/zapisów, oraz trwały STAGING PostgreSQL z backup/restore przed release. Tymczasowa baza Free nie zastępuje trwałego STAGING i nie może przechowywać danych uczniów.
 
 ### D. Kontrola PR #20 — CI i aktualność dowodów (20.12.2026)
 
@@ -123,8 +141,8 @@ Nie wykonano zmian w produkcyjnej usłudze, DNS, sekretach, bazie ani planie. Au
 
 | Obszar | Co już jest | Co jeszcze jest wymagane |
 |---|---|---|
-| PR #20 — governance i dokumentacja | Trzy istniejące pliki odświeżone; nowy rejestr statusu; admin bootstrap CI success; PR Ready for review i mergeable | Niezależne review, merge do `staging`, a potem potwierdzenie aktualnego CI gałęzi docelowej |
-| PR #7 — PostgreSQL | Synchronizacja z `staging`; CI push i PR success dla zweryfikowanego kodu; PostgreSQL 23/23, bootstrap 1/1, audit 0 podatności, Docker success | Osobny PostgreSQL STAGING; niezależne review; ręczny odbiór migracji, danych i backup/restore na testowej bazie |
+| PR #20 — governance i dokumentacja | Scalony do `staging` 20.12.2026; merge commit `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6` | Brak; jego dokumentacja jest już częścią `staging` |
+| PR #7 — PostgreSQL | Kod i CI dla HEAD `56b2221`; PostgreSQL + SQLite 24/24, bootstrap 1/1, audit 0 podatności, Docker success; osobna usługa testowa Render live | Formalne niezależne review; ręczny smoke test przeglądarkowy; trwałe STAGING i backup/restore przed wydaniem |
 | PR #23 — Samorząd/PIN/CSP/shutdown | Pełne PR i push CI 38/38; preview Render live | Niezależne review; smoke test admin/Samorząd/uczeń; test granic danych; test na trwałym, odizolowanym stagingu |
 | SMTP / odzyskiwanie PIN-u | Kod, kolejka i testy automatyczne; konfiguracja maila rozpoznawana przez aplikację | Log Render z 19.12 potwierdza `SMTP_AUTH_FAILED` / kod 535; potrzebne prawidłowe dane SMTP ustawione przez upoważnionego właściciela skrzynki i test wiadomości w kontrolowanej skrzynce |
 | Domena i HTTPS | Log ostatniego deployu Render wskazuje domenę punycode jako primary URL; usługa ma health path | Samodzielny test strony i `/api/health` z przeglądarki; zapisany status HTTPS/certyfikatu oraz hosta |
@@ -216,8 +234,8 @@ Obowiązkowe TOTP MFA z PR #15 jest poza RC1 i wymaga osobnej decyzji właścici
 
 | PR | Rola | Base ← head | Stan |
 |---|---|---|---|
-| [#20](https://github.com/koksik-gf/Glos-Uczniow/pull/20) | Dokumentacja/governance/CI | `staging ← chore/infrastructure-governance-2026-12-19` | Open / Ready for review / mergeable; review: 0 |
-| [#7](https://github.com/koksik-gf/Glos-Uczniow/pull/7) | Fundament PostgreSQL | `staging ← feat/postgres-backend-migration` | Open / Draft / mergeable; HEAD `262538fa722e37630d3ef54bb7df8c2d3f4dafce` |
+| [#20](https://github.com/koksik-gf/Glos-Uczniow/pull/20) | Dokumentacja/governance/CI | `staging ← chore/infrastructure-governance-2026-12-19` | Merged 20.12.2026; merge SHA `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6` |
+| [#7](https://github.com/koksik-gf/Glos-Uczniow/pull/7) | Fundament PostgreSQL | `staging ← feat/postgres-backend-migration` | Open / Draft / mergeable; aktualny HEAD w tym odświeżeniu `56b2221f1542ebc0fd29a1692e5987224c83fa26`; formal review: 0 |
 | [#23](https://github.com/koksik-gf/Glos-Uczniow/pull/23) | Zbiorczy kandydat funkcjonalny RC1 | `feat/postgres-backend-migration ← integrate/council-permissions-pin-recovery-2026-12-19` | Open / Draft / mergeable; HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919` |
 | [#15](https://github.com/koksik-gf/Glos-Uczniow/pull/15) | Opcjonalne MFA TOTP | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | Open / Draft; poza RC1 |
 | [#4](https://github.com/koksik-gf/Glos-Uczniow/pull/4) | Profile agentów | `main ← agents/programista-recenzent` | Open / Draft; poza RC1, brak aktualnego CI |

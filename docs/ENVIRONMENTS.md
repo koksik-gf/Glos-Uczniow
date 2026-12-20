@@ -1,15 +1,16 @@
-> **Aktualny stan usług Render:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md), sekcja 1. Ten rejestr jest nadrzędny wobec wcześniejszych snapshotów w tym dokumencie. Korekta z 19.12.2026: log ostatniego deployu Render wskazuje `https://xn--gos-uczniw-obb35g.pl` jako primary URL głównej usługi; samodzielny test HTTP z przeglądarki nadal należy wykonać i zapisać.
+> **Aktualny stan usług Render:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md), sekcja 1. Ten rejestr jest nadrzędny wobec wcześniejszych snapshotów w tym dokumencie. Aktualizacja 20.12.2026: PR #7 ma osobną, tymczasową usługę Free + PostgreSQL 16 dla danych syntetycznych; nie jest to produkcja ani trwały STAGING. Samodzielny test HTTP/HTTPS domeny produkcyjnej nadal należy wykonać i zapisać.
 
 # Środowiska Render — Głos Uczniów SLO7
 
-**Stan audytu: 19.12.2026 po scaleniu PR #21.** Role usług poniżej wynikają z jednoznacznego przypisania Service ID przez właściciela. Nazwa, slug ani adres `onrender.com` nie nadpisują tego przypisania.
+**Stan audytu: 20.12.2026 po przygotowaniu tymczasowego środowiska PR #7.** Role usług poniżej wynikają z jednoznacznego przypisania Service ID przez właściciela. Nazwa, slug ani adres `onrender.com` nie nadpisują tego przypisania.
 
 ## Role docelowe
 
 | Rola | Render Service ID | Adres kanoniczny zadeklarowany przez właściciela |
 |---|---|---|
 | PRODUCTION — główna strona | `srv-dbrj47t6e07s73bsl96g` | `https://xn--gos-uczniw-obb35g.pl` |
-| STAGING — środowisko testowe | `srv-dbdn91mq1p3s739708u0` | `https://glos-uczniow-slo7-demo.onrender.com` |
+| Legacy/demo STAGING — usługa SQLite | `srv-dbdn91mq1p3s739708u0` | `https://glos-uczniow-slo7-demo.onrender.com` |
+| Tymczasowe środowisko PR #7 — test PostgreSQL | `srv-dcjtboeq1p3s738aio1g` | `https://glos-uczniow-pr7-staging-app-5fzp.onrender.com` |
 
 ## PRODUCTION — usługa wskazana przez właściciela jako główna
 
@@ -43,23 +44,31 @@
 - Log startowy po wdrożeniu #21 potwierdził utworzenie początkowego konta administratora z konfiguracji usługi. Przed testami należy potwierdzić w panelu Render, że dane bootstrap administratora STAGING są odrębne od produkcyjnych; nie kopiować ani nie publikować ich wartości.
 - Ostatni potwierdzony live deployment: `dep-dcjbnhbl550s73aa7e30`, commit `075c1e11c4b4fc81f461e49dc0fde2db65d117ac` (merge PR #21).
 
-**Ocena:** wdrożenie techniczne po merge #21 jest `live`, ale nie jest odbiorem aplikacji ani architektury PostgreSQL. W kodzie `main` istnieje handler `GET /api/health`, lecz bezpośrednia odpowiedź endpointu nie została niezależnie potwierdzona i Render nie ma ustawionej ścieżki HTTP health check.
+**Ocena:** wdrożenie techniczne po merge #21 jest `live`, ale stara usługa nadal używa SQLite i nie jest odbiorem migracji PostgreSQL.
+
+## Tymczasowe środowisko PR #7 — odbiór techniczny
+
+- Service ID: `srv-dcjtboeq1p3s738aio1g`; URL: `https://glos-uczniow-pr7-staging-app-5fzp.onrender.com`.
+- Branch `feat/postgres-backend-migration`; plan Free; Frankfurt; auto-deploy OFF; health path `/api/health`.
+- Live deploy: `dep-dcjtbove40os73ethu6g`, commit `56b2221f1542ebc0fd29a1692e5987224c83fa26`.
+- Połączenie `DATABASE_URL` wskazuje na oddzielną testową bazę PR #7. Logi potwierdzają inicjalizację aplikacji i utworzenie jednego syntetycznego administratora; recovery mail nie jest skonfigurowany.
+- Konta i treści na tej usłudze muszą być fikcyjne. Nie dodawaj prawdziwych danych uczniów.
+- To środowisko tymczasowe, nie trwały STAGING: używa darmowej bazy bez backupów, która wygasa `2027-01-19`.
+- Render oznaczył deployment jako `live`, a health path jest ustawiony; bezpośredni ręczny GET `/api/health` i logowanie w przeglądarce nie zostały niezależnie wykonane. Odczyt SQL przez zewnętrzny Render MCP został zablokowany pustą allowlistą, której celowo nie otwierano.
 
 ## PostgreSQL
 
-W workspace znaleziono jedną instancję:
+W workspace znaleziono dwie instancje:
 
-- ID: `dpg-dbrj0mtbedkc73dopnk0-a`.
-- PostgreSQL 16, Frankfurt, status `available`.
-- Plan: `0.1c-256mb`, dysk 1 GB.
-- Zewnętrzna allowlista IP: pusta.
-- Brak read replicas i High Availability.
+- **PRODUCTION:** ID `dpg-dbrj0mtbedkc73dopnk0-a`, DB `glos_uczniow`; PostgreSQL 16, Frankfurt, `available`, plan `0.1c-256mb`, dysk 1 GB.
+- **Tymczasowy PR #7:** ID `dpg-dcjsv3dbedkc738pgnvg-a`, DB `glos_uczniow_pr7_staging_test`; PostgreSQL 16, Frankfurt, `available`, plan Free, expires `2027-01-19`; brak backupów.
+- Zewnętrzne allowlisty pozostają puste; brak read replicas i High Availability.
 
-Nie potwierdzono odrębnej instancji PostgreSQL dla STAGING ani bezpiecznego mapowania jednej instancji do środowisk. Odczytowe zapytanie przez Render MCP zostało zablokowane przez pustą allowlistę. Nie dodano żadnych adresów IP ani nie otwarto dostępu. Wartości `DATABASE_URL` nie odczytywano.
+Oddzielna baza do syntetycznych testów PR #7 istnieje, ale nie jest trwałym STAGING ani zasobem odpowiednim dla danych uczniów. Odczyt SQL przez Render MCP został zablokowany pustą allowlistą; nie dodano żadnych adresów IP ani nie otwarto dostępu publicznego. Wartości `DATABASE_URL` nie odczytywano.
 
 ## Kontrole, których nie zaliczono
 
-- Bezpośrednia odpowiedź HTTP `GET /api/health` nie została niezależnie potwierdzona.
+- Dla usługi testowej PR #7 ustawiono `/api/health`, a deploy ma status `live`; ręczny zewnętrzny GET nie został niezależnie wykonany w tej turze. Dla domeny PRODUCTION nadal wymagany jest test z przeglądarki.
 - Nie wykonano świeżego eksportu logicznego z Render Recovery w tym audycie.
 - Nie wykonano nowego odtworzenia świeżej kopii na odizolowanej bazie testowej.
 - Nie potwierdzono dostarczenia wiadomości SMTP do kontrolowanej skrzynki.
@@ -71,9 +80,9 @@ Historyczny lokalny test odtworzenia archiwum z 21.11.2026, zakończony 19/19 ta
 ## Warunki przed dalszą konfiguracją
 
 1. Wykonać zewnętrzny test HTTPS domeny `xn--gos-uczniw-obb35g.pl` oraz `GET /api/health`; log Render wskazuje tę domenę jako primary URL, ale to nie zastępuje niezależnego testu hosta i certyfikatu.
-2. Zapewnić odizolowaną bazę PostgreSQL dla STAGING albo zatwierdzić równoważny bezpieczny sposób izolacji; nie podłączać STAGING do jedynej bazy bez potwierdzenia separacji.
+2. Przed właściwym wydaniem zastąpić tymczasową bazę Free trwałym, odizolowanym STAGING PostgreSQL po zatwierdzeniu kosztu i planu; obecna baza testowa wygasa `2027-01-19` i nie ma backupów.
 3. Potwierdzić mapowanie produkcyjnego `DATABASE_URL` bez odczytywania ani publikowania jego wartości.
-4. Przełączyć STAGING na zaakceptowaną gałąź PostgreSQL dopiero po potwierdzeniu izolacji bazy i ścieżki wycofania.
+4. Przełączyć starą usługę STAGING na zaakceptowaną gałąź PostgreSQL dopiero po niezależnym review, smoke testach i zatwierdzeniu ścieżki wycofania.
 5. Naprawić SMTP i przetestować odzyskiwanie PIN-u na fikcyjnym koncie oraz kontrolowanej skrzynce.
 6. Wykonać świeży backup i test odtworzenia na oddzielnej bazie.
 
