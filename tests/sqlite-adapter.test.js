@@ -58,7 +58,7 @@ test('SQLite: legacy migration preserves queue rows and fresh database initializ
 
     const migratedQueueColumns = await columnNames('recovery_mail_queue');
     assert.ok(migratedQueueColumns.has('base_url'), 'legacy queue must gain base_url');
-    const preservedJob = db.prepare(
+    const preservedJob = await db.prepare(
       'SELECT recipient_email,base_url FROM recovery_mail_queue WHERE id=?'
     ).get(1);
     assert.equal(preservedJob.recipient_email, 'preserved@example.test');
