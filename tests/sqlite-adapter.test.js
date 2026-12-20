@@ -44,8 +44,9 @@ legacyDb.close();
 
 const db = require('../db');
 
-function columnNames(table) {
-  return new Set(db.prepare('PRAGMA table_info(' + table + ')').all().map((column) => column.name));
+async function columnNames(table) {
+  const columns = await db.prepare('PRAGMA table_info(' + table + ')').all();
+  return new Set(columns.map((column) => column.name));
 }
 
 test('SQLite: legacy migration preserves queue rows and fresh database initializes', async () => {
@@ -55,7 +56,7 @@ test('SQLite: legacy migration preserves queue rows and fresh database initializ
     await db.init();
     await db.healthCheck();
 
-    const migratedQueueColumns = columnNames('recovery_mail_queue');
+    const migratedQueueColumns = await columnNames('recovery_mail_queue');
     assert.ok(migratedQueueColumns.has('base_url'), 'legacy queue must gain base_url');
     const preservedJob = db.prepare(
       'SELECT recipient_email,base_url FROM recovery_mail_queue WHERE id=?'
@@ -63,13 +64,13 @@ test('SQLite: legacy migration preserves queue rows and fresh database initializ
     assert.equal(preservedJob.recipient_email, 'preserved@example.test');
     assert.equal(preservedJob.base_url, 'https://invalid.invalid');
 
-    const userColumns = columnNames('users');
+    const userColumns = await columnNames('users');
     for (const column of ['email', 'registration_completed_at', 'credential_rotation_id']) {
       assert.ok(userColumns.has(column), 'users migration must add ' + column);
     }
 
     for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
-      assert.ok(columnNames(table).has('archived'), table + ' must have the archived flag');
+      assert.ok((await columnNames(table)).has('archived'), table + ' must have the archived flag');
     }
 
     await db.close();
@@ -78,9 +79,9 @@ test('SQLite: legacy migration preserves queue rows and fresh database initializ
     await db.init();
     await db.healthCheck();
     assert.equal(db.isPostgres, false);
-    assert.ok(columnNames('recovery_mail_queue').has('base_url'), 'fresh SQLite schema must include base_url');
+    assert.ok((await columnNames('recovery_mail_queue')).has('base_url'), 'fresh SQLite schema must include base_url');
     for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
-      assert.ok(columnNames(table).has('archived'), 'fresh schema must include archived on ' + table);
+      assert.ok((await columnNames(table)).has('archived'), 'fresh schema must include archived on ' + table);
     }
   } finally {
     await db.close().catch(() => {});
