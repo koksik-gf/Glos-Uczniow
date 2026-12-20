@@ -1,3 +1,5 @@
+> **Aktualny stan projektu i środowisk (19.12.2026):** źródłem prawdy o tym, co jest wdrożone, przetestowane i gotowe do odbioru, jest [kanoniczny rejestr projektu](docs/PROJECT_STATUS.md). Ten README zawiera starszy opis wersji 1.3 i instrukcje historycznej konfiguracji SQLite; nie traktuj go jako opisu obecnej architektury produkcyjnej ani procedury migracji PostgreSQL. Zasady środowisk i wdrożeń znajdują się w [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md) i [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 # Głos Uczniów SLO7 — wersja webowa 1.3.0
 
 **To jest strona internetowa, nie program do pobrania.** Uczeń otwiera jeden adres w przeglądarce na telefonie, tablecie lub komputerze. Nie ma pliku instalacyjnego, sklepu z aplikacjami ani konieczności instalowania czegokolwiek. Widok dostosowuje się do szerokości ekranu.
