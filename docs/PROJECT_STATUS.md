@@ -75,12 +75,12 @@ HEAD: `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`.
 
 **Ograniczenie preview:** Free + SQLite (`DB_PATH`), bez `DATABASE_URL` i SMTP. Preview jest wyłącznie do danych fikcyjnych i testów interfejsu. Nie jest stagingiem PostgreSQL.
 
-### C. CI PostgreSQL PR #7 — 100% zaliczonych kontroli dla aktualnego HEAD
+### C. CI PostgreSQL PR #7 — ostatnia pełna weryfikacja kodu
 
 PR: [#7 — migracja backendu PostgreSQL](https://github.com/koksik-gf/Glos-Uczniow/pull/7)  
-HEAD: `2145aa4a7cf065126eb28fa874d877c9e16edcb4`; base `staging` jest włączony do historii gałęzi (bez force-push).
+Kodowy SHA objęty pełną weryfikacją: `2145aa4a7cf065126eb28fa874d877c9e16edcb4`. Po tej weryfikacji wykonano wyłącznie dokumentacyjne odświeżenia rejestru. Aktualny SHA gałęzi PR oraz najnowsze checks zawsze pobieraj z metadanych GitHub PR #7; ten dokument nie używa samoodniesieniowego numeru HEAD.
 
-- PostgreSQL push run `50624103567` i PR run `50624107412`: oba success dla dokładnego aktualnego HEAD.
+- PostgreSQL push run `50624103567` i PR run `50624107412`: oba success dla wskazanego kodowego SHA.
 - Pełny zestaw PostgreSQL 16: **23/23 testów, 0 błędów, 0 pominiętych**.
 - `npm ci`: 124 pakiety; audyt zależności: 0 podatności; `npm audit --audit-level=high`: success.
 - `npm run check`: success; produkcyjny build Docker: success.
@@ -124,7 +124,7 @@ Nie wykonano zmian w produkcyjnej usłudze, DNS, sekretach, bazie ani planie. Au
 | Obszar | Co już jest | Co jeszcze jest wymagane |
 |---|---|---|
 | PR #20 — governance i dokumentacja | Trzy istniejące pliki odświeżone; nowy rejestr statusu; admin bootstrap CI success; PR Ready for review i mergeable | Niezależne review, merge do `staging`, a potem potwierdzenie aktualnego CI gałęzi docelowej |
-| PR #7 — PostgreSQL | Synchronizacja z `staging`; CI push i PR success dla HEAD `2145aa4`; PostgreSQL 23/23, bootstrap 1/1, audit 0 podatności, Docker success | Osobny PostgreSQL STAGING; niezależne review; ręczny odbiór migracji, danych i backup/restore na testowej bazie |
+| PR #7 — PostgreSQL | Synchronizacja z `staging`; CI push i PR success dla zweryfikowanego kodu; PostgreSQL 23/23, bootstrap 1/1, audit 0 podatności, Docker success | Osobny PostgreSQL STAGING; niezależne review; ręczny odbiór migracji, danych i backup/restore na testowej bazie |
 | PR #23 — Samorząd/PIN/CSP/shutdown | Pełne PR i push CI 38/38; preview Render live | Niezależne review; smoke test admin/Samorząd/uczeń; test granic danych; test na trwałym, odizolowanym stagingu |
 | SMTP / odzyskiwanie PIN-u | Kod, kolejka i testy automatyczne; konfiguracja maila rozpoznawana przez aplikację | Log Render z 19.12 potwierdza `SMTP_AUTH_FAILED` / kod 535; potrzebne prawidłowe dane SMTP ustawione przez upoważnionego właściciela skrzynki i test wiadomości w kontrolowanej skrzynce |
 | Domena i HTTPS | Log ostatniego deployu Render wskazuje domenę punycode jako primary URL; usługa ma health path | Samodzielny test strony i `/api/health` z przeglądarki; zapisany status HTTPS/certyfikatu oraz hosta |
