@@ -2,9 +2,9 @@ name: Test odzyskiwania administratora
 
 on:
   pull_request:
-    branches: [main, staging]
+    branches: [main, staging, feat/postgres-backend-migration, feat/council-role-permissions, feat/manual-pin-recovery]
   push:
-    branches: [main, staging]
+    branches: [main, staging, feat/postgres-backend-migration, feat/council-role-permissions, feat/manual-pin-recovery]
 
 permissions:
   contents: read
