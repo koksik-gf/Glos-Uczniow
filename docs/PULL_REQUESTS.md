@@ -1,8 +1,8 @@
-> **Bieżący rejestr stanu projektu i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md). Sekcja 5 poniżej jest snapshotem historycznym z 19.12.2026; aktualny stan review PR #20 opisano w sekcji 8 rejestru projektu. Bieżący HEAD i checks zawsze weryfikuj bezpośrednio w GitHub.
+> **Bieżący rejestr stanu projektu i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md). Sekcje oznaczone datą 19.12.2026 są snapshotami historycznymi. Aktualny stan PR #20/#25, wyjątek jednoosobowego maintainer-a i wyniki CI opisuje sekcja 8 rejestru projektu. Bieżący HEAD i checks zawsze weryfikuj bezpośrednio w GitHub.
 
 # Rejestr i kolejność Pull Requestów
 
-Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wskazanego HEAD; przed kolejną integracją należy je odczytać ponownie z GitHub.
+Stan poniższych tabel i pierwszej kolejności integracji: snapshot historyczny z 19.12.2026 po scaleniu PR #21. Aktualizację 22.12.2026 zawiera sekcja „Obowiązująca kolejność — aktualizacja 22.12.2026”; przed każdą integracją odczytaj aktualny HEAD i CI z GitHub.
 
 ## Historyczny snapshot PR-ów fundamentu i zależności — 19.12.2026
 
@@ -46,7 +46,7 @@ Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wsk
 - Render STAGING nadal jest skonfigurowany na gałąź `main` i używa SQLite (`DB_PATH`); nie jest odbiorem migracji PostgreSQL.
 - Render PRODUCTION (`srv-dbrj47t6e07s73bsl96g`) nie był wdrażany; auto-deploy pozostaje wyłączony.
 
-## Kolejność dalszej integracji
+## Historyczna kolejność dalszej integracji — snapshot 19.12.2026
 
 1. #20 — niezależne review i integracja dokumentacji/workflow do `staging`.
 2. #7 — przygotowanie izolacji PostgreSQL dla STAGING, niezależne review, integracja migracji i ręczny odbiór.
@@ -129,7 +129,7 @@ Wszystkie powyższe PR-y mają komentarz wyjaśniający zastąpienie. Ich gałę
 
 ### Obowiązująca kolejność — aktualizacja 22.12.2026
 
-1. #20 — scalony do `staging` 20.12.2026; formalnego review przed merge nie było. Audyt retrospektywny i korekty rejestru/CI są prowadzone w follow-up PR. Niezależna ocena przez drugiego współpracownika pozostaje wymagana.
+1. #20/#25 — etap dokumentacji/governance zamknięty po scaleniu PR #25. Przegląd techniczny wykonał jedyny maintainer; brak niezależnego recenzenta został jawnie zaakceptowany wyłącznie dla zmian dokumentacyjnych/CI. Nie jest to formalne `APPROVE` ani niezależna recenzja. Alert zależności z issue #26 i PostgreSQL `NOT VALIDATED` pozostają osobnymi blokadami wydania.
 2. #7 — świeży PR CI, niezależne review i odbiór migracji na odizolowanym STAGING PostgreSQL.
 3. #23 — świeży PR CI po retargetowaniu, niezależne review oraz testy administratora, Samorządu i ucznia na właściwym STAGING.
 4. Zamknąć blokady SMTP, backup/restore, PWA, domeny/HTTPS, prywatności i odbioru szkoły.
