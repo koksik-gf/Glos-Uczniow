@@ -119,7 +119,7 @@ Nie wykonano zmian w produkcyjnej usłudze, DNS, sekretach, bazie ani planie. Au
 
 | Obszar | Co już jest | Co jeszcze jest wymagane |
 |---|---|---|
-| PR #20 — governance i dokumentacja | Scalony do `staging` 20.12.2026 (merge `b7235c7`); admin bootstrap po merge: success | Formalne review przed merge: 0; retrospektywny audyt techniczny 22.12; nadal potrzebna recenzja przez inną osobę oraz korekta dokumentacji/CI w follow-up PR |
+| PR #20/#25 — governance, dokumentacja i CI | PR #20 scalony do `staging`; follow-up PR #25 przejrzany technicznie przez jedynego maintainer-a i przygotowany do scalenia | Etap zamykany w trybie jednoosobowym: brak drugiego recenzenta udokumentowany i jawnie zaakceptowany; nie jest to niezależne review ani formalne `APPROVE`. Audyt PostgreSQL pozostaje `NOT VALIDATED`, a alert zależności jest śledzony osobno w issue #26 |
 | PR #7 — PostgreSQL | Kod migracji i testy push CI 23/23; bootstrap success | Osobny PostgreSQL STAGING; niezależne review; ręczny odbiór migracji, danych i backup/restore na testowej bazie |
 | PR #23 — Samorząd/PIN/CSP/shutdown | Pełne PR i push CI 38/38; preview Render live | Niezależne review; smoke test admin/Samorząd/uczeń; test granic danych; test na trwałym, odizolowanym stagingu |
 | SMTP / odzyskiwanie PIN-u | Kod, kolejka i testy automatyczne; konfiguracja maila rozpoznawana przez aplikację | Log Render z 19.12 potwierdza `SMTP_AUTH_FAILED` / kod 535; potrzebne prawidłowe dane SMTP ustawione przez upoważnionego właściciela skrzynki i test wiadomości w kontrolowanej skrzynce |
@@ -158,7 +158,7 @@ Snapshot z GitHub z 19.12.2026, sprzed późniejszego zamknięcia części PR-ó
 
 ## 6. Kolejność dalszych działań
 
-1. PR #20 jest już scalony. Brakująca recenzja musi być retrospektywnie wykonana przez innego współpracownika; follow-up PR koryguje status dokumentacji i widoczność pominiętych kontroli CI.
+1. PR #20/#25 — zamknąć etap dokumentacji/governance po scaleniu follow-up PR #25; zastosować udokumentowany wyjątek jednoosobowego maintainer-a, bez przypisywania mu statusu niezależnej recenzji. PostgreSQL `NOT VALIDATED` i issue #26 pozostają oddzielnymi blokadami wydania.
 2. Zatwierdzenie kosztu i utworzenie oddzielnej bazy PostgreSQL STAGING; bez połączenia z bazą produkcyjną.
 3. Integracja/odbiór PR #7 na odizolowanym STAGING; świeży backup i test restore.
 4. Niezależna recenzja PR #23 i test admin/Samorząd/uczeń na trwałym STAGING.
@@ -187,9 +187,13 @@ Snapshot z GitHub z 19.12.2026, sprzed późniejszego zamknięcia części PR-ó
 - Retrospektywny audyt techniczny wszystkich 9 plików został wykonany 22.12.2026 i opisany w [raporcie follow-up](reviews/PR-20-RETROSPECTIVE-REVIEW.md) oraz [komentarzu PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20#issuecomment-7942080090).
 - Audyt potwierdził brak zmian runtime, sekretów, DNS, baz i konfiguracji Render. Wykazał też nieaktualne wpisy o statusie PR #20, nieczytelny zielony status warunkowego workflow oraz brak triggera bootstrap CI dla PR-ów kierowanych do `feat/postgres-backend-migration`.
 - GitHub API potwierdził `protected=false` dla `main` i `staging`; wymagane review nie są obecnie egzekwowane regułami ochrony branchy.
-- Follow-up PR koryguje rejestr i workflow. Formalna retrospektywna akceptacja nadal musi pochodzić od innego współpracownika z uprawnieniami do repozytorium.
+- PR #25 zawiera 5 zmian dokumentacyjnych/CI; pełny diff i zakres bezpieczeństwa przejrzano. PR nie zmienia kodu runtime, manifestu zależności, danych, baz, sekretów, DNS ani konfiguracji Render.
+- Dla PR #25 formalne GitHub reviews: 0; review threads: 0; requested reviewers: 0. Nie wystawiono `APPROVE` i nie deklaruje się niezależnej recenzji.
+- Admin bootstrap PR #25, run `51004636531`: `npm install`, kontrola składni i test bootstrapu zakończone powodzeniem; testy: 1/1. Output instalacji zgłosił 1 podatność wysokiego poziomu w 110 pakietach; szczegół advisory nie wystąpił w logu. Utworzono [issue #26](https://github.com/koksik-gf/Glos-Uczniow/issues/26). To osobna blokada audytu zależności/wydania, nie zmiana wprowadzona przez PR #25.
+- PostgreSQL PR #25, run `51004636547`: readiness guard wykrył brak wymaganych plików wejściowych; krok `NOT RUN` wykonał się i opisał `NOT VALIDATED`; `npm ci`, audit, `npm run check`, `npm test` oraz Docker build zostały skipped. Nie jest to zaliczenie PostgreSQL ani audytu zależności.
+- Repozytorium jest prowadzone przez jednego maintainer-a i nie ma dostępnego drugiego recenzenta. Właściciel repozytorium zaakceptował wyjątek wyłącznie dla tego follow-upu o zakresie dokumentacja/CI, po udokumentowanym przeglądzie technicznym. To nie jest niezależny review, formalne GitHub `APPROVE` ani ogólna zgoda na pomijanie odbioru zmian runtime, auth, uprawnień, migracji lub produkcji.
 
-**Decyzja:** część techniczna i dokumentacyjna PR #20 jest scalona, a audyt retrospektywny wykonany. Warunek „niezależne review” pozostaje częściowy do czasu rzeczywistej recenzji przez drugą osobę. Nie oznaczać jako 100% ani nie przypisywać tej recenzji asystentowi.
+**Decyzja:** PR #20 i jego follow-up PR #25 mogą zostać operacyjnie zamknięte po scaleniu PR #25. Wykonano i zapisano przegląd techniczny przez jedynego maintainer-a; brak niezależnego review został jawnie zaakceptowany jako wyjątek dla zmian wyłącznie dokumentacyjnych/CI. Nie twierdzić, że odbyło się niezależne review lub formalne `APPROVE`. Issue #26 (1 podatność high) oraz `NOT VALIDATED` dla PostgreSQL pozostają otwartymi, oddzielnymi blokadami przed odbiorem wydania.
 
 ## 9. Historyczny snapshot kanonicznego stanu wydania i PR-ów — 19.12.2026
 
