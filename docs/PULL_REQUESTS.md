@@ -127,9 +127,9 @@ Wszystkie powyższe PR-y mają komentarz wyjaśniający zastąpienie. Ich gałę
 - #23, HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`: PR workflow `50525685441` — success; raport integracji wskazuje 38/38 testów, 0 skipped, audit bez wykrytych podatności i Docker build success. Wynik pochodzi z tego HEAD; po retargetowaniu base wymagany jest świeży PR CI dla aktualnego base przed merge.
 - PR #20 i #23 nie mają jeszcze formalnych recenzji ani wątków review według ostatniego odczytu GitHub.
 
-### Obowiązująca kolejność
+### Obowiązująca kolejność — aktualizacja 22.12.2026
 
-1. #20 — niezależne review; następnie merge dokumentacji/workflow do `staging`, jeśli reviewer zatwierdzi treść, a CI po merge jest prawidłowe.
+1. #20 — scalony do `staging` 20.12.2026; formalnego review przed merge nie było. Audyt retrospektywny i korekty rejestru/CI są prowadzone w follow-up PR. Niezależna ocena przez drugiego współpracownika pozostaje wymagana.
 2. #7 — świeży PR CI, niezależne review i odbiór migracji na odizolowanym STAGING PostgreSQL.
 3. #23 — świeży PR CI po retargetowaniu, niezależne review oraz testy administratora, Samorządu i ucznia na właściwym STAGING.
 4. Zamknąć blokady SMTP, backup/restore, PWA, domeny/HTTPS, prywatności i odbioru szkoły.
