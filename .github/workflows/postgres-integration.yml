@@ -52,9 +52,17 @@ jobs:
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Pomiń testy PostgreSQL, jeśli brakuje plików w sprawdzanej rewizji
+      - name: NOT RUN — PostgreSQL integration prerequisites are missing
         if: steps.postgres-readiness.outputs.ready != 'true'
-        run: echo "Brak package-lock.json lub tests/postgres.integration.test.js w sprawdzanej rewizji (commit albo merge ref PR) — integracja PostgreSQL nie jest uruchamiana dla tego zestawu plików."
+        run: |
+          echo "Brak package-lock.json lub tests/postgres.integration.test.js w sprawdzanej rewizji (commit albo merge ref PR) — integracja PostgreSQL nie jest uruchamiana dla tego zestawu plików."
+          {
+            echo "## PostgreSQL integration — NOT RUN"
+            echo ""
+            echo "**Status: NOT VALIDATED.** This workflow did not run dependency installation, audit, project checks, PostgreSQL tests, or Docker build because the checked revision does not contain both required readiness files."
+            echo ""
+            echo "Do not interpret the overall workflow success as a passing PostgreSQL integration test."
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Zainstaluj zależności
         if: steps.postgres-readiness.outputs.ready == 'true'
         run: npm ci
