@@ -43,6 +43,30 @@ Zielony status PostgreSQL workflow nie oznacza, że testy PostgreSQL lub audit s
 - Uruchamianie testu bootstrapu dla stacked PR-ów do gałęzi funkcjonalnych.
 - Zachowanie historii wcześniejszych snapshotów jako historii; nie przepisano historii Git i nie dotknięto produkcji.
 
+## Przegląd follow-up PR #25 — 22.12.2026
+
+Zakres PR #25: 5 plików, 79 additions / 22 deletions; wyłącznie dwa workflow GitHub Actions i trzy pliki dokumentacji.
+
+- `.github/workflows/admin-bootstrap-test.yml`: rozszerzono trigger dla PR/push o gałęzie funkcjonalne używane jako base dla stacked PR; uprawnienia pozostają ograniczone do `contents: read`.
+- `.github/workflows/postgres-integration.yml`: warunkowe pominięcie testów ma jawny krok `NOT RUN` oraz wpis `NOT VALIDATED` w GitHub Step Summary. Nie zmieniono warunku uruchamiania właściwych testów.
+- `docs/PROJECT_STATUS.md` i `docs/PULL_REQUESTS.md`: status PR #20 i bieżąca kolejność są korygowane; historyczne snapshoty pozostają rozpoznawalne jako historia.
+- Nowy raport audytu opisuje ograniczenia i dowody. Brak zmian aplikacji, manifestu zależności, danych, baz, sekretów, DNS, Render lub produkcyjnego deployu.
+- GitHub metadata: PR #25 jest autorstwa `koksik-gf`; formal reviews: 0; review threads: 0; brak zgłoszonych reviewerów.
+
+### Wyniki CI PR #25 — HEAD `d1edb67bb951b6cea5b7b7696c38d1aac94b5263`
+
+- Admin bootstrap run `51004636531`: workflow/job `success`; `npm install` zakończone, `node --check server.js` i test bootstrapu przeszły; testy 1/1. Instalacja zgłosiła 1 podatność high w 110 pakietach. Log nie identyfikuje advisory/pakietu. Utworzono [issue #26](https://github.com/koksik-gf/Glos-Uczniow/issues/26), bez zgadywania ani automatycznego wymuszania aktualizacji zależności.
+- PostgreSQL run `51004636547`: readiness guard ustawił `ready=false`; jawny krok `NOT RUN` wykonał się, a job summary oznacza wynik `NOT VALIDATED`. `npm ci`, raport/audit, blokada high, `npm run check`, `npm test` i Docker build zostały skipped. Ogólny `success` workflow nie jest wynikiem pozytywnego testu PostgreSQL.
+- Nie wykonano testów na bazie produkcyjnej ani jakichkolwiek zmian Render.
+
+## Wyjątek jednoosobowego utrzymania
+
+Repozytorium jest obecnie prowadzone przez jednego maintainer-a `koksik-gf`; nie ma dostępnego drugiego współpracownika z uprawnieniami do review. Właściciel repozytorium zdecydował, że PR #25 — ze względu na ograniczony zakres dokumentacja/CI i brak zmian runtime/infra/sekretów/danych — może zostać scalony po udokumentowanym przeglądzie technicznym wykonanym przez asystenta w kontekście połączenia właściciela.
+
+To jest **przegląd jednoosobowy i akceptacja ryzyka przez właściciela**, a nie niezależne review, nie formalny GitHub `APPROVE` i nie potwierdzenie przez drugą osobę. Nie wolno przedstawiać go inaczej.
+
+Wyjątek nie jest automatycznie rozszerzony na PR-y zmieniające uwierzytelnianie, role/uprawnienia, migracje bazy, obsługę sekretów, kod runtime lub infrastrukturę produkcyjną. Takie zmiany nadal wymagają pełnego zestawu testów dla dokładnego HEAD, odbioru na odizolowanym stagingu, świeżego backup/restore tam, gdzie dotyczy danych, oraz osobnej, jawnej akceptacji ryzyka i wymagań szkoły.
+
 ## Decyzja
 
-Techniczny audyt retrospektywny wykonano i udokumentowano. Follow-up wymaga zwykłego review PR przez **inną osobę z uprawnieniami do repozytorium** przed scaleniem. Nie oznaczać etapu niezależnego review jako ukończonego, dopóki taka osoba nie dokona oceny.
+Przegląd PR #25 nie wykazał blokującego problemu **w samym zakresie dokumentacja/CI**. Po zapisaniu wyjątku jednoosobowego, udokumentowaniu issue #26 i zachowaniu `NOT VALIDATED` dla PostgreSQL, właściciel repozytorium zezwolił na scalenie PR #25 do `staging`. Etap PR #20/#25 zostaje zamknięty operacyjnie po potwierdzonym merge. Nie oznacza to ukończenia audytu zależności, testów PostgreSQL ani gotowości aplikacji do produkcyjnego wydania.
