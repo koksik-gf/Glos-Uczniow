@@ -45,7 +45,7 @@ Zielony status PostgreSQL workflow nie oznacza, że testy PostgreSQL lub audit s
 
 ## Przegląd follow-up PR #25 — 22.12.2026
 
-Zakres PR #25: 5 plików, 79 additions / 22 deletions; wyłącznie dwa workflow GitHub Actions i trzy pliki dokumentacji.
+Zakres PR #25: 5 plików, 110 additions / 25 deletions na etapie przeglądu końcowego; wyłącznie dwa workflow GitHub Actions i trzy pliki dokumentacji.
 
 - `.github/workflows/admin-bootstrap-test.yml`: rozszerzono trigger dla PR/push o gałęzie funkcjonalne używane jako base dla stacked PR; uprawnienia pozostają ograniczone do `contents: read`.
 - `.github/workflows/postgres-integration.yml`: warunkowe pominięcie testów ma jawny krok `NOT RUN` oraz wpis `NOT VALIDATED` w GitHub Step Summary. Nie zmieniono warunku uruchamiania właściwych testów.
