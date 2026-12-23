@@ -18,7 +18,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Instaluj zależności
-        run: npm install
-      - name: Sprawdź składnię serwera i test bootstrapu
-        run: node --check server.js && node --test tests/admin-bootstrap.integration.test.js
+      - name: Zainstaluj zależności z lockfile
+        run: npm ci
+      - name: Zablokuj podatności wysokiego poziomu
+        run: npm audit --audit-level=high
+      - name: Podstawowe kontrole projektu
+        run: npm run check
+      - name: Test integracyjny bootstrapu administratora
+        run: node --test tests/admin-bootstrap.integration.test.js
