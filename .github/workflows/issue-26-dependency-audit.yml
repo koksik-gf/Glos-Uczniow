@@ -18,10 +18,10 @@ jobs:
         include:
           - label: historical-pr25-d1edb67
             ref: d1edb67bb951b6cea5b7b7696c38d1aac94b5263
-            install_command: npm install --package-lock=false
+            install_command: npm install
           - label: current-staging
             ref: staging
-            install_command: npm install --package-lock=false
+            install_command: npm install
           - label: pr7-feature
             ref: feat/postgres-backend-migration
             install_command: npm ci
@@ -46,7 +46,11 @@ jobs:
           const fs = require('node:fs');
           const { spawnSync } = require('node:child_process');
           const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
-          const metadata = report.metadata?.vulnerabilities ?? {};
+          if (report.error || !report.metadata?.vulnerabilities) {
+            console.error(JSON.stringify({ auditError: report.error ?? 'npm audit JSON is missing vulnerability metadata' }, null, 2));
+            process.exit(2);
+          }
+          const metadata = report.metadata.vulnerabilities;
           const entries = Object.entries(report.vulnerabilities ?? {});
           const lines = [
             '## Dependency audit — ' + process.env.AUDIT_LABEL,
