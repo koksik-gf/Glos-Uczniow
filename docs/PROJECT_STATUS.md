@@ -4,6 +4,23 @@
 **Repozytorium:** `koksik-gf/Glos-Uczniow`  
 **Ten dokument jest nadrzędnym, aktualnym rejestrem wykonanych prac, dowodów i otwartych blokad.** Starsze snapshoty w dokumentach operacyjnych należy traktować jako historię; przy rozbieżności pierwszeństwo ma ten plik i najnowszy stan odczytany w GitHub/Render.
 
+## Decyzja właściciela: płatny PostgreSQL jest główną bazą projektu (23.12.2026)
+
+<badge>ACCEPTED — ETAP WYBORU I ZAPEWNIENIA GŁÓWNEJ BAZY ZAMKNIĘTY</badge>
+
+Właściciel projektu potwierdził, że istniejący, opłacany serwer Render PostgreSQL w workspace `My Workspace` jest od początku wykupionym, docelowym i głównym serwerem bazy danych Głosu Uczniów — nie jest zasobem tymczasowym ani rezerwą do zastąpienia kolejną instancją.
+
+- Główna baza: Render Postgres `dpg-dbrj0mtbedkc73dopnk0-a`, nazwa DB `glos_uczniow`, PostgreSQL 16, Frankfurt, plan `0.1c-256mb`, dysk 1 GB, status `available`.
+- Główna usługa aplikacji dla uczniów: Render Service `srv-dbrj47t6e07s73bsl96g`, domena `https://xn--gos-uczniw-obb35g.pl/`.
+- **Nie tworzyć ani nie kupować drugiej płatnej, trwałej instancji PostgreSQL STAGING.** Etap „zapewnienie trwałego PostgreSQL dla głównego środowiska projektu” jest zamknięty, ponieważ wymagany serwer już istnieje i jest opłacany.
+- Usługa i baza PR #7 (`srv-dcjtboeq1p3s738aio1g` oraz `dpg-dcjsv3dbedkc738pgnvg-a`) pozostają wyłącznie tymczasowym środowiskiem testowym na danych syntetycznych. Nie są główną bazą i nie uzyskują prawa do danych uczniów.
+- Głównej bazy nie wolno używać do testów destrukcyjnych, resetów, eksperymentalnych migracji ani testów preview. Testy automatyczne korzystają z odizolowanego PostgreSQL CI; testy Render PR #7 korzystają z dedykowanej bazy syntetycznej.
+- W tym audycie nie odczytywano wartości `DATABASE_URL` ani nie zmieniano sieci, sekretów, schematu, danych ani wdrożenia. Samo potwierdzenie roli instancji nie jest technicznym dowodem aktualnego mapowania runtime `DATABASE_URL`; to odrębna kontrola konfiguracji i nie blokuje zamknięcia etapu wyboru głównego serwera.
+
+**Zakres zamknięcia:** zamknięty jest wybór i zapewnienie głównego, trwałego serwera PostgreSQL. **Nie są** przez to zamknięte: niezależne review PR #7, ręczny odbiór aplikacji, świeży eksport backupu i faktyczne odtworzenie kopii.
+
+Decyzja ta ma pierwszeństwo przed starszymi snapshotami w tym pliku i dokumentach środowisk, które wymagały zakupu osobnej trwałej bazy stagingowej. Szczegóły: [ADR-001](decisions/ADR-001-PRIMARY-RENDER-POSTGRES.md).
+
 ## 1. Najważniejsza decyzja o środowiskach
 
 Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96g` i domena `https://xn--gos-uczniw-obb35g.pl/`. Nie utożsamiać jej z nazwą techniczną/slugiem `glos-uczniow-staging` ani z innymi usługami.
@@ -14,10 +31,12 @@ Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96
 | Legacy/demo STAGING | `srv-dbdn91mq1p3s739708u0` | `https://glos-uczniow-slo7-demo.onrender.com`; branch `main` | Stara usługa testowa Free + SQLite; nie jest odbiorem migracji PostgreSQL |
 | Preview PR #23 | `srv-dcjd2v8u01pc73c26ck0` | `https://glos-uczniow-pr23-preview.onrender.com`; branch `integrate/council-permissions-pin-recovery-2026-12-19` | `LIVE`; Free + SQLite; wyłącznie testy syntetyczne/UI; nie jest trwałym STAGING |
 | **Tymczasowa usługa testowa PR #7** | `srv-dcjtboeq1p3s738aio1g` | `https://glos-uczniow-pr7-staging-app-5fzp.onrender.com`; branch `feat/postgres-backend-migration` | `LIVE`; Free; Frankfurt; auto-deploy OFF; health path `/api/health`; wyłącznie syntetyczny odbiór |
-| **PRODUCTION PostgreSQL** | `dpg-dbrj0mtbedkc73dopnk0-a` | DB `glos_uczniow`; Frankfurt; PostgreSQL 16 | `available`; plan `0.1c-256mb`; dysk 1 GB; traktowana jako PRODUKCJA |
+| **GŁÓWNA / PRODUCTION PostgreSQL — opłacona baza projektu** | `dpg-dbrj0mtbedkc73dopnk0-a` | DB `glos_uczniow`; `My Workspace`; Frankfurt; PostgreSQL 16 | `available`; plan `0.1c-256mb`; dysk 1 GB; główna i trwała baza projektu wg decyzji właściciela |
 | **Tymczasowy PostgreSQL PR #7** | `dpg-dcjsv3dbedkc738pgnvg-a` | DB `glos_uczniow_pr7_staging_test`; Frankfurt; PostgreSQL 16 | `available`; Free; wygasa `2027-01-19`; brak backupów; tylko dane syntetyczne |
 
-**Twarda zasada:** nie podłączać legacy/demo STAGING ani preview PR #23 do jedynej bazy PostgreSQL. Nie wykonywać migracji, resetu ani testów destrukcyjnych na bazie produkcyjnej. Nie kopiować prawdziwych danych uczniów do preview lub STAGING.
+**Twarda zasada:** nie podłączać legacy/demo STAGING ani preview PR #23 do głównej bazy PostgreSQL. Nie wykonywać migracji, resetu ani testów destrukcyjnych na głównej bazie. Nie kopiować prawdziwych danych uczniów do preview lub tymczasowego środowiska PR #7.
+
+**Decyzja właściciela:** osobna, płatna i trwała instancja STAGING PostgreSQL nie jest wymagana i nie będzie kupowana. Istniejący opłacany PostgreSQL jest głównym zasobem projektu; testy pozostają odizolowane.
 
 ### Stan głównej usługi PRODUCTION
 
@@ -142,8 +161,8 @@ Nie wykonano zmian w produkcyjnej usłudze, DNS, sekretach, bazie ani planie. Au
 | Obszar | Co już jest | Co jeszcze jest wymagane |
 |---|---|---|
 | PR #20/#25 — governance, dokumentacja i CI | PR #20 scalony 20.12.2026; PR #25 scalony 22.12.2026 (`7cbd622`). PR #25 przeszedł techniczny przegląd jedynego maintainer-a | Brak niezależnego review i formalnego `APPROVE` jest jawny; Issue #26 i PostgreSQL `NOT VALIDATED` pozostały osobnymi blokadami wydania |
-| PR #7 — PostgreSQL | Migracja backendu, transakcje, testy PostgreSQL/SQLite, backup/restore i testowa usługa Render | Niezależne review, pełne CI dla aktualnego SHA, odbiór testowego Render, backup/restore i zamknięcie pozostałych blokad wydania |
-| PR #23 — Samorząd/PIN/CSP/shutdown | Pełne PR i push CI 38/38; preview Render live | Niezależne review; smoke test admin/Samorząd/uczeń; test granic danych; test na trwałym, odizolowanym stagingu |
+| PR #7 — PostgreSQL | Migracja backendu, transakcje, testy PostgreSQL/SQLite, backup/restore i testowa usługa Render | Niezależne review, ręczny smoke test środowiska syntetycznego, świeży backup i odtworzenie. Osobna płatna baza STAGING nie jest wymagana decyzją właściciela (ADR-001) |
+| PR #23 — Samorząd/PIN/CSP/shutdown | Pełne PR i push CI 38/38; preview Render live | Niezależne review; smoke test admin/Samorząd/uczeń i test granic danych na koncie syntetycznym; bez łączenia preview z główną bazą |
 | SMTP / odzyskiwanie PIN-u | Kod, kolejka i testy automatyczne; konfiguracja maila rozpoznawana przez aplikację | Log Render z 19.12 potwierdza `SMTP_AUTH_FAILED` / kod 535; potrzebne prawidłowe dane SMTP ustawione przez upoważnionego właściciela skrzynki i test wiadomości w kontrolowanej skrzynce |
 | Domena i HTTPS | Log ostatniego deployu Render wskazuje domenę punycode jako primary URL; usługa ma health path | Samodzielny test strony i `/api/health` z przeglądarki; zapisany status HTTPS/certyfikatu oraz hosta |
 | Backup/restore | Skrypty i testy zabezpieczeń narzędzi backup/restore są w kodzie; istnieje historyczny test lokalny z listopada | Świeży backup produkcyjny i test odtworzenia na oddzielnej, pustej bazie; weryfikacja retencji i okna odtworzenia |
@@ -181,9 +200,9 @@ Snapshot z GitHub z 19.12.2026, sprzed późniejszego zamknięcia części PR-ó
 ## 6. Kolejność dalszych działań
 
 1. PR #20/#25 — etap dokumentacji/governance jest scalony do `staging`; nie wymaga dalszej integracji. Brak niezależnego review dla tego ograniczonego zakresu dokumentacja/CI pozostaje jawnie udokumentowany. Issue #26 i odbiór PostgreSQL pozostają osobnymi blokadami wydania.
-2. Zatwierdzenie kosztu i utworzenie oddzielnej bazy PostgreSQL STAGING; bez połączenia z bazą produkcyjną.
-3. Integracja/odbiór PR #7 na odizolowanym STAGING; świeży backup i test restore.
-4. Niezależna recenzja PR #23 i test admin/Samorząd/uczeń na trwałym STAGING.
+2. Główna baza PostgreSQL: etap wyboru i zapewnienia serwera zamknięty — używać istniejącej, opłacanej instancji `dpg-dbrj0mtbedkc73dopnk0-a`; nie tworzyć drugiej płatnej bazy STAGING (ADR-001).
+3. Integracja/odbiór PR #7: niezależne review, CI dla dokładnego SHA i ręczny test na oddzielnym środowisku testowym z danymi syntetycznymi; nigdy na głównej bazie.
+4. Niezależna recenzja PR #23 i test admin/Samorząd/uczeń na środowisku syntetycznym; nie wymaga to osobnej płatnej bazy STAGING.
 5. Naprawa SMTP przez upoważnionego właściciela skrzynki i potwierdzony E2E odzyskiwania PIN-u.
 6. Ręczny smoke test domeny głównej, HTTPS, `/api/health` i modułów PWA na telefonie.
 7. Zatwierdzenie przez szkołę/IOD ostatecznej polityki prywatności, retencji, ról i procesu incydentów.
@@ -417,7 +436,7 @@ Ten wpis jest najnowszym stanem operacyjnym i zastępuje wcześniejsze wzmianki,
 ### Aktualne blokady
 
 - PR #7: Open / Draft / Unmerged; niezależne recenzje: 0; wątki review: 0. Review musi pochodzić od innego uprawnionego recenzenta niż autor PR.
-- Trwały, odizolowany STAGING PostgreSQL: nadal otwarty. Tymczasowa baza Free PR #7 nie zastępuje trwałego środowiska; wybór właściwego workspace Render i zatwierdzenie kosztu płatnej bazy są wymagane.
+- Osobna trwała baza STAGING PostgreSQL: **ZAMKNIĘTE / NIE DOTYCZY** zgodnie z decyzją właściciela i ADR-001. Istniejący płatny PostgreSQL w `My Workspace` jest główną bazą projektu; nie kupować kolejnej instancji. Tymczasowa baza Free PR #7 pozostaje wyłącznie środowiskiem syntetycznych testów.
 - Świeży backup/restore: nadal otwarty. Skrypty logicznego backupu i bezpiecznego restore są w repozytorium i mają testy guardów, ale nowego eksportu i rzeczywistego restore nie wykonano.
 - Produkcja i jej baza pozostają nienaruszone; nie wykonano deployu.
 

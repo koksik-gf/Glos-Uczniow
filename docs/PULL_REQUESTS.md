@@ -1,3 +1,5 @@
+> **Decyzja infrastrukturalna właściciela (23.12.2026):** główną i trwałą bazą projektu jest już opłacony Render PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a` w `My Workspace`. Nie tworzyć drugiej płatnej bazy STAGING. Etap wyboru i zapewnienia głównego PostgreSQL jest **ZAMKNIĘTY**; testy PR pozostają odizolowane i syntetyczne. [ADR-001](decisions/ADR-001-PRIMARY-RENDER-POSTGRES.md).
+
 > **Bieżący rejestr stanu projektu i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md). Sekcje oznaczone datą 19.12.2026 są snapshotami historycznymi. Aktualny stan PR #20/#25, wyjątek jednoosobowego maintainer-a i wyniki CI opisuje sekcja 8 rejestru projektu. Bieżący HEAD i checks zawsze weryfikuj bezpośrednio w GitHub.
 
 # Rejestr i kolejność Pull Requestów
@@ -190,4 +192,9 @@ Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ 
 - [Issue #26](https://github.com/koksik-gf/Glos-Uczniow/issues/26) — **CLOSED / completed** po scaleniu PR [#30](https://github.com/koksik-gf/Glos-Uczniow/pull/30) do `staging`; Nodemailer 10.5.0, lockfile v3, `npm ci`, audit 0; staging CI: [51424239580](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424239580), [51424239733](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424239733). PostgreSQL integration na staging jest jawnie `NOT RUN / NOT VALIDATED`, a nie zaliczona.
 - PR #7 zawiera implementację graceful shutdown SIGTERM/SIGINT, worker drain i testy. Dokładny push CI [51424328214](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424328214): 27/27 testów, audit 0, check i Docker build success; bootstrap [51424328212](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424328212): 1/1.
 - PR #7 pozostaje Open / Draft / Unmerged. Niezależne review nie jest dostępne od autora PR i nadal wymaga innego uprawnionego recenzenta.
-- Trwały STAGING PostgreSQL i świeży backup/restore pozostają otwarte. Nie wykonano działań na produkcyjnej usłudze ani bazie.
+- Osobna trwała baza STAGING PostgreSQL: **zamknięte / nie wymaga realizacji** zgodnie z decyzją właściciela i ADR-001; istniejący opłacany PostgreSQL jest główną bazą projektu. Świeży backup/restore nadal pozostaje otwarty. Nie wykonano działań na produkcyjnej usłudze ani bazie.
+
+
+## Decyzja właściciela — główny Render PostgreSQL (23.12.2026)
+
+Właściciel potwierdził, że instancja `dpg-dbrj0mtbedkc73dopnk0-a` jest od początku wykupionym i opłacanym głównym serwerem PostgreSQL dla strony Głos Uczniów, a nie tymczasowym stagingiem. Nie ma potrzeby kupowania drugiej trwałej bazy. Ta decyzja zamyka wyłącznie etap zapewnienia głównego serwera; niezależne review PR #7, ręczny odbiór, backup i restore pozostają osobnymi zadaniami. Testowa baza PR #7 ma nadal wyłącznie charakter syntetyczny. Szczegóły i granice bezpieczeństwa: [ADR-001](decisions/ADR-001-PRIMARY-RENDER-POSTGRES.md).

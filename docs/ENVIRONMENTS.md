@@ -1,3 +1,5 @@
+> **Decyzja właściciela z 23.12.2026 — wiążąca:** istniejący, opłacany Render PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a` (`glos_uczniow`, PostgreSQL 16, Frankfurt, `My Workspace`) jest główną, trwałą bazą Głosu Uczniów. Nie tworzyć ani nie kupować osobnej płatnej instancji stagingowej. Wymóg zapewnienia trwałego głównego PostgreSQL jest **ZAMKNIĘTY**; osobna trwała baza STAGING jest **NIE WYMAGANA** w przyjętym modelu. Testy mają pozostać odizolowane i syntetyczne. Szczegóły: [ADR-001](decisions/ADR-001-PRIMARY-RENDER-POSTGRES.md) oraz [kanoniczny rejestr](PROJECT_STATUS.md).
+
 > **Aktualny stan usług Render:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md), sekcja 1. Ten rejestr jest nadrzędny wobec wcześniejszych snapshotów w tym dokumencie. Aktualizacja 20.12.2026: PR #7 ma osobną, tymczasową usługę Free + PostgreSQL 16 dla danych syntetycznych; nie jest to produkcja ani trwały STAGING. Samodzielny test HTTP/HTTPS domeny produkcyjnej nadal należy wykonać i zapisać.
 
 # Środowiska Render — Głos Uczniów SLO7
@@ -60,7 +62,7 @@
 
 W workspace znaleziono dwie instancje:
 
-- **PRODUCTION:** ID `dpg-dbrj0mtbedkc73dopnk0-a`, DB `glos_uczniow`; PostgreSQL 16, Frankfurt, `available`, plan `0.1c-256mb`, dysk 1 GB.
+- **GŁÓWNA / PRODUCTION (opłacana przez właściciela):** ID `dpg-dbrj0mtbedkc73dopnk0-a`, DB `glos_uczniow`; PostgreSQL 16, `My Workspace`, Frankfurt, `available`, plan `0.1c-256mb`, dysk 1 GB. To główna i trwała baza projektu — nie staging ani zasób tymczasowy.
 - **Tymczasowy PR #7:** ID `dpg-dcjsv3dbedkc738pgnvg-a`, DB `glos_uczniow_pr7_staging_test`; PostgreSQL 16, Frankfurt, `available`, plan Free, expires `2027-01-19`; brak backupów.
 - Zewnętrzne allowlisty pozostają puste; brak read replicas i High Availability.
 
@@ -73,14 +75,14 @@ Oddzielna baza do syntetycznych testów PR #7 istnieje, ale nie jest trwałym ST
 - Nie wykonano nowego odtworzenia świeżej kopii na odizolowanej bazie testowej.
 - Nie potwierdzono dostarczenia wiadomości SMTP do kontrolowanej skrzynki.
 - Nie wykonano manualnego testu Android/iPhone/PWA na aktualnym kandydacie.
-- Nie wykonano odbioru migracji PostgreSQL i uprawnień na rzeczywistym STAGING.
+- Nie wykonano pełnego ręcznego odbioru aplikacji i ról na dodatkowej, trwałej bazie STAGING. Właściciel zdecydował jednak, że taka osobna baza nie jest wymagana; etap wyboru i zapewnienia głównego, trwałego PostgreSQL jest zamknięty (ADR-001). Ręczny odbiór na syntetycznym środowisku testowym pozostaje osobnym zadaniem.
 
 Historyczny lokalny test odtworzenia archiwum z 21.11.2026, zakończony 19/19 tabelami, nie jest dowodem wykonania świeżej kopii ani aktualnego testu odtworzenia.
 
 ## Warunki przed dalszą konfiguracją
 
 1. Wykonać zewnętrzny test HTTPS domeny `xn--gos-uczniw-obb35g.pl` oraz `GET /api/health`; log Render wskazuje tę domenę jako primary URL, ale to nie zastępuje niezależnego testu hosta i certyfikatu.
-2. Przed właściwym wydaniem zastąpić tymczasową bazę Free trwałym, odizolowanym STAGING PostgreSQL po zatwierdzeniu kosztu i planu; obecna baza testowa wygasa `2027-01-19` i nie ma backupów.
+2. Nie tworzyć nowej płatnej bazy STAGING: istniejący PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a` jest główną, opłacaną bazą projektu (ADR-001). Tymczasową bazę Free PR #7 zachować wyłącznie do syntetycznych testów do czasu jej wygaśnięcia `2027-01-19`; nie przechowywać w niej danych uczniów.
 3. Potwierdzić mapowanie produkcyjnego `DATABASE_URL` bez odczytywania ani publikowania jego wartości.
 4. Przełączyć starą usługę STAGING na zaakceptowaną gałąź PostgreSQL dopiero po niezależnym review, smoke testach i zatwierdzeniu ścieżki wycofania.
 5. Naprawić SMTP i przetestować odzyskiwanie PIN-u na fikcyjnym koncie oraz kontrolowanej skrzynce.
