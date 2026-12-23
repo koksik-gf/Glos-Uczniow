@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const { createBrevoMailer } = require('./lib/brevo-mailer');
 const db = require('./db');
+const { registerGracefulShutdown } = require('./lib/graceful-shutdown');
 const { isValidEventDateTime } = require('./lib/event-validation');
 
 // Use bcryptjs' asynchronous APIs for request-time work so a cohort of students
@@ -305,12 +306,27 @@ async function claimRecoveryMailJob(now = Math.floor(Date.now() / 1000)) {
   }).immediate();
 }
 let recoveryMailWorkerBusy = false;
+let recoveryMailWorkerStopping = false;
+let recoveryWorkerTimer = null;
+
+async function waitForRecoveryMailWorker() {
+  const timeoutMs = 20000;
+  const deadline = Date.now() + timeoutMs;
+  while (recoveryMailWorkerBusy) {
+    if (Date.now() >= deadline) {
+      throw new Error('Recovery mail worker did not drain before shutdown deadline.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmail(message)) {
-  if (!recoveryConfigured() || recoveryMailWorkerBusy) return;
+  if (!recoveryConfigured() || recoveryMailWorkerBusy || recoveryMailWorkerStopping) return;
   recoveryMailWorkerBusy = true;
   try {
     const batchSize = Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5));
     for (let index = 0; index < batchSize; index += 1) {
+      if (recoveryMailWorkerStopping) break;
       const job = await claimRecoveryMailJob();
       if (!job) break;
       let rawToken = null;
@@ -1118,9 +1134,21 @@ async function startServer() {
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(process.env.NODE_ENV === 'production' ? `Głos Uczniów nasłuchuje na porcie ${PORT}.` : `Głos Uczniów działa na http://localhost:${PORT}`);
   });
+  await new Promise((resolve, reject) => {
+    const onListening = () => {
+      server.removeListener('error', onError);
+      resolve();
+    };
+    const onError = (err) => {
+      server.removeListener('listening', onListening);
+      reject(err);
+    };
+    server.once('listening', onListening);
+    server.once('error', onError);
+  });
   if (recoveryConfigured()) {
     setImmediate(() => processRecoveryMailQueue());
-    const recoveryWorkerTimer = setInterval(() => processRecoveryMailQueue(), 2000);
+    recoveryWorkerTimer = setInterval(() => processRecoveryMailQueue(), 2000);
     recoveryWorkerTimer.unref?.();
     console.info('[recovery.queue] worker started; batch size ' + Math.max(1, Math.min(10, Number(process.env.RECOVERY_MAIL_BATCH_SIZE) || 5)));
   }
@@ -1128,7 +1156,25 @@ async function startServer() {
 }
 
 if (require.main === module) {
-  startServer().catch(async (err) => {
+  startServer().then((server) => {
+    registerGracefulShutdown({
+      server,
+      stopBackgroundWork: () => {
+        recoveryMailWorkerStopping = true;
+        if (recoveryWorkerTimer) {
+          clearInterval(recoveryWorkerTimer);
+          recoveryWorkerTimer = null;
+        }
+      },
+      waitForBackgroundWork: waitForRecoveryMailWorker,
+      closeMailTransport: () => {
+        if (mailer && typeof mailer.close === 'function') mailer.close();
+      },
+      closeDatabase: () => db.close(),
+      timeoutMs: Math.max(1000, Math.min(30000, Number(process.env.SHUTDOWN_TIMEOUT_MS) || 25000)),
+      logger: console,
+    });
+  }).catch(async (err) => {
     console.error('[startup] Nie udało się uruchomić aplikacji:', err.message);
     await db.close().catch(() => {});
     process.exit(1);
