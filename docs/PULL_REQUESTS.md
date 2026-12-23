@@ -1,8 +1,8 @@
-> **Bieżący rejestr stanu projektu i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md). Sekcja 5 poniżej jest snapshotem historycznym z 19.12.2026; aktualny stan review PR #20 opisano w sekcji 8 rejestru projektu. Bieżący HEAD i checks zawsze weryfikuj bezpośrednio w GitHub.
+> **Bieżący rejestr stanu projektu i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md). Sekcje oznaczone datą 19.12.2026 są snapshotami historycznymi. Aktualny stan PR #20/#25, wyjątek jednoosobowego maintainer-a i wyniki CI opisuje sekcja 8 rejestru projektu. Bieżący HEAD i checks zawsze weryfikuj bezpośrednio w GitHub.
 
 # Rejestr i kolejność Pull Requestów
 
-Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wskazanego HEAD; przed kolejną integracją należy je odczytać ponownie z GitHub.
+Stan poniższych tabel i pierwszej kolejności integracji: snapshot historyczny z 19.12.2026 po scaleniu PR #21. Aktualizację 22.12.2026 zawiera sekcja „Obowiązująca kolejność — aktualizacja 22.12.2026”; przed każdą integracją odczytaj aktualny HEAD i CI z GitHub.
 
 ## Historyczny snapshot PR-ów fundamentu i zależności — 19.12.2026
 
@@ -46,7 +46,7 @@ Stan audytu: 19.12.2026 po scaleniu PR #21. Statusy PR i CI odnoszą się do wsk
 - Render STAGING nadal jest skonfigurowany na gałąź `main` i używa SQLite (`DB_PATH`); nie jest odbiorem migracji PostgreSQL.
 - Render PRODUCTION (`srv-dbrj47t6e07s73bsl96g`) nie był wdrażany; auto-deploy pozostaje wyłączony.
 
-## Kolejność dalszej integracji
+## Historyczna kolejność dalszej integracji — snapshot 19.12.2026
 
 1. #20 — niezależne review i integracja dokumentacji/workflow do `staging`.
 2. #7 — przygotowanie izolacji PostgreSQL dla STAGING, niezależne review, integracja migracji i ręczny odbiór.
@@ -127,9 +127,9 @@ Wszystkie powyższe PR-y mają komentarz wyjaśniający zastąpienie. Ich gałę
 - #23, HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919`: PR workflow `50525685441` — success; raport integracji wskazuje 38/38 testów, 0 skipped, audit bez wykrytych podatności i Docker build success. Wynik pochodzi z tego HEAD; po retargetowaniu base wymagany jest świeży PR CI dla aktualnego base przed merge.
 - PR #20 i #23 nie mają jeszcze formalnych recenzji ani wątków review według ostatniego odczytu GitHub.
 
-### Obowiązująca kolejność
+### Obowiązująca kolejność — aktualizacja 22.12.2026
 
-1. #20 — niezależne review; następnie merge dokumentacji/workflow do `staging`, jeśli reviewer zatwierdzi treść, a CI po merge jest prawidłowe.
+1. #20/#25 — etap dokumentacji/governance zamknięty po scaleniu PR #25. Przegląd techniczny wykonał jedyny maintainer; brak niezależnego recenzenta został jawnie zaakceptowany wyłącznie dla zmian dokumentacyjnych/CI. Nie jest to formalne `APPROVE` ani niezależna recenzja. Alert zależności z issue #26 i PostgreSQL `NOT VALIDATED` pozostają osobnymi blokadami wydania.
 2. #7 — świeży PR CI, niezależne review i odbiór migracji na odizolowanym STAGING PostgreSQL.
 3. #23 — świeży PR CI po retargetowaniu, niezależne review oraz testy administratora, Samorządu i ucznia na właściwym STAGING.
 4. Zamknąć blokady SMTP, backup/restore, PWA, domeny/HTTPS, prywatności i odbioru szkoły.
@@ -162,7 +162,7 @@ HEAD PR #20 w tym historycznym snapshotie: `ef1f7de5778bbfd2e178627dc0cf1563a57d
 Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ aktualizacja dokumentacji tworzy nowe commity na gałęzi PR #20, **nie traktuj żadnego starszego SHA ani jego statusu CI jako potwierdzenia aktualnego HEAD**. Przed merge zawsze pobierz bieżące `head.sha` z metadanych PR #20 i sprawdź oba workflow PR dla dokładnie tego SHA. Jeżeli run jest w toku lub nie istnieje, etap CI pozostaje niepotwierdzony. Wynik warunkowy ze skipped krokami nie jest pełnym testem PostgreSQL.
 
 
-## Aktualizacja PR #7 — 23.12.2026
+## Snapshot PR #7 przed synchronizacją — 23.12.2026
 
 - Aktualny snapshot HEAD przed aktualizacją dokumentacji: `202781bf0701898be4a634a350d854d186c50000`; PR #7 pozostaje Draft/Open, base `staging`.
 - CI dla tego SHA: PostgreSQL PR run `50632998493` (24/24, 0 pominiętych), bootstrap PR run `50632998470`; PostgreSQL push run `50632992778`; bootstrap push run `50632992736`. Wszystkie zakończone success.

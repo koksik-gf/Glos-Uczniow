@@ -1,6 +1,6 @@
 # Głos Uczniów SLO7 — kanoniczny rejestr stanu projektu
 
-**Ostatnia weryfikacja:** 20.12.2026 (CET)  
+**Ostatnia weryfikacja:** 23.12.2026 (CET)  
 **Repozytorium:** `koksik-gf/Glos-Uczniow`  
 **Ten dokument jest nadrzędnym, aktualnym rejestrem wykonanych prac, dowodów i otwartych blokad.** Starsze snapshoty w dokumentach operacyjnych należy traktować jako historię; przy rozbieżności pierwszeństwo ma ten plik i najnowszy stan odczytany w GitHub/Render.
 
@@ -45,11 +45,11 @@ Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96
 
 „100%” poniżej oznacza, że dokładnie opisana czynność została wykonana i ma wskazany dowód. **Nie oznacza 100% gotowości aplikacji do udostępnienia uczniom.**
 
-### A. Aktualizacja dokumentacji operacyjnej — 100% wykonania na gałęzi PR #20
+### A. Dokumentacja operacyjna PR #20 — scalona do `staging` (20.12.2026)
 
 Gałąź: `chore/infrastructure-governance-2026-12-19`  
 PR: [#20 — porządek środowisk, branchy i procesu wydań](https://github.com/koksik-gf/Glos-Uczniow/pull/20)  
-PR #20 został scalony do `staging` 20.12.2026 (merge commit `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6`). Dokumenty wymienione poniżej są już częścią `staging`; branch PR #7 odziedziczył je podczas synchronizacji.
+PR #20 został scalony do `staging` 20.12.2026 (merge commit `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6`). Dokumenty wymienione poniżej są częścią `staging`; merge nie wdrożył ich do produkcji.
 
 | Plik | Rola w pakiecie dokumentacji |
 |---|---|
@@ -61,7 +61,7 @@ PR #20 został scalony do `staging` 20.12.2026 (merge commit `b7235c7ec3d874c46f
 | `CONTRIBUTING.md` | Zasady pracy kolejnych programistów i recenzentów |
 | `README.md` | Odsyłacz do aktualnego rejestru i ostrzeżenie o historycznej instrukcji 1.3 |
 
-Początkowe commity tworzące poszczególne dokumenty oraz dodające odsyłacze pozostają w historii gałęzi. PR #20 został scalony do `staging`; bieżące poprawki rejestru wykonywane w ramach PR #7 pozostają na gałęzi migracyjnej do czasu jej osobnego review i integracji.
+Początkowe commity tworzące poszczególne dokumenty oraz dodające odsyłacze pozostają w historii Git. PR #20 został scalony do `staging`; bieżące poprawki rejestru wykonywane w ramach PR #7 pozostają na gałęzi migracyjnej do czasu jej osobnego review i integracji.
 
 ### B. CI pełnego zestawu PR #23 — 100% zaliczonych kontroli automatycznych dla wskazanego HEAD
 
@@ -141,8 +141,8 @@ Nie wykonano zmian w produkcyjnej usłudze, DNS, sekretach, bazie ani planie. Au
 
 | Obszar | Co już jest | Co jeszcze jest wymagane |
 |---|---|---|
-| PR #20 — governance i dokumentacja | Scalony do `staging` 20.12.2026; merge commit `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6` | Brak; jego dokumentacja jest już częścią `staging` |
-| PR #7 — PostgreSQL | Kod i CI dla HEAD `56b2221`; PostgreSQL + SQLite 24/24, bootstrap 1/1, audit 0 podatności, Docker success; osobna usługa testowa Render live | Formalne niezależne review; ręczny smoke test przeglądarkowy; trwałe STAGING i backup/restore przed wydaniem |
+| PR #20/#25 — governance, dokumentacja i CI | PR #20 scalony 20.12.2026; PR #25 scalony 22.12.2026 (`7cbd622`). PR #25 przeszedł techniczny przegląd jedynego maintainer-a | Brak niezależnego review i formalnego `APPROVE` jest jawny; Issue #26 i PostgreSQL `NOT VALIDATED` pozostały osobnymi blokadami wydania |
+| PR #7 — PostgreSQL | Migracja backendu, transakcje, testy PostgreSQL/SQLite, backup/restore i testowa usługa Render | Niezależne review, pełne CI dla aktualnego SHA, odbiór testowego Render, backup/restore i zamknięcie pozostałych blokad wydania |
 | PR #23 — Samorząd/PIN/CSP/shutdown | Pełne PR i push CI 38/38; preview Render live | Niezależne review; smoke test admin/Samorząd/uczeń; test granic danych; test na trwałym, odizolowanym stagingu |
 | SMTP / odzyskiwanie PIN-u | Kod, kolejka i testy automatyczne; konfiguracja maila rozpoznawana przez aplikację | Log Render z 19.12 potwierdza `SMTP_AUTH_FAILED` / kod 535; potrzebne prawidłowe dane SMTP ustawione przez upoważnionego właściciela skrzynki i test wiadomości w kontrolowanej skrzynce |
 | Domena i HTTPS | Log ostatniego deployu Render wskazuje domenę punycode jako primary URL; usługa ma health path | Samodzielny test strony i `/api/health` z przeglądarki; zapisany status HTTPS/certyfikatu oraz hosta |
@@ -180,7 +180,7 @@ Snapshot z GitHub z 19.12.2026, sprzed późniejszego zamknięcia części PR-ó
 
 ## 6. Kolejność dalszych działań
 
-1. Niezależna recenzja PR #20, a po akceptacji integracja dokumentacji do `staging`.
+1. PR #20/#25 — etap dokumentacji/governance jest scalony do `staging`; nie wymaga dalszej integracji. Brak niezależnego review dla tego ograniczonego zakresu dokumentacja/CI pozostaje jawnie udokumentowany. Issue #26 i odbiór PostgreSQL pozostają osobnymi blokadami wydania.
 2. Zatwierdzenie kosztu i utworzenie oddzielnej bazy PostgreSQL STAGING; bez połączenia z bazą produkcyjną.
 3. Integracja/odbiór PR #7 na odizolowanym STAGING; świeży backup i test restore.
 4. Niezależna recenzja PR #23 i test admin/Samorząd/uczeń na trwałym STAGING.
@@ -200,17 +200,22 @@ Snapshot z GitHub z 19.12.2026, sprzed późniejszego zamknięcia części PR-ó
 - Wszystkie konta testowe i testy manualne wyłącznie na danych syntetycznych.
 - Po każdym kolejnym etapie aktualizować ten rejestr i dołączać identyfikatory commitów, runów CI oraz deployów. Nie oznaczać „100%” bez dowodu.
 
-## 8. Kontrola końcowa PR #20 — 20.12.2026
+## 8. Kontrola końcowa PR #20 — 22.12.2026
 
-- PR: `staging ← chore/infrastructure-governance-2026-12-19`; podczas pierwszego odczytu tej tury HEAD wynosił `ec6e6ea5d5d946f36405da9a0999460386f8e8a6`. Po odświeżeniu dokumentacji gałąź otrzymała kolejne commity; aktualny SHA zawsze pobieraj z metadanych PR #20.
-- Dla snapshotu `ec6e6ea5...` admin bootstrap PR run `50540914073` zakończył się **success**; PostgreSQL PR run `50540914083` zakończył się **success warunkowy**, przy pominięciu instalacji, audytu, `npm run check`, testów PostgreSQL i Docker.
-- Odczyt GitHub z 20.12: formalne recenzje: 0; wątki review: 0; requested reviewers: brak. Próba zgłoszenia Copilot przez dostępną integrację nie utworzyła widocznego żądania ani recenzji.
-- Wykonano techniczny przegląd asystenta wszystkich 9 zmienionych plików. Diff nie zawiera zmian runtime aplikacji, sekretów, DNS, baz ani konfiguracji Render.
-- Przegląd wykrył nieaktualne odniesienia do HEAD/runów PR #20 oraz starsze listy PR-ów wyglądające na bieżące. Oznaczenia historyczne i bieżący status zostały rozdzielone w dokumentacji.
-- Przegląd asystenta nie jest formalnym GitHub `APPROVE` ani recenzją przez inną osobę z uprawnieniami do repozytorium. To nadal wymagana bramka przed merge.
-- W tej turze nie zmieniono usług Render, baz, sekretów, DNS ani danych; nie wykonano deployu.
+- PR #20 został scalony do `staging` 20.12.2026. HEAD PR: `c4029eb55576cd0b69ecf2f95c1c4f4c7ca35e3b`; merge commit / HEAD `staging`: `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6`.
+- Formalne GitHub review submissions: 0; inline review threads: 0; requested reviewers: brak. Recenzja przed merge nie została wykonana.
+- Post-merge admin bootstrap run `50622314859`: **success**.
+- Post-merge PostgreSQL workflow run `50622314821`: ogólny conclusion **success**, ale `npm ci`, raport/audit, `npm run check`, `npm test` i Docker build były **skipped** przez warunek braku plików backendu PostgreSQL w sprawdzanej rewizji. Nie jest to zaliczenie testów integracyjnych.
+- Retrospektywny audyt techniczny wszystkich 9 plików został wykonany 22.12.2026 i opisany w [raporcie follow-up](reviews/PR-20-RETROSPECTIVE-REVIEW.md) oraz [komentarzu PR #20](https://github.com/koksik-gf/Glos-Uczniow/pull/20#issuecomment-7942080090).
+- Audyt potwierdził brak zmian runtime, sekretów, DNS, baz i konfiguracji Render. Wykazał też nieaktualne wpisy o statusie PR #20, nieczytelny zielony status warunkowego workflow oraz brak triggera bootstrap CI dla PR-ów kierowanych do `feat/postgres-backend-migration`.
+- GitHub API potwierdził `protected=false` dla `main` i `staging`; wymagane review nie są obecnie egzekwowane regułami ochrony branchy.
+- PR #25 zawiera 5 zmian dokumentacyjnych/CI; pełny diff i zakres bezpieczeństwa przejrzano. PR nie zmienia kodu runtime, manifestu zależności, danych, baz, sekretów, DNS ani konfiguracji Render.
+- Dla PR #25 formalne GitHub reviews: 0; review threads: 0; requested reviewers: 0. Nie wystawiono `APPROVE` i nie deklaruje się niezależnej recenzji.
+- Admin bootstrap PR #25, run `51004636531`: `npm install`, kontrola składni i test bootstrapu zakończone powodzeniem; testy: 1/1. Output instalacji zgłosił 1 podatność wysokiego poziomu w 110 pakietach; szczegół advisory nie wystąpił w logu. Utworzono [issue #26](https://github.com/koksik-gf/Glos-Uczniow/issues/26). To osobna blokada audytu zależności/wydania, nie zmiana wprowadzona przez PR #25.
+- PostgreSQL PR #25, run `51004636547`: readiness guard wykrył brak wymaganych plików wejściowych; krok `NOT RUN` wykonał się i opisał `NOT VALIDATED`; `npm ci`, audit, `npm run check`, `npm test` oraz Docker build zostały skipped. Nie jest to zaliczenie PostgreSQL ani audytu zależności.
+- Repozytorium jest prowadzone przez jednego maintainer-a i nie ma dostępnego drugiego recenzenta. Właściciel repozytorium zaakceptował wyjątek wyłącznie dla tego follow-upu o zakresie dokumentacja/CI, po udokumentowanym przeglądzie technicznym. To nie jest niezależny review, formalne GitHub `APPROVE` ani ogólna zgoda na pomijanie odbioru zmian runtime, auth, uprawnień, migracji lub produkcji.
 
-**Decyzja:** etap technicznego review i aktualizacji dokumentacji jest wykonany, ale całość pozostaje częściowa do czasu formalnego niezależnego review. Nie scalać PR #20 przed tym zatwierdzeniem.
+**Decyzja:** PR #20 i PR #25 są scalone do `staging` (odpowiednio 20.12.2026 i 22.12.2026). Wykonano i zapisano przegląd techniczny przez jedynego maintainer-a; brak niezależnego review został jawnie zaakceptowany jako wyjątek dla zmian wyłącznie dokumentacyjnych/CI. Nie twierdzić, że odbyło się niezależne review lub formalne `APPROVE`. Issue #26 (1 podatność high) oraz `NOT VALIDATED` dla PostgreSQL pozostają otwartymi, oddzielnymi blokadami przed odbiorem wydania.
 
 ## 9. Historyczny snapshot kanonicznego stanu wydania i PR-ów — 19.12.2026
 
@@ -234,8 +239,8 @@ Obowiązkowe TOTP MFA z PR #15 jest poza RC1 i wymaga osobnej decyzji właścici
 
 | PR | Rola | Base ← head | Stan |
 |---|---|---|---|
-| [#20](https://github.com/koksik-gf/Glos-Uczniow/pull/20) | Dokumentacja/governance/CI | `staging ← chore/infrastructure-governance-2026-12-19` | Merged 20.12.2026; merge SHA `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6` |
-| [#7](https://github.com/koksik-gf/Glos-Uczniow/pull/7) | Fundament PostgreSQL | `staging ← feat/postgres-backend-migration` | Open / Draft / mergeable; aktualny HEAD w tym odświeżeniu `56b2221f1542ebc0fd29a1692e5987224c83fa26`; formal review: 0 |
+| [#20](https://github.com/koksik-gf/Glos-Uczniow/pull/20) | Dokumentacja/governance/CI | `staging ← chore/infrastructure-governance-2026-12-19` | Merged 20.12.2026 (`b7235c7`); formalne review przed merge: 0; retrospektywny audyt w `docs/reviews/PR-20-RETROSPECTIVE-REVIEW.md` |
+| [#7](https://github.com/koksik-gf/Glos-Uczniow/pull/7) | Fundament PostgreSQL | `staging ← feat/postgres-backend-migration` | Open / Draft; ręczna synchronizacja ze `staging` jest przygotowana, formalny review i odbiór nadal wymagane |
 | [#23](https://github.com/koksik-gf/Glos-Uczniow/pull/23) | Zbiorczy kandydat funkcjonalny RC1 | `feat/postgres-backend-migration ← integrate/council-permissions-pin-recovery-2026-12-19` | Open / Draft / mergeable; HEAD `086ed540d0f44ebbd3461c2c8f1bed0850c4d919` |
 | [#15](https://github.com/koksik-gf/Glos-Uczniow/pull/15) | Opcjonalne MFA TOTP | `feat/council-role-permissions ← feat/admin-mfa-enforcement` | Open / Draft; poza RC1 |
 | [#4](https://github.com/koksik-gf/Glos-Uczniow/pull/4) | Profile agentów | `main ← agents/programista-recenzent` | Open / Draft; poza RC1, brak aktualnego CI |
@@ -283,9 +288,9 @@ HEAD PR #20 w tym historycznym snapshotie: `ef1f7de5778bbfd2e178627dc0cf1563a57d
 Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ aktualizacja dokumentacji tworzy nowe commity na gałęzi PR #20, **nie traktuj żadnego starszego SHA ani jego statusu CI jako potwierdzenia aktualnego HEAD**. Przed merge zawsze pobierz bieżące `head.sha` z metadanych PR #20 i sprawdź oba workflow PR dla dokładnie tego SHA. Jeżeli run jest w toku lub nie istnieje, etap CI pozostaje niepotwierdzony. Wynik warunkowy ze skipped krokami nie jest pełnym testem PostgreSQL.
 
 
-## Audyt aktualizacyjny GitHub — 23.12.2026
+## Audyt aktualizacyjny GitHub — 23.12.2026 (snapshot przed integracją PR #7 ze `staging`)
 
-Ten wpis jest aktualnym snapshotem audytu wykonanym na podstawie odczytów GitHub/Render i workflow dla dokładnie wskazanych SHA. Nie zastępuje przyszłego odbioru po synchronizacji.
+Ten wpis dokumentuje stan PR #7 przed ręczną integracją z `staging`. Nie opisuje stanu po scaleniu branchy; aktualizacja po integracji znajduje się w dalszej części rejestru.
 
 ### Issue #26 — zidentyfikowana podatność npm
 
@@ -326,4 +331,4 @@ Przegląd kodu potwierdził: wymóg `DATABASE_URL` w produkcji; testowy guard do
 - W odczycie PR #7: 0 formalnych recenzji, 0 wątków review, brak żądanych reviewerów. Niezależny review pozostaje otwartym warunkiem.
 - Testowy Render PR #7 korzysta z osobnej bazy PostgreSQL 16 Free, wygasającej 19.01.2027; nie jest to trwałe STAGING.
 - Nie zmieniono produkcyjnego Render service, produkcyjnej bazy, sekretów, DNS, domen ani deployu. Nie wykonano zapytań ani migracji do produkcyjnej bazy.
-- PR #7 pozostaje Draft / Open / Unmerged. Nie jest gotowy do merge do czasu bezpiecznej synchronizacji, ponownego pełnego CI na nowym HEAD, naprawy P2 oraz niezależnego review.
+- W tym snapshotie PR #7 pozostawał Draft / Open / Unmerged i był zablokowany konfliktem branchy. Aktualny stan po integracji opisuje kolejny wpis rejestru.
