@@ -65,6 +65,16 @@ test('restore utility supplies an explicit database target and never drops exist
   assert.doesNotMatch(source, /DROP\s+(TABLE|DATABASE|SCHEMA|OWNED)/i);
 });
 
+test('restore utility verifies all 22 PostgreSQL tables, including administrator MFA', () => {
+  const source = fs.readFileSync(restoreScript, 'utf8');
+  const expectedTables = source.match(/const EXPECTED_TABLES = \[([\s\S]*?)\];/);
+  assert.ok(expectedTables, 'EXPECTED_TABLES must be present in the restore verifier');
+  assert.equal((expectedTables[1].match(/'[^']+'/g) || []).length, 22);
+  for (const table of ['admin_mfa', 'admin_mfa_recovery_codes', 'admin_mfa_challenges']) {
+    assert.ok(expectedTables[1].includes("'" + table + "'"), 'Missing required table: ' + table);
+  }
+});
+
 test('backup utility refuses to run without DATABASE_URL', () => {
   const env = { ...process.env };
   delete env.DATABASE_URL;
