@@ -44,6 +44,10 @@ jobs:
           node-version: 22
       - name: Instaluj zależności
         run: npm ci
+      - name: Zablokuj podatności wysokiego poziomu
+        run: npm audit --audit-level=high
+      - name: Podstawowe kontrole projektu
+        run: npm run check
       - name: Sprawdź składnię serwera i adaptera
         run: node --check server.js && node --check db.js
       - name: Test integracyjny tworzenia administratora i ochrony istniejącego konta

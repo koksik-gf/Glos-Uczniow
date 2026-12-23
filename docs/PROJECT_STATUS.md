@@ -386,3 +386,38 @@ Logi potwierdzają `npm ci` (125 pakietów, 0 podatności), `npm audit --audit-l
 - Nadal wymagane są odbiór przeglądarkowy testowej usługi, trwałe odizolowane STAGING PostgreSQL, świeży backup/restore i pozostałe punkty odbioru opisane w tym rejestrze.
 
 **Decyzja:** etap synchronizacji i ręcznego rozwiązania pięciu plików jest ukończony. PR #7 nie jest scalony do `staging` ani dopuszczony do produkcyjnego wdrożenia.
+
+
+## Aktualizacja stanu — 23.12.2026, po naprawie Issue #26 i graceful shutdown
+
+Ten wpis jest najnowszym stanem operacyjnym i zastępuje wcześniejsze wzmianki, że Issue #26 i graceful shutdown pozostają otwarte.
+
+### Issue #26 — rozwiązane na staging
+
+- PR [#30](https://github.com/koksik-gf/Glos-Uczniow/pull/30) został scalony do `staging` w commicie `d1657870e699f53a0db77b8b0c9c714b1ec24966`.
+- `nodemailer` jest bezpośrednią zależnością zakresu `^10.4.0`; lockfile v3 przypina `10.5.0`.
+- Dodano lockfile staging; `npm ci` działa w workflow i Dockerfile.
+- CI dokładnego merge commita:
+  - [PostgreSQL/dependency checks — push 51424239580](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424239580): success; `npm ci`, audit 0, próg high, `npm run check`, Docker build; test integracyjny PostgreSQL jawnie `NOT RUN / NOT VALIDATED`, ponieważ gałąź staging nie zawiera `tests/postgres.integration.test.js`.
+  - [Admin bootstrap — push 51424239733](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424239733): success; test 1/1, audit 0, `npm run check`.
+- PR [#30](https://github.com/koksik-gf/Glos-Uczniow/pull/30) został scalony po zielonych workflow PR [51423917530](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51423917530) i [51423917685](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51423917685).
+- Issue [#26](https://github.com/koksik-gf/Glos-Uczniow/issues/26) zamknięte jako `completed` z komentarzem zawierającym dowody CI.
+- Nie wykonywano deployu Render, nie zmieniano usługi produkcyjnej ani produkcyjnej bazy.
+
+### Graceful shutdown — implementacja i CI
+
+- Dodano `lib/graceful-shutdown.js` i obsługę `SIGTERM`/`SIGINT` w `server.js`.
+- Podczas shutdown zatrzymywane jest uruchamianie kolejnych zadań recovery mail, zatrzymywany jest timer workera, aplikacja czeka na zakończenie aktywnego zadania i na zamknięcie HTTP, następnie zamyka transport SMTP i bazę.
+- Dodano trzy testy jednostkowe: kolejność i idempotencja sygnałów, błąd zamknięcia HTTP oraz deadline przy zawieszonym workerze.
+- Poprawiono synchronizację czasową testu po wykryciu wyścigu w pierwszym przebiegu.
+- Dokładny commit z poprawką testu: `1f8b199f85a0dac56dacf255cac241d256f83057`.
+- Push CI dla tego SHA: [PostgreSQL workflow 51424328214](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424328214) — success, **27/27 testów, 0 błędów**, audit 0, `npm run check` i Docker build success; [admin bootstrap 51424328212](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424328212) — success, 1/1 test.
+- Formalny niezależny review PR #7 nadal nie został wykonany. Poprawka jest technicznie zaimplementowana i ma zielone push CI; jej integracja do staging pozostaje zależna od pełnego review i merge PR #7.
+
+### Aktualne blokady
+
+- PR #7: Open / Draft / Unmerged; niezależne recenzje: 0; wątki review: 0. Review musi pochodzić od innego uprawnionego recenzenta niż autor PR.
+- Trwały, odizolowany STAGING PostgreSQL: nadal otwarty. Tymczasowa baza Free PR #7 nie zastępuje trwałego środowiska; wybór właściwego workspace Render i zatwierdzenie kosztu płatnej bazy są wymagane.
+- Świeży backup/restore: nadal otwarty. Skrypty logicznego backupu i bezpiecznego restore są w repozytorium i mają testy guardów, ale nowego eksportu i rzeczywistego restore nie wykonano.
+- Produkcja i jej baza pozostają nienaruszone; nie wykonano deployu.
+

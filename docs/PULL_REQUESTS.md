@@ -183,3 +183,11 @@ Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ 
 - CI dla dokładnego merge SHA: PostgreSQL push [51420581801](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420581801) — 24/24, 0 skipped; admin push [51420582131](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420582131) — 1/1; PostgreSQL PR [51420596446](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596446) — 24/24, 0 skipped; admin PR [51420596163](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596163) — 1/1. Wszystkie cztery workflow: success, npm audit 0, check i Docker build zaliczone.
 - Render bez zmian: produkcja nadal na `feat/manual-pin-recovery`, auto-deploy OFF, live deploy bez zmian; testowa usługa PR #7 auto-deploy OFF. Nie wykonano deployu ani działań na produkcyjnej bazie.
 - Nadal otwarte: Issue #26 do czasu przeniesienia Nodemailer na `staging` i ponownego audytu; niezależne review PR #7; graceful shutdown P2; ręczny odbiór testowej usługi, trwałe STAGING i backup/restore.
+
+
+## Aktualizacja statusu — 23.12.2026
+
+- [Issue #26](https://github.com/koksik-gf/Glos-Uczniow/issues/26) — **CLOSED / completed** po scaleniu PR [#30](https://github.com/koksik-gf/Glos-Uczniow/pull/30) do `staging`; Nodemailer 10.5.0, lockfile v3, `npm ci`, audit 0; staging CI: [51424239580](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424239580), [51424239733](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424239733). PostgreSQL integration na staging jest jawnie `NOT RUN / NOT VALIDATED`, a nie zaliczona.
+- PR #7 zawiera implementację graceful shutdown SIGTERM/SIGINT, worker drain i testy. Dokładny push CI [51424328214](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424328214): 27/27 testów, audit 0, check i Docker build success; bootstrap [51424328212](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424328212): 1/1.
+- PR #7 pozostaje Open / Draft / Unmerged. Niezależne review nie jest dostępne od autora PR i nadal wymaga innego uprawnionego recenzenta.
+- Trwały STAGING PostgreSQL i świeży backup/restore pozostają otwarte. Nie wykonano działań na produkcyjnej usłudze ani bazie.
