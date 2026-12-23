@@ -65,6 +65,77 @@ test('restore utility supplies an explicit database target and never drops exist
   assert.doesNotMatch(source, /DROP\s+(TABLE|DATABASE|SCHEMA|OWNED)/i);
 });
 
+test('restore utility clears inherited libpq variables before connecting to the local target', { skip: process.platform === 'win32' }, () => {
+  const dumpPath = fixtureBackup();
+  const fakeBin = path.join(tempDir, 'fake-postgres-tools');
+  const capturePath = path.join(tempDir, 'restore-env-capture.json');
+  fs.mkdirSync(fakeBin, { recursive: true });
+
+  const fakeTool = `#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const name = path.basename(process.argv[1]);
+const capturePath = process.env.CAPTURE_FILE;
+let calls = [];
+try { calls = JSON.parse(fs.readFileSync(capturePath, 'utf8')); } catch (_) {}
+calls.push({
+  name,
+  env: {
+    PGHOST: process.env.PGHOST,
+    PGPORT: process.env.PGPORT,
+    PGUSER: process.env.PGUSER,
+    PGDATABASE: process.env.PGDATABASE,
+    PGPASSWORD: process.env.PGPASSWORD,
+    PGSERVICE: process.env.PGSERVICE,
+    PGOPTIONS: process.env.PGOPTIONS,
+    PGSSLMODE: process.env.PGSSLMODE
+  }
+});
+fs.writeFileSync(capturePath, JSON.stringify(calls));
+if (name === 'psql') {
+  const psqlCalls = calls.filter((entry) => entry.name === 'psql').length;
+  process.stdout.write(psqlCalls === 1 ? '0\\n' : '22|1|0\\n');
+}
+`;
+
+  for (const name of ['psql', 'pg_restore']) {
+    const file = path.join(fakeBin, name);
+    fs.writeFileSync(file, fakeTool, 'utf8');
+    fs.chmodSync(file, 0o755);
+  }
+
+  const env = {
+    ...process.env,
+    PATH: fakeBin + path.delimiter + (process.env.PATH || ''),
+    CAPTURE_FILE: capturePath,
+    RESTORE_DATABASE_URL: 'postgresql://restore_user@127.0.0.1:5433/glos_restore_test',
+    PGPASSWORD: 'inherited-password-must-not-leak',
+    PGHOST: 'unexpected.remote.invalid',
+    PGPORT: '6543',
+    PGUSER: 'unexpected-user',
+    PGDATABASE: 'production',
+    PGSERVICE: 'unexpected-service',
+    PGOPTIONS: '-c search_path=public,untrusted',
+  };
+
+  const result = execute(restoreScript, [dumpPath], env);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const calls = JSON.parse(fs.readFileSync(capturePath, 'utf8'));
+  assert.equal(calls.length, 3);
+
+  for (const call of calls) {
+    assert.equal(call.env.PGHOST, '127.0.0.1');
+    assert.equal(call.env.PGPORT, '5433');
+    assert.equal(call.env.PGUSER, 'restore_user');
+    assert.equal(call.env.PGDATABASE, 'glos_restore_test');
+    assert.equal(call.env.PGPASSWORD, undefined);
+    assert.equal(call.env.PGSERVICE, undefined);
+    assert.equal(call.env.PGOPTIONS, undefined);
+    assert.equal(call.env.PGSSLMODE, 'disable');
+  }
+});
+
 test('restore utility verifies all 22 PostgreSQL tables, including administrator MFA', () => {
   const source = fs.readFileSync(restoreScript, 'utf8');
   const expectedTables = source.match(/const EXPECTED_TABLES = \[([\s\S]*?)\];/);
