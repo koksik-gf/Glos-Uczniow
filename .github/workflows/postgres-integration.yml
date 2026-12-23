@@ -44,46 +44,56 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Sprawdź, czy sprawdzana rewizja zawiera pliki backendu PostgreSQL
-        id: postgres-readiness
+      - name: Określ zakres walidacji dostępny w tej rewizji
+        id: readiness
         run: |
-          if [ -f package-lock.json ] && [ -f tests/postgres.integration.test.js ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [ -f package-lock.json ]; then
+            echo "dependencies=true" >> "$GITHUB_OUTPUT"
           else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "dependencies=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: NOT RUN — PostgreSQL integration prerequisites are missing
-        if: steps.postgres-readiness.outputs.ready != 'true'
+          if [ -f tests/postgres.integration.test.js ]; then
+            echo "postgres=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "postgres=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: NOT RUN — brak lockfile
+        if: steps.readiness.outputs.dependencies != 'true'
         run: |
-          echo "Brak package-lock.json lub tests/postgres.integration.test.js w sprawdzanej rewizji (commit albo merge ref PR) — integracja PostgreSQL nie jest uruchamiana dla tego zestawu plików."
           {
-            echo "## PostgreSQL integration — NOT RUN"
+            echo "## Dependency validation — NOT RUN"
             echo ""
-            echo "**Status: NOT VALIDATED.** This workflow did not run dependency installation, audit, project checks, PostgreSQL tests, or Docker build because the checked revision does not contain both required readiness files."
-            echo ""
-            echo "Do not interpret the overall workflow success as a passing PostgreSQL integration test."
+            echo "**Status: NOT VALIDATED.** This revision has no package-lock.json, so npm ci and the dependency audit were not run."
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Zainstaluj zależności
-        if: steps.postgres-readiness.outputs.ready == 'true'
+      - name: Zainstaluj zależności z lockfile
+        if: steps.readiness.outputs.dependencies == 'true'
         run: npm ci
       - name: Raport podatności zależności
-        if: steps.postgres-readiness.outputs.ready == 'true'
+        if: steps.readiness.outputs.dependencies == 'true'
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const a=require('./npm-audit.json'); const v=a.vulnerabilities||{}; console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(v).map(([name,item])=>({name,severity:item.severity,isDirect:item.isDirect,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(v=>typeof v==='string'?v:{name:v.name,title:v.title,url:v.url,range:v.range})}))},null,2))"
       - name: Zablokuj podatności wysokiego poziomu
-        if: steps.postgres-readiness.outputs.ready == 'true'
+        if: steps.readiness.outputs.dependencies == 'true'
         run: npm audit --audit-level=high
       - name: Podstawowe kontrole projektu
-        if: steps.postgres-readiness.outputs.ready == 'true'
+        if: steps.readiness.outputs.dependencies == 'true'
         run: npm run check
       - name: Testy PostgreSQL backendu
-        if: steps.postgres-readiness.outputs.ready == 'true'
+        if: steps.readiness.outputs.dependencies == 'true' && steps.readiness.outputs.postgres == 'true'
         run: npm test
         env:
           NODE_ENV: test
           APP_SECRET: ci-test-secret-that-is-not-used-in-production
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
+      - name: NOT RUN — testy PostgreSQL nie należą do tej rewizji
+        if: steps.readiness.outputs.dependencies == 'true' && steps.readiness.outputs.postgres != 'true'
+        run: |
+          {
+            echo "## PostgreSQL integration — NOT RUN"
+            echo ""
+            echo "**Status: NOT VALIDATED.** Dependency installation, npm audit and project checks passed independently, but this revision does not contain tests/postgres.integration.test.js. No PostgreSQL integration result is claimed."
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Zbuduj produkcyjny obraz Docker
-        if: steps.postgres-readiness.outputs.ready == 'true'
+        if: steps.readiness.outputs.dependencies == 'true'
         run: docker build --tag glos-uczniow:ci .
