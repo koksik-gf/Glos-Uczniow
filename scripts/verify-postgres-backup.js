@@ -114,14 +114,19 @@ async function main() {
     fail('Suma SHA-256 nie zgadza się. Nie odtwarzam zmienionego pliku.');
   }
 
-  const restoreEnv = {
-    ...process.env,
+  // Do not let inherited libpq settings redirect the restore or leak a caller's
+  // PGPASSWORD into a target URL that intentionally contains no password.
+  const restoreEnv = { ...process.env };
+  for (const key of Object.keys(restoreEnv)) {
+    if (key.startsWith('PG')) delete restoreEnv[key];
+  }
+  Object.assign(restoreEnv, {
     PGHOST: hostname,
     PGPORT: target.port || '5432',
     PGUSER: decodeURIComponent(target.username),
     PGDATABASE: databaseName,
     PGSSLMODE: 'disable',
-  };
+  });
   if (target.password) {
     restoreEnv.PGPASSWORD = decodeURIComponent(target.password);
   }
