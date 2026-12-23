@@ -62,7 +62,10 @@ test('SIGTERM stops new background work, drains HTTP and worker, then closes mai
 
   processLike.emit('SIGTERM');
   processLike.emit('SIGINT');
-  await new Promise((resolve) => setImmediate(resolve));
+  const drainDeadline = Date.now() + 500;
+  while ((!order.includes('http.drained') || !order.includes('worker.wait')) && Date.now() < drainDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
 
   assert.ok(order.includes('http.drained'));
   assert.ok(order.includes('worker.wait'));
