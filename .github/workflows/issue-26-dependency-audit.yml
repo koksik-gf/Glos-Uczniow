@@ -55,8 +55,11 @@ jobs:
           }
           const metadata = report.metadata.vulnerabilities;
           const entries = Object.entries(report.vulnerabilities ?? {});
+          const installedNodemailer = require('nodemailer/package.json').version;
           const lines = [
             '## Dependency audit — ' + process.env.AUDIT_LABEL,
+            '',
+            '**Installed nodemailer:** ' + installedNodemailer,
             '',
             '| Severity | Package | Direct | Affected range | Fix available |',
             '|---|---|---:|---|---|'
@@ -84,7 +87,7 @@ jobs:
           lines.push('');
           lines.push('**Audit report:** npm audit --json captured as workflow artifact.');
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
-          console.log(JSON.stringify({ label: process.env.AUDIT_LABEL, metadata, vulnerabilities: entries.map(([name, item]) => ({
+          console.log(JSON.stringify({ label: process.env.AUDIT_LABEL, installedNodemailer, metadata, vulnerabilities: entries.map(([name, item]) => ({
             name, severity: item.severity, isDirect: item.isDirect, range: item.range,
             fixAvailable: item.fixAvailable, via: item.via, nodes: item.nodes, effects: item.effects
           })) }, null, 2));
