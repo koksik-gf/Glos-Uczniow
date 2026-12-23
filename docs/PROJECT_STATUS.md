@@ -318,7 +318,7 @@ Przegląd kodu potwierdził: wymóg `DATABASE_URL` w produkcji; testowy guard do
 
 **Otwarte ustalenie P2:** `server.js` nie rejestruje obsługi `SIGTERM`/`SIGINT`, nie zamyka kontrolowanie HTTP servera i nie czeka na zakończenie pracy recovery-mail worker przed `db.close()`. Moduł DB udostępnia `close()`, lecz przy normalnym sygnale zakończenia nie ma ścieżki drain/shutdown. Nie wprowadzono nieprzetestowanego patcha; wymaga to osobnej poprawki i testu SIGTERM z aktywnym workerem.
 
-### Synchronizacja z aktualnym staging — zablokowana do bezpiecznego rozwiązania konfliktów
+### Synchronizacja z aktualnym staging — historyczny snapshot przed integracją (23.12.2026)
 
 - Merge base: `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6`.
 - PR #7 jest 251 commitów ahead i 10 behind aktualnego `staging`; GitHub zgłasza `mergeable=false`, `rebaseable=false`, `mergeable_state=dirty`.
@@ -332,3 +332,57 @@ Przegląd kodu potwierdził: wymóg `DATABASE_URL` w produkcji; testowy guard do
 - Testowy Render PR #7 korzysta z osobnej bazy PostgreSQL 16 Free, wygasającej 19.01.2027; nie jest to trwałe STAGING.
 - Nie zmieniono produkcyjnego Render service, produkcyjnej bazy, sekretów, DNS, domen ani deployu. Nie wykonano zapytań ani migracji do produkcyjnej bazy.
 - W tym snapshotie PR #7 pozostawał Draft / Open / Unmerged i był zablokowany konfliktem branchy. Aktualny stan po integracji opisuje kolejny wpis rejestru.
+
+
+## Synchronizacja PR #7 ze `staging` — wykonana 23.12.2026
+
+**Etap ręcznego rozwiązania konfliktów i synchronizacji zakończony.** Zmiany zostały zapisane w prawdziwym merge commicie, bez przepisywania historii i bez force-push.
+
+### Dowód merge i zachowanie obu historii
+
+- Merge commit: [`1cf3d9cbf719537ed404e9641905358be1b3b37d`](https://github.com/koksik-gf/Glos-Uczniow/commit/1cf3d9cbf719537ed404e9641905358be1b3b37d).
+- Pierwszy rodzic — poprzedni HEAD `feat/postgres-backend-migration`: `0b3e4c6ff96375d6cee7d44592838e04dc508983`.
+- Drugi rodzic — aktualny HEAD `staging`: `7cbd62225e89d9fee2e74a9c4a09e09dcce032d8`.
+- Branch został przesunięty fast-forward z oczekiwanym SHA `0b3e4c6ff96375d6cee7d44592838e04dc508983`; GitHub potwierdził sukces.
+- Zachowano punkt przywracania: `backup/pr7-before-staging-merge-2026-12-23` → `0b3e4c6ff96375d6cee7d44592838e04dc508983`.
+- Po synchronizacji: `behind_by=0`, wspólny merge base = `7cbd62225e89d9fee2e74a9c4a09e09dcce032d8`, GitHub `mergeable=true`.
+- PR #7 pozostaje **Open / Draft / Unmerged**. Ten etap włącza `staging` do gałęzi PR #7; nie scala PR #7 do `staging`.
+
+### Pięć plików — decyzje rozstrzygające
+
+| Plik | Sposób rozwiązania |
+|---|---|
+| `.github/workflows/admin-bootstrap-test.yml` | Połączono triggery branchy ze `staging` z pełną konfiguracją testu bootstrapu z gałęzi PR #7: PostgreSQL 16, `npm ci`, kontrola `server.js` i `db.js`, test integracyjny i odizolowany `GLOS_TEST_DATABASE_URL`. |
+| `.github/workflows/postgres-integration.yml` | Zachowano jawne `NOT RUN / NOT VALIDATED` ze `staging` dla brakujących prerequisites, a także pełne kroki feature: npm audit, blokada high, `npm run check`, testy i Docker build. Dla bieżącej gałęzi prerequisites są obecne, więc właściwe testy zostały uruchomione. |
+| `docs/PROJECT_STATUS.md` | Zachowano nowszy status PR #20 i PR #25 jako scalonych; zachowano też informacje PR #7 o migracji PostgreSQL, testowej bazie Render, poprawce SQLite, wynikach CI i blokadach wydania. Stare statusy synchronizacji oznaczono jako snapshot historyczny. |
+| `docs/PULL_REQUESTS.md` | Zachowano aktualizację kolejności PR i oznaczenia historycznych snapshotów ze `staging`; zachowano szczegółowy snapshot PR #7 sprzed synchronizacji i dodano niniejsze potwierdzenie. |
+| `docs/reviews/PR-20-RETROSPECTIVE-REVIEW.md` | Zachowano nowy raport retrospektywny PR #20 ze `staging` bez modyfikowania jego treści. |
+
+### CI dla dokładnego merge commita
+
+Wszystkie cztery workflow zakończyły się **success** dla `1cf3d9cbf719537ed404e9641905358be1b3b37d`:
+
+| Workflow | Zdarzenie | Run | Wynik |
+|---|---|---:|---|
+| PostgreSQL integration | push | [51420581801](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420581801) | SUCCESS — 24/24 testy, 0 błędów, 0 pominiętych; audit 0; check i Docker build zaliczone |
+| Admin bootstrap | push | [51420582131](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420582131) | SUCCESS — 1/1 test |
+| PostgreSQL integration | pull_request | [51420596446](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596446) | SUCCESS — 24/24 testy, 0 błędów, 0 pominiętych; audit 0; check i Docker build zaliczone |
+| Admin bootstrap | pull_request | [51420596163](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596163) | SUCCESS — 1/1 test |
+
+Logi potwierdzają `npm ci` (125 pakietów, 0 podatności), `npm audit --audit-level=high`, `npm run check`, pełne testy PostgreSQL/SQLite oraz build obrazu Docker. Testy bazowe korzystają z efemerycznego PostgreSQL 16 w GitHub Actions, a nie z produkcyjnej bazy Render.
+
+### Render i granice produkcji
+
+- Główna usługa `srv-dbrj47t6e07s73bsl96g` nadal wskazuje `feat/manual-pin-recovery`, auto-deploy OFF, plan `0.5c-512mb`; ostatni live deploy pozostaje `dep-dcj8o53l550s73c29vpg`, commit `00c78bfdeb11525ea1d02a1462d2543523c56e5a`.
+- Testowa usługa PR #7 `srv-dcjtboeq1p3s738aio1g` nadal wskazuje `feat/postgres-backend-migration`, auto-deploy OFF, Free.
+- Nie wykonano deployu Render, zmian sekretów, DNS, domen, planów ani konfiguracji baz. Nie wykonano migracji, odczytów ani zapisów na produkcyjnej bazie.
+- Samo przesunięcie gałęzi nie uruchomiło wdrożenia, ponieważ auto-deploy obu usług jest wyłączony.
+
+### Nadal otwarte bramki wydania
+
+- Issue #26 pozostaje OPEN: poprawka Nodemailer 10.5.0 jest na gałęzi PR #7, ale nie została jeszcze przeniesiona na `staging` i ponownie zweryfikowana na tej gałęzi.
+- PR #7 nadal wymaga formalnej niezależnej recenzji. CI i ten techniczny przegląd nie stanowią niezależnego GitHub APPROVE.
+- P2 graceful shutdown pozostaje otwarty: brak pełnej obsługi SIGTERM/SIGINT, drain HTTP i recovery-mail worker przed zamknięciem DB; wymaga osobnego patcha oraz testu.
+- Nadal wymagane są odbiór przeglądarkowy testowej usługi, trwałe odizolowane STAGING PostgreSQL, świeży backup/restore i pozostałe punkty odbioru opisane w tym rejestrze.
+
+**Decyzja:** etap synchronizacji i ręcznego rozwiązania pięciu plików jest ukończony. PR #7 nie jest scalony do `staging` ani dopuszczony do produkcyjnego wdrożenia.

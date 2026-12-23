@@ -172,3 +172,14 @@ Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ 
 - Formalne GitHub review PR #7: 0 submissions, 0 threads, brak reviewerów. Niezależna recenzja nadal wymagana.
 - Produkcja i jej baza nie były modyfikowane; nie wykonano deployu ani testów na bazie produkcyjnej.
 - **Decyzja:** PR #7 pozostaje Draft i Unmerged; częściowo zakończony audyt, nierozwiązane synchronizacja, P2 i formalny review.
+
+
+## Synchronizacja PR #7 ze `staging` — 23.12.2026
+
+- Merge commit: [`1cf3d9cbf719537ed404e9641905358be1b3b37d`](https://github.com/koksik-gf/Glos-Uczniow/commit/1cf3d9cbf719537ed404e9641905358be1b3b37d); rodzice: feature `0b3e4c6ff96375d6cee7d44592838e04dc508983` oraz `staging` `7cbd62225e89d9fee2e74a9c4a09e09dcce032d8`.
+- Zachowano backup gałęzi `backup/pr7-before-staging-merge-2026-12-23` z poprzednim HEAD feature `0b3e4c6ff96375d6cee7d44592838e04dc508983`; update gałęzi był fast-forward z kontrolą `expected_sha`, bez force-push.
+- Konflikty rozwiązano ręcznie w dwóch workflow CI i dwóch dokumentach; nowy raport `docs/reviews/PR-20-RETROSPECTIVE-REVIEW.md` zachowano z `staging`.
+- Po integracji `behind_by=0`, `mergeable=true`; PR #7 pozostał Open / Draft / Unmerged.
+- CI dla dokładnego merge SHA: PostgreSQL push [51420581801](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420581801) — 24/24, 0 skipped; admin push [51420582131](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420582131) — 1/1; PostgreSQL PR [51420596446](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596446) — 24/24, 0 skipped; admin PR [51420596163](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596163) — 1/1. Wszystkie cztery workflow: success, npm audit 0, check i Docker build zaliczone.
+- Render bez zmian: produkcja nadal na `feat/manual-pin-recovery`, auto-deploy OFF, live deploy bez zmian; testowa usługa PR #7 auto-deploy OFF. Nie wykonano deployu ani działań na produkcyjnej bazie.
+- Nadal otwarte: Issue #26 do czasu przeniesienia Nodemailer na `staging` i ponownego audytu; niezależne review PR #7; graceful shutdown P2; ręczny odbiór testowej usługi, trwałe STAGING i backup/restore.
