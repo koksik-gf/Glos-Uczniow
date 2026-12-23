@@ -123,7 +123,7 @@ Aktualny HEAD w czasie tego odświeżenia: `56b2221f1542ebc0fd29a1692e5987224c83
 - Logi potwierdzają start aplikacji, utworzenie jednego syntetycznego administratora i brak skonfigurowanego recovery e-mail.
 - Render oznaczył deploy jako `live` z ustawionym health path; niezależnego zewnętrznego GET /api/health i ręcznego logowania w przeglądarce nie wykonano. SQL przez zewnętrzny Render MCP był zablokowany pustą allowlistą; nie otwierano dostępu publicznego.
 
-**Pozostaje otwarte:** formalne niezależne review, ręczny smoke test UI na koncie testowym przez właściciela, testy ról/ankiet/zapisów, oraz trwały STAGING PostgreSQL z backup/restore przed release. Tymczasowa baza Free nie zastępuje trwałego STAGING i nie może przechowywać danych uczniów.
+**Pozostaje otwarte (stan historyczny sprzed ADR-001 z 23.12.2026):** formalne niezależne review, ręczny smoke test UI na koncie testowym przez właściciela, testy ról/ankiet/zapisów oraz świeży backup i odtworzenie. Wymóg osobnej, trwałej bazy STAGING został później zamknięty jako niewymagany w przyjętym modelu projektu — zob. ADR-001.
 
 ### D. Kontrola PR #20 — CI i aktualność dowodów (20.12.2026)
 
@@ -397,12 +397,9 @@ Logi potwierdzają `npm ci` (125 pakietów, 0 podatności), `npm audit --audit-l
 - Nie wykonano deployu Render, zmian sekretów, DNS, domen, planów ani konfiguracji baz. Nie wykonano migracji, odczytów ani zapisów na produkcyjnej bazie.
 - Samo przesunięcie gałęzi nie uruchomiło wdrożenia, ponieważ auto-deploy obu usług jest wyłączony.
 
-### Nadal otwarte bramki wydania
+### Bramki wydania — snapshot historyczny sprzed aktualizacji z 23.12.2026
 
-- Issue #26 pozostaje OPEN: poprawka Nodemailer 10.5.0 jest na gałęzi PR #7, ale nie została jeszcze przeniesiona na `staging` i ponownie zweryfikowana na tej gałęzi.
-- PR #7 nadal wymaga formalnej niezależnej recenzji. CI i ten techniczny przegląd nie stanowią niezależnego GitHub APPROVE.
-- P2 graceful shutdown pozostaje otwarty: brak pełnej obsługi SIGTERM/SIGINT, drain HTTP i recovery-mail worker przed zamknięciem DB; wymaga osobnego patcha oraz testu.
-- Nadal wymagane są odbiór przeglądarkowy testowej usługi, trwałe odizolowane STAGING PostgreSQL, świeży backup/restore i pozostałe punkty odbioru opisane w tym rejestrze.
+Poniższy stan został zastąpiony przez sekcję „Aktualizacja stanu — 23.12.2026” znajdującą się dalej w tym pliku. Issue #26 i graceful shutdown zostały później domknięte na poziomie kodu/staging, a osobna trwała baza STAGING została uznana za niewymaganą zgodnie z ADR-001. Aktualne blokady to: niezależne review PR #7, ręczna akceptacja testowego wdrożenia oraz świeży backup z rzeczywistym odtworzeniem.
 
 **Decyzja:** etap synchronizacji i ręcznego rozwiązania pięciu plików jest ukończony. PR #7 nie jest scalony do `staging` ani dopuszczony do produkcyjnego wdrożenia.
 
