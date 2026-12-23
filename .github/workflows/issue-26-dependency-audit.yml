@@ -1,0 +1,94 @@
+name: Issue #26 — npm dependency audit matrix
+
+on:
+  push:
+    branches:
+      - audit/issue-26-dependency-matrix
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: historical-pr25-d1edb67
+            ref: d1edb67bb951b6cea5b7b7696c38d1aac94b5263
+            install_command: npm install --package-lock=false
+          - label: current-staging
+            ref: staging
+            install_command: npm install --package-lock=false
+          - label: pr7-feature
+            ref: feat/postgres-backend-migration
+            install_command: npm ci
+    name: Audit ${{ matrix.label }}
+    steps:
+      - name: Checkout exact snapshot
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install dependencies for this snapshot
+        run: ${{ matrix.install_command }}
+      - name: Generate detailed npm audit report and dependency paths
+        id: audit
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { spawnSync } = require('node:child_process');
+          const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          const metadata = report.metadata?.vulnerabilities ?? {};
+          const entries = Object.entries(report.vulnerabilities ?? {});
+          const lines = [
+            '## Dependency audit — ' + process.env.AUDIT_LABEL,
+            '',
+            '| Severity | Package | Direct | Affected range | Fix available |',
+            '|---|---|---:|---|---|'
+          ];
+          for (const [name, item] of entries) {
+            lines.push('| ' + [item.severity, name, item.isDirect ? 'yes' : 'no',
+              item.range ?? 'unknown', JSON.stringify(item.fixAvailable ?? false)].join(' | ') + ' |');
+            lines.push('');
+            lines.push('**Advisories:**');
+            for (const advisory of item.via ?? []) {
+              if (typeof advisory === 'string') {
+                lines.push('- ' + advisory);
+              } else {
+                lines.push('- ' + [advisory.title, advisory.url, advisory.range].filter(Boolean).join(' — '));
+              }
+            }
+            lines.push('**Dependency nodes:** ' + (item.nodes ?? []).join(', '));
+            lines.push('**Effects:** ' + (item.effects ?? []).join(', '));
+            const explained = spawnSync('npm', ['explain', name], { encoding: 'utf8' });
+            if (explained.stdout) lines.push('**npm explain:**\n\n' + explained.stdout.trim());
+            if (explained.stderr) lines.push('**npm explain stderr:**\n\n' + explained.stderr.trim());
+            lines.push('');
+          }
+          lines.push('**Totals:** ' + JSON.stringify(metadata));
+          lines.push('');
+          lines.push('**Audit report:** npm audit --json captured as workflow artifact.');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+          console.log(JSON.stringify({ label: process.env.AUDIT_LABEL, metadata, vulnerabilities: entries.map(([name, item]) => ({
+            name, severity: item.severity, isDirect: item.isDirect, range: item.range,
+            fixAvailable: item.fixAvailable, via: item.via, nodes: item.nodes, effects: item.effects
+          })) }, null, 2));
+          process.exitCode = (metadata.high ?? 0) > 0 || (metadata.critical ?? 0) > 0 ? 1 : 0;
+          NODE
+        env:
+          AUDIT_LABEL: ${{ matrix.label }}
+      - name: Upload raw npm audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-${{ matrix.label }}
+          path: npm-audit.json
+          if-no-files-found: warn
