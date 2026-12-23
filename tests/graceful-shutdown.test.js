@@ -101,6 +101,29 @@ test('HTTP drain failure does not close the database and exits unsuccessfully', 
   lifecycle.dispose();
 });
 
+test('shutdown deadline also covers a background worker that never stops', async () => {
+  const processLike = new EventEmitter();
+  const order = [];
+  const exit = createExitSignal();
+
+  registerGracefulShutdown({
+    server: createServer(order),
+    processLike,
+    timeoutMs: 15,
+    logger: { info() {}, error() {} },
+    stopBackgroundWork: () => new Promise(() => {}),
+    closeDatabase: () => order.push('db.close'),
+    exit: exit.exit,
+  });
+
+  processLike.emit('SIGTERM');
+  assert.equal(await exit.done, 1);
+  assert.equal(order.includes('http.close'), false);
+  assert.equal(order.includes('db.close'), false);
+  assert.equal(processLike.listenerCount('SIGTERM'), 0);
+  assert.equal(processLike.listenerCount('SIGINT'), 0);
+});
+
 test('shutdown deadline prevents waiting forever on a stuck background task', async () => {
   const processLike = new EventEmitter();
   const order = [];
