@@ -49,6 +49,96 @@ test('backup utility maps the external URL to individual libpq connection parame
   assert.doesNotMatch(source, /PGDATABASE:\s*databaseUrl/);
 });
 
+
+test('backup utility clears inherited libpq settings before connecting to the URL-selected source', { skip: process.platform === 'win32' }, () => {
+  const fakeBin = path.join(tempDir, 'fake-backup-postgres-tools');
+  const outputDir = path.join(tempDir, 'backup-output');
+  const capturePath = path.join(tempDir, 'backup-env-capture.json');
+  fs.mkdirSync(fakeBin, { recursive: true });
+  fs.mkdirSync(outputDir, { recursive: true });
+
+  const fakeTool = `#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const name = path.basename(process.argv[1]);
+const capturePath = process.env.CAPTURE_FILE;
+let calls = [];
+try { calls = JSON.parse(fs.readFileSync(capturePath, 'utf8')); } catch (_) {}
+calls.push({
+  name,
+  pgKeys: Object.keys(process.env).filter((key) => key.startsWith('PG')).sort(),
+  env: {
+    PGHOST: process.env.PGHOST,
+    PGHOSTADDR: process.env.PGHOSTADDR,
+    PGPORT: process.env.PGPORT,
+    PGUSER: process.env.PGUSER,
+    PGPASSWORD: process.env.PGPASSWORD,
+    PGDATABASE: process.env.PGDATABASE,
+    PGSERVICE: process.env.PGSERVICE,
+    PGOPTIONS: process.env.PGOPTIONS,
+    PGSSLMODE: process.env.PGSSLMODE
+  }
+});
+fs.writeFileSync(capturePath, JSON.stringify(calls));
+if (name === 'pg_dump') {
+  const fileIndex = process.argv.indexOf('--file');
+  if (fileIndex < 0 || !process.argv[fileIndex + 1]) process.exit(2);
+  fs.writeFileSync(process.argv[fileIndex + 1], 'synthetic archive fixture');
+} else if (name === 'pg_restore') {
+  process.stdout.write('Archive TOC listing\\n');
+}
+`;
+
+  for (const name of ['pg_dump', 'pg_restore']) {
+    const file = path.join(fakeBin, name);
+    fs.writeFileSync(file, fakeTool, 'utf8');
+    fs.chmodSync(file, 0o755);
+  }
+
+  const env = {
+    ...process.env,
+    PATH: fakeBin + path.delimiter + (process.env.PATH || ''),
+    CAPTURE_FILE: capturePath,
+    BACKUP_DIR: outputDir,
+    DATABASE_URL: 'postgresql://backup_user:synthetic-backup-password@db.example.test:5432/glos_source_test',
+    PGHOST: 'unexpected.host.invalid',
+    PGHOSTADDR: '192.0.2.55',
+    PGPORT: '6543',
+    PGUSER: 'unexpected-user',
+    PGPASSWORD: 'inherited-password-must-not-leak',
+    PGDATABASE: 'production',
+    PGSERVICE: 'unexpected-service',
+    PGSERVICEFILE: '/tmp/unexpected-pg-service.conf',
+    PGPASSFILE: '/tmp/unexpected-pgpass',
+    PGOPTIONS: '-c search_path=public,untrusted',
+    PGSSLMODE: 'disable',
+  };
+
+  const result = execute(backupScript, [], env);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+
+  const calls = JSON.parse(fs.readFileSync(capturePath, 'utf8'));
+  assert.equal(calls.length, 2);
+  const expectedPgKeys = ['PGDATABASE', 'PGHOST', 'PGPASSWORD', 'PGPORT', 'PGSSLMODE', 'PGUSER'];
+  for (const call of calls) {
+    assert.deepEqual(call.pgKeys, expectedPgKeys);
+    assert.equal(call.env.PGHOST, 'db.example.test');
+    assert.equal(call.env.PGHOSTADDR, undefined);
+    assert.equal(call.env.PGPORT, '5432');
+    assert.equal(call.env.PGUSER, 'backup_user');
+    assert.equal(call.env.PGPASSWORD, 'synthetic-backup-password');
+    assert.equal(call.env.PGDATABASE, 'glos_source_test');
+    assert.equal(call.env.PGSERVICE, undefined);
+    assert.equal(call.env.PGOPTIONS, undefined);
+    assert.equal(call.env.PGSSLMODE, 'require');
+  }
+
+  const artifacts = fs.readdirSync(outputDir);
+  assert.equal(artifacts.filter((name) => name.endsWith('.dump')).length, 1);
+  assert.equal(artifacts.filter((name) => name.endsWith('.dump.sha256')).length, 1);
+});
+
 test('restore utility maps a local URL to individual libpq connection parameters', () => {
   const source = fs.readFileSync(restoreScript, 'utf8');
   assert.match(source, /PGHOST:\s*hostname/);
