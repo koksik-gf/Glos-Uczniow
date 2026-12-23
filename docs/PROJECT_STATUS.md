@@ -6,7 +6,7 @@
 
 ## Decyzja właściciela: płatny PostgreSQL jest główną bazą projektu (23.12.2026)
 
-<badge>ACCEPTED — ETAP WYBORU I ZAPEWNIENIA GŁÓWNEJ BAZY ZAMKNIĘTY</badge>
+**Status: ACCEPTED — etap wyboru i zapewnienia głównej bazy zamknięty.**
 
 Właściciel projektu potwierdził, że istniejący, opłacany serwer Render PostgreSQL w workspace `My Workspace` jest od początku wykupionym, docelowym i głównym serwerem bazy danych Głosu Uczniów — nie jest zasobem tymczasowym ani rezerwą do zastąpienia kolejną instancją.
 
