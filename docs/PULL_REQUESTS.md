@@ -184,7 +184,7 @@ Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ 
 - Po integracji `behind_by=0`, `mergeable=true`; PR #7 pozostał Open / Draft / Unmerged.
 - CI dla dokładnego merge SHA: PostgreSQL push [51420581801](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420581801) — 24/24, 0 skipped; admin push [51420582131](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420582131) — 1/1; PostgreSQL PR [51420596446](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596446) — 24/24, 0 skipped; admin PR [51420596163](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596163) — 1/1. Wszystkie cztery workflow: success, npm audit 0, check i Docker build zaliczone.
 - Render bez zmian: produkcja nadal na `feat/manual-pin-recovery`, auto-deploy OFF, live deploy bez zmian; testowa usługa PR #7 auto-deploy OFF. Nie wykonano deployu ani działań na produkcyjnej bazie.
-- Nadal otwarte: Issue #26 do czasu przeniesienia Nodemailer na `staging` i ponownego audytu; niezależne review PR #7; graceful shutdown P2; ręczny odbiór testowej usługi, trwałe STAGING i backup/restore.
+- Aktualne bramki po późniejszej aktualizacji z 23.12: niezależne review PR #7, ręczny odbiór testowej usługi oraz świeży backup i rzeczywisty restore. Issue #26 jest zamknięte po PR #30; graceful shutdown ma implementację i testy w PR #7; osobna trwała baza STAGING nie jest wymagana zgodnie z ADR-001.
 
 
 ## Aktualizacja statusu — 23.12.2026
