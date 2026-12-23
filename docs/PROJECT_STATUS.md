@@ -281,3 +281,49 @@ HEAD PR #20 w tym historycznym snapshotie: `ef1f7de5778bbfd2e178627dc0cf1563a57d
 ### Zasada aktualnego HEAD po aktualizacjach rejestru
 
 Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ aktualizacja dokumentacji tworzy nowe commity na gałęzi PR #20, **nie traktuj żadnego starszego SHA ani jego statusu CI jako potwierdzenia aktualnego HEAD**. Przed merge zawsze pobierz bieżące `head.sha` z metadanych PR #20 i sprawdź oba workflow PR dla dokładnie tego SHA. Jeżeli run jest w toku lub nie istnieje, etap CI pozostaje niepotwierdzony. Wynik warunkowy ze skipped krokami nie jest pełnym testem PostgreSQL.
+
+
+## Audyt aktualizacyjny GitHub — 23.12.2026
+
+Ten wpis jest aktualnym snapshotem audytu wykonanym na podstawie odczytów GitHub/Render i workflow dla dokładnie wskazanych SHA. Nie zastępuje przyszłego odbioru po synchronizacji.
+
+### Issue #26 — zidentyfikowana podatność npm
+
+- Audyt historycznej rewizji PR #25 `d1edb67bb951b6cea5b7b7696c38d1aac94b5263` i aktualnego `staging` odtworzył 1 podatność high w bezpośredniej zależności produkcyjnej `nodemailer`.
+- Bieżący `staging` deklaruje `nodemailer ^6.10.1`; odizolowany runner rozwiązał dokładnie wersję **6.10.1**. Pakiet występuje jako `node_modules/nodemailer`, `isDirect=true`; wykorzystywany jest w `server.js` do transportu SMTP i wysyłania wiadomości odzyskiwania. Nie jest to wyłącznie zależność developerska.
+- Grupa npm audit zawiera high advisory m.in.: GHSA-rcmh-qjqh-p98v (DoS w addressparser), GHSA-p6gq-j5cr-w38f (message-level raw / file access / SSRF), GHSA-2x7j-588g-ccc2 (DoS w addressparser), GHSA-v53p-9fqp-m79j (regex backtracking / DoS) i GHSA-r7g4-qg5f-qqm2 (walidacja certyfikatu TLS OAuth2). Raport wykazuje `1 high`, `0 critical`; naprawa proponowana przez npm jako `11.1.0` jest aktualizacją major.
+- Gałąź tego PR zawiera celowaną aktualizację do `nodemailer ^10.4.0`, a lockfile przypina `10.5.0`. Na tej wersji aktualny `npm ci` + `npm audit` daje **0 podatności**; nie zastosowano `npm audit fix --force`.
+- Run macierzy audytu: `51416998571` — `Audit current-staging` i `Audit historical-pr25-d1edb67` zakończyły się failure, ponieważ poprawnie wykryły high; `Audit pr7-feature` zakończył się success. To oczekiwane wyniki audytu bezpieczeństwa, nie błąd testera.
+- **Issue #26 pozostaje otwarte** do czasu dostarczenia poprawki na `staging` i ponownego potwierdzenia na tej gałęzi braku high/critical.
+
+### PR #7 — CI dla dokładnego HEAD i kontrola kodu
+
+Bieżący HEAD w momencie audytu: `202781bf0701898be4a634a350d854d186c50000`; base PR: `staging`.
+
+| Workflow | Event | Run ID | Wynik |
+|---|---|---:|---|
+| PostgreSQL integration | pull_request | 50632998493 | success — 24/24 testy, 0 skipped |
+| Admin bootstrap | pull_request | 50632998470 | success — 1/1 test |
+| PostgreSQL integration | push | 50632992778 | success |
+| Admin bootstrap | push | 50632992736 | success |
+
+Dla PostgreSQL run log potwierdza Node.js 22, PostgreSQL 16, `npm ci` (125 pakietów, 0 podatności), `npm audit --audit-level=high`, `npm run check`, 24/24 testy (0 failed, 0 skipped) i udany produkcyjny build Docker.
+
+Przegląd kodu potwierdził: wymóg `DATABASE_URL` w produkcji; testowy guard dopuszczający wyłącznie lokalny PostgreSQL o dozwolonej nazwie; transakcje z rollback; `SELECT ... FOR UPDATE` dla limitów wydarzeń; losowe tokeny sesyjne w cookie HttpOnly/Secure/SameSite, podpis HMAC i hash tokenu w DB; backup z umask 077 i SHA-256; restore wyłącznie do pustej lokalnej bazy testowej i bez `DROP`/`--clean`.
+
+**Otwarte ustalenie P2:** `server.js` nie rejestruje obsługi `SIGTERM`/`SIGINT`, nie zamyka kontrolowanie HTTP servera i nie czeka na zakończenie pracy recovery-mail worker przed `db.close()`. Moduł DB udostępnia `close()`, lecz przy normalnym sygnale zakończenia nie ma ścieżki drain/shutdown. Nie wprowadzono nieprzetestowanego patcha; wymaga to osobnej poprawki i testu SIGTERM z aktywnym workerem.
+
+### Synchronizacja z aktualnym staging — zablokowana do bezpiecznego rozwiązania konfliktów
+
+- Merge base: `b7235c7ec3d874c46fefe4a3f7cb4f3cdb12c0b6`.
+- PR #7 jest 251 commitów ahead i 10 behind aktualnego `staging`; GitHub zgłasza `mergeable=false`, `rebaseable=false`, `mergeable_state=dirty`.
+- Od merge base do `staging` weszło 10 commitów zmieniających 5 plików: dwa workflow CI, `docs/PROJECT_STATUS.md`, `docs/PULL_REQUESTS.md` oraz nowy raport retrospektywny PR #20.
+- Próba kontrolna kierunku `staging → feat/postgres-backend-migration` w tymczasowym PR #28 również uzyskała `mergeable_state=dirty`. Konflikty dotyczą plików workflow i dokumentacji edytowanych po obu stronach.
+- Nie wykonano synchronizacji branchy, merge, force-push ani nadpisania cudzych commitów. Zgodnie z zasadą bezpieczeństwa synchronizacja wymaga ręcznego rozwiązania konfliktów i ponownego przeglądu diff.
+
+### Formalny review i środowisko
+
+- W odczycie PR #7: 0 formalnych recenzji, 0 wątków review, brak żądanych reviewerów. Niezależny review pozostaje otwartym warunkiem.
+- Testowy Render PR #7 korzysta z osobnej bazy PostgreSQL 16 Free, wygasającej 19.01.2027; nie jest to trwałe STAGING.
+- Nie zmieniono produkcyjnego Render service, produkcyjnej bazy, sekretów, DNS, domen ani deployu. Nie wykonano zapytań ani migracji do produkcyjnej bazy.
+- PR #7 pozostaje Draft / Open / Unmerged. Nie jest gotowy do merge do czasu bezpiecznej synchronizacji, ponownego pełnego CI na nowym HEAD, naprawy P2 oraz niezależnego review.
