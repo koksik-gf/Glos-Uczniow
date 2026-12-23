@@ -57,7 +57,7 @@ jobs:
             throw new Error('/ did not return HTML');
           }
           const html = await home.text();
-          if (!/<html[\\s>]/i.test(html)) {
+          if (!html.toLowerCase().includes('<html')) {
             throw new Error('/ returned an unexpected HTML document');
           }
           console.log(`GET /: PASS (HTTP ${home.status}; HTML document)`);
