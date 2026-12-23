@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - audit/issue-26-dependency-matrix
+  pull_request:
+    branches:
+      - staging
 
 permissions:
   contents: read
