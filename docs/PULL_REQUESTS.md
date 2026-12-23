@@ -160,3 +160,15 @@ HEAD PR #20 w tym historycznym snapshotie: `ef1f7de5778bbfd2e178627dc0cf1563a57d
 ### Zasada aktualnego HEAD po aktualizacjach rejestru
 
 Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ aktualizacja dokumentacji tworzy nowe commity na gałęzi PR #20, **nie traktuj żadnego starszego SHA ani jego statusu CI jako potwierdzenia aktualnego HEAD**. Przed merge zawsze pobierz bieżące `head.sha` z metadanych PR #20 i sprawdź oba workflow PR dla dokładnie tego SHA. Jeżeli run jest w toku lub nie istnieje, etap CI pozostaje niepotwierdzony. Wynik warunkowy ze skipped krokami nie jest pełnym testem PostgreSQL.
+
+
+## Aktualizacja PR #7 — 23.12.2026
+
+- Aktualny snapshot HEAD przed aktualizacją dokumentacji: `202781bf0701898be4a634a350d854d186c50000`; PR #7 pozostaje Draft/Open, base `staging`.
+- CI dla tego SHA: PostgreSQL PR run `50632998493` (24/24, 0 pominiętych), bootstrap PR run `50632998470`; PostgreSQL push run `50632992778`; bootstrap push run `50632992736`. Wszystkie zakończone success.
+- Issue #26: źródłem jest bezpośrednia zależność produkcyjna `nodemailer 6.10.1` w `staging` (`1 high`). Gałąź PR #7 zawiera lockfile z `nodemailer 10.5.0`; audyt tej gałęzi wykazuje 0 podatności. Issue należy pozostawić otwarte do czasu potwierdzenia naprawy na `staging`.
+- `staging` jest 10 commitów ahead względem wspólnego merge base; feature PR #7 ma 251 commitów ahead i 10 behind. GitHub zgłasza `mergeable=false / dirty`; tymczasowy PR kontrolny #28 wykazał ten sam stan. Bez force-push; synchronizacja zatrzymana do świadomego rozwiązania konfliktów w workflow i dokumentacji.
+- Przegląd kodu wykazał brak kontrolowanej obsługi SIGTERM/SIGINT i drain recovery-mail worker (P2). Wymagana odrębna poprawka i test zamykania procesu.
+- Formalne GitHub review PR #7: 0 submissions, 0 threads, brak reviewerów. Niezależna recenzja nadal wymagana.
+- Produkcja i jej baza nie były modyfikowane; nie wykonano deployu ani testów na bazie produkcyjnej.
+- **Decyzja:** PR #7 pozostaje Draft i Unmerged; częściowo zakończony audyt, nierozwiązane synchronizacja, P2 i formalny review.
