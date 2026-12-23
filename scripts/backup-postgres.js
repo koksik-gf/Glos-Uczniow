@@ -88,15 +88,20 @@ async function main() {
   // libpq expects separate PG* variables. PGDATABASE must contain only the
   // database name, not the full connection URL; otherwise pg_dump falls back
   // to localhost and tries the default port.
-  const childEnv = {
-    ...process.env,
+  const childEnv = { ...process.env };
+  // Do not inherit libpq settings from the caller: PGHOSTADDR, PGSERVICE,
+  // PGOPTIONS or other PG* values could redirect or alter the backup session.
+  for (const key of Object.keys(childEnv)) {
+    if (key.startsWith('PG')) delete childEnv[key];
+  }
+  Object.assign(childEnv, {
     PGHOST: connection.host,
     PGPORT: connection.port,
     PGUSER: connection.user,
     PGPASSWORD: connection.password,
     PGDATABASE: connection.database,
     PGSSLMODE: 'require',
-  };
+  });
   delete childEnv.DATABASE_URL;
   delete childEnv.RESTORE_DATABASE_URL;
   delete childEnv.BACKUP_DIR;
