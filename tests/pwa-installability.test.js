@@ -48,7 +48,76 @@ test('PWA manifest, service worker and install icons are served correctly', asyn
   assert.equal(workerResponse.status, 200);
   const worker = await workerResponse.text();
   assert.match(workerResponse.headers.get('content-type') || '', /javascript/);
-  assert.match(worker, /url\.pathname\.startsWith\('\/api\/'\)/);
+  assert.match(worker, /url\.pathname\.toLowerCase\(\)\.startsWith\('\/api\/'\)/);
   assert.match(worker, /url\.searchParams\.has\('reset'\)/);
   assert.match(worker, /caches\.match\('\/'\)/);
+  assert.match(worker, /contentType\.includes\('text\/html'\)/);
+});
+
+test('service worker never caches API (any casing), icon, query-string, or non-HTML navigations as the shell', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const swSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
+
+  const listeners = {};
+  const cacheStore = new Map();
+  const mockCache = {
+    put: async (req, res) => { cacheStore.set(typeof req === 'string' ? req : req.url, res); },
+    match: async (req) => cacheStore.get(typeof req === 'string' ? req : req.url),
+    addAll: async () => {},
+  };
+  let nextResponse = { ok: true, headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }), clone() { return this; } };
+  const sandbox = {
+    URL,
+    Headers,
+    Response,
+    location: { origin: 'https://glos.example' },
+    caches: {
+      open: async () => mockCache,
+      match: async (req) => mockCache.match(req),
+      keys: async () => [],
+      delete: async () => true,
+    },
+    fetch: async () => nextResponse,
+    skipWaiting: () => {},
+    clients: { claim: async () => {} },
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+  };
+  sandbox.self = sandbox;
+  vm.runInNewContext(swSource, sandbox);
+
+  async function dispatchFetch(urlStr, mode = 'navigate', contentType = 'text/html; charset=utf-8') {
+    let respondedWith = null;
+    nextResponse = { ok: true, headers: new Headers({ 'content-type': contentType }), clone() { return { body: urlStr, contentType }; } };
+    const event = {
+      request: { method: 'GET', url: urlStr, mode },
+      respondWith: (p) => { respondedWith = p; },
+    };
+    listeners.fetch(event);
+    if (respondedWith) await respondedWith;
+    return respondedWith !== null;
+  }
+
+  // Case-insensitive API bypass
+  assert.equal(await dispatchFetch('https://glos.example/api/state', 'navigate', 'application/json'), false);
+  assert.equal(await dispatchFetch('https://glos.example/API/state', 'navigate', 'application/json'), false);
+  assert.equal(cacheStore.has('/'), false);
+
+  // Icon navigation must not overwrite shell
+  await dispatchFetch('https://glos.example/icons/icon-192.png', 'navigate', 'image/png');
+  assert.equal(cacheStore.has('/'), false);
+
+  // Non-HTML response on / must not overwrite shell
+  await dispatchFetch('https://glos.example/', 'navigate', 'application/json');
+  assert.equal(cacheStore.has('/'), false);
+
+  // Query-string navigation must not overwrite shell
+  await dispatchFetch('https://glos.example/?reset=secret', 'navigate', 'text/html');
+  assert.equal(cacheStore.has('/'), false);
+
+  // Clean HTML shell navigation IS cached under /
+  await dispatchFetch('https://glos.example/', 'navigate', 'text/html; charset=utf-8');
+  assert.equal(cacheStore.has('/'), true);
+  assert.equal(cacheStore.get('/').body, 'https://glos.example/');
 });

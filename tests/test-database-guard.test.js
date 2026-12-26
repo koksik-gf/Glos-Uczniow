@@ -19,6 +19,17 @@ test('osłona testów odrzuca zewnętrzne, produkcyjne i niejawne bazy', () => {
     assert.throws(configureIsolatedTestDatabase, /różni się od jawnie wskazanej/);
 
     delete process.env.DATABASE_URL;
+    process.env.GLOS_TEST_DATABASE_URL = 'postgresql://user:pass@[::1]:5432/glos_test';
+    assert.equal(configureIsolatedTestDatabase(), process.env.GLOS_TEST_DATABASE_URL);
+
+    for (const override of ['host=other.internal', 'hostaddr=127.0.0.1', 'port=5433', 'service=prod', 'dbname=prod']) {
+      delete process.env.DATABASE_URL;
+      process.env.GLOS_TEST_DATABASE_URL = 'postgresql://user:pass@127.0.0.1:5432/glos_test?' + override;
+      assert.throws(configureIsolatedTestDatabase, /parametru nadpisującego cel/);
+    }
+
+    delete process.env.DATABASE_URL;
+    process.env.GLOS_TEST_DATABASE_URL = 'postgresql://user:pass@127.0.0.1:5432/glos_test';
     assert.equal(configureIsolatedTestDatabase(), process.env.GLOS_TEST_DATABASE_URL);
     assert.equal(process.env.DATABASE_URL, process.env.GLOS_TEST_DATABASE_URL);
   } finally {

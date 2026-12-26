@@ -16,7 +16,13 @@ const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { test } = require('node:test');
 const db = require('../db');
-const { app, processRecoveryMailQueue } = require('../server');
+const {
+  app,
+  processRecoveryMailQueue,
+  claimRecoveryMailJob,
+  finalizeExpiredRecoveryMailJobs,
+  createAuthenticatedSession,
+} = require('../server');
 
 test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapisy', async () => {
   assert.equal(db.isPostgres, true, 'Test musi działać na PostgreSQL, a nie na lokalnym SQLite.');
@@ -990,6 +996,110 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(cohortRegistrationResponses.length, 110);
     assert.ok(cohortRegistrationResponses.every((item) => item.response.status === 201),
       'Wszystkie 110 poprawnych aktywacji z jednego IP muszą przejść bez odpowiedzi 429.');
+
+    // Regression: login session creation must reject a stale credential hash (TOCTOU race with reset).
+    const raceUser = await db.prepare('SELECT id, role, pin_hash FROM users WHERE id=?').get(studentA);
+    const staleHash = raceUser.pin_hash;
+    const updatedHash = bcrypt.hashSync('987654', 4);
+    await db.prepare('UPDATE users SET pin_hash=? WHERE id=?').run(updatedHash, raceUser.id);
+    await db.prepare('DELETE FROM sessions WHERE user_id=?').run(raceUser.id);
+    await assert.rejects(
+      () => createAuthenticatedSession(raceUser, false, {}, staleHash),
+      /CREDENTIAL_CHANGED/,
+      'Session creation must fail if credential hash changed after verification.'
+    );
+    const raceSessions = await db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id=?').get(raceUser.id);
+    assert.equal(Number(raceSessions.n), 0, 'No session may be created from a stale credential hash.');
+
+    // Regression: expired queued and processing recovery mail jobs must be finalized and cleared.
+    const pastTime = Math.floor(Date.now() / 1000) - 600;
+    const expQueuedId = (await db.prepare(
+      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,expires_at) VALUES(?,?,?,'pin_reset','ct','iv','tag','queued',?,?)"
+    ).run(studentA, 'expired-q@example.test', 'https://glos-test.example', pastTime - 10, pastTime)).lastInsertRowid;
+    const expProcId = (await db.prepare(
+      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,locked_until,expires_at) VALUES(?,?,?,'pin_reset','ct','iv','tag','processing',?,?,?)"
+    ).run(studentA, 'expired-p@example.test', 'https://glos-test.example', pastTime - 10, pastTime, pastTime)).lastInsertRowid;
+    const finalizedCount = await finalizeExpiredRecoveryMailJobs(Math.floor(Date.now() / 1000));
+    assert.ok(finalizedCount >= 2, 'Expired queued and processing jobs must be finalized.');
+    for (const id of [expQueuedId, expProcId]) {
+      const row = await db.prepare('SELECT status, locked_until, token_ciphertext, token_iv, token_tag, last_error FROM recovery_mail_queue WHERE id=?').get(id);
+      assert.equal(row.status, 'failed');
+      assert.equal(row.locked_until, null);
+      assert.equal(row.token_ciphertext, null);
+      assert.equal(row.token_iv, null);
+      assert.equal(row.token_tag, null);
+      assert.equal(row.last_error, 'token_expired');
+    }
+
+    // Regression: stale worker cannot finalize or delete a token owned by a successor claim.
+    const nowSec = Math.floor(Date.now() / 1000);
+    const futureSec = nowSec + 1800;
+    const key = crypto.createHash('sha256').update('glos-uczniow:recovery-mail:v1:' + process.env.APP_SECRET).digest();
+    const rawClaimToken = 'claim-race-token-' + crypto.randomBytes(16).toString('base64url');
+    const claimTokenHash = crypto.createHash('sha256').update(rawClaimToken).digest('hex');
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const ct = Buffer.concat([cipher.update(rawClaimToken, 'utf8'), cipher.final()]).toString('base64url');
+    const tag = cipher.getAuthTag().toString('base64url');
+    await db.prepare(
+      "INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)"
+    ).run(claimTokenHash, studentB, futureSec);
+    const claimJobId = (await db.prepare(
+      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,'queued',?,?)"
+    ).run(studentB, 'claim-race@example.test', 'https://glos-test.example', ct, iv.toString('base64url'), tag, nowSec - 1, futureSec)).lastInsertRowid;
+    await db.prepare("UPDATE users SET email='claim-race@example.test' WHERE id=?").run(studentB);
+    const firstClaim = await claimRecoveryMailJob(nowSec);
+    assert.equal(Number(firstClaim.id), Number(claimJobId));
+    assert.equal(Number(firstClaim.attempts), 1);
+    // Simulate lease expiry and successor worker reclaiming the same job.
+    await db.prepare('UPDATE recovery_mail_queue SET locked_until=? WHERE id=?').run(nowSec - 1, claimJobId);
+    const secondClaim = await claimRecoveryMailJob(nowSec);
+    assert.equal(Number(secondClaim.id), Number(claimJobId));
+    assert.equal(Number(secondClaim.attempts), 2);
+    // A stale update referencing the first claim must affect 0 rows.
+    const staleUpdate = await db.prepare(
+      "UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL WHERE id=? AND status='processing' AND attempts=? AND locked_until=?"
+    ).run(claimJobId, firstClaim.attempts, firstClaim.locked_until);
+    assert.equal(Number(staleUpdate.changes), 0, 'Stale claim update must not overwrite successor claim.');
+    // Clean up test claim job so later steps see a tidy queue.
+    await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='test_cleanup' WHERE id=?").run(claimJobId);
+    await db.prepare('DELETE FROM recovery_tokens WHERE token_hash=?').run(claimTokenHash);
+
+    // Regression: verify-postgres-backup empty-target preflight rejects non-empty databases
+    // across tables, views, sequences, functions, and other user schemas.
+    const { Pool: PgPool } = require('pg');
+    const { PREFLIGHT_SQL } = require('../scripts/verify-postgres-backup');
+    const adminPool = new PgPool({ connectionString: process.env.GLOS_TEST_DATABASE_URL.replace(/\/[^/?]+/, '/postgres') });
+    const tempDbName = 'glos_preflight_test_' + crypto.randomBytes(4).toString('hex');
+    try {
+      await adminPool.query('CREATE DATABASE ' + tempDbName);
+      const tempUrl = new URL(process.env.GLOS_TEST_DATABASE_URL);
+      tempUrl.pathname = '/' + tempDbName;
+      const tempPool = new PgPool({ connectionString: tempUrl.toString() });
+      try {
+        assert.equal(Number((await tempPool.query(PREFLIGHT_SQL)).rows[0].total), 0, 'Empty DB must pass preflight');
+        await tempPool.query('CREATE TABLE public.t1 (id INT)');
+        assert.ok(Number((await tempPool.query(PREFLIGHT_SQL)).rows[0].total) > 0, 'DB with table must fail preflight');
+        await tempPool.query('DROP TABLE public.t1');
+        await tempPool.query('CREATE VIEW public.v1 AS SELECT 1 AS x');
+        assert.ok(Number((await tempPool.query(PREFLIGHT_SQL)).rows[0].total) > 0, 'DB with view must fail preflight');
+        await tempPool.query('DROP VIEW public.v1');
+        await tempPool.query('CREATE SEQUENCE public.s1');
+        assert.ok(Number((await tempPool.query(PREFLIGHT_SQL)).rows[0].total) > 0, 'DB with sequence must fail preflight');
+        await tempPool.query('DROP SEQUENCE public.s1');
+        await tempPool.query('CREATE FUNCTION public.f1() RETURNS INT LANGUAGE SQL AS $$ SELECT 1 $$');
+        assert.ok(Number((await tempPool.query(PREFLIGHT_SQL)).rows[0].total) > 0, 'DB with function must fail preflight');
+        await tempPool.query('DROP FUNCTION public.f1()');
+        await tempPool.query('CREATE SCHEMA scratch');
+        await tempPool.query('CREATE TABLE scratch.keep (id INT)');
+        assert.ok(Number((await tempPool.query(PREFLIGHT_SQL)).rows[0].total) > 0, 'DB with object in another schema must fail preflight');
+      } finally {
+        await tempPool.end();
+      }
+    } finally {
+      await adminPool.query('DROP DATABASE IF EXISTS ' + tempDbName).catch(() => {});
+      await adminPool.end();
+    }
 
   } finally {
     if (httpServer) await new Promise((resolve) => httpServer.close(resolve));

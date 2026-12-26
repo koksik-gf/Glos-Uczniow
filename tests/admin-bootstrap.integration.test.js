@@ -4,11 +4,30 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const adminTestUrl = new URL(process.env.GLOS_TEST_DATABASE_URL);
+const crypto = require('node:crypto');
+const { Pool } = require('pg');
+const configureIsolatedTestDatabase = require('./test-database-guard');
+const originalTestUrl = configureIsolatedTestDatabase();
+const adminTestUrl = new URL(originalTestUrl);
 adminTestUrl.pathname = '/glos_admin_bootstrap_test';
 process.env.GLOS_TEST_DATABASE_URL = adminTestUrl.toString();
-const configureIsolatedTestDatabase = require('./test-database-guard');
+process.env.DATABASE_URL = adminTestUrl.toString();
 const testDatabaseUrl = configureIsolatedTestDatabase();
+
+async function resetAdminBootstrapDatabase() {
+  const pool = new Pool({ connectionString: testDatabaseUrl });
+  try {
+    const tables = await pool.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+    );
+    if (tables.rows.length > 0) {
+      const quoted = tables.rows.map((r) => '"' + r.tablename.replace(/"/g, '""') + '"').join(', ');
+      await pool.query('TRUNCATE TABLE ' + quoted + ' RESTART IDENTITY CASCADE');
+    }
+  } finally {
+    await pool.end();
+  }
+}
 
 const root = path.join(__dirname, '..');
 
@@ -90,6 +109,7 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
 
   let app;
   try {
+    await resetAdminBootstrapDatabase();
     app = startApp(baseEnv);
     await app.ready;
     assert.match(app.getLogs().stdout, /Utworzono początkowe konto administratora/);
@@ -123,6 +143,27 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     await stopApp(app.child);
     app = null;
 
+    // Insert an active recovery token and queued mail job before rotation;
+    // rotating administrator credentials must revoke both.
+    const preRotationToken = 'pre-rotation-admin-token-' + crypto.randomBytes(16).toString('base64url');
+    const preRotationTokenHash = crypto.createHash('sha256').update(preRotationToken).digest('hex');
+    const seedPool = new Pool({ connectionString: testDatabaseUrl });
+    try {
+      const adminRow = await seedPool.query("SELECT id FROM users WHERE role='admin' LIMIT 1");
+      const adminId = adminRow.rows[0].id;
+      const future = Math.floor(Date.now() / 1000) + 1800;
+      await seedPool.query(
+        "INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES($1,$2,'pin_reset',$3)",
+        [preRotationTokenHash, adminId, future]
+      );
+      await seedPool.query(
+        "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,available_at,expires_at) VALUES($1,'admin@example.com','https://glos-test.example','pin_reset','ct','iv','tag',$2,$3)",
+        [adminId, future - 1800, future]
+      );
+    } finally {
+      await seedPool.end();
+    }
+
     const rotatedEnv = {
       ...changedEnv,
       BOOTSTRAP_ADMIN_PASSWORD: 'Rotated Strong Password 2026!',
@@ -135,6 +176,22 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     assert.equal(previousCredentials.status, 401, 'previous credentials must stop working after rotation');
     const rotatedCredentials = await login(port, 'rotated@example.com', 'Rotated Strong Password 2026!');
     assert.equal(rotatedCredentials.status, 200, 'the configured email and rotated password must authenticate');
+    const staleResetAttempt = await fetch(`http://127.0.0.1:${port}/api/recovery/reset-pin`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://glos-test.example' },
+      body: JSON.stringify({ token: preRotationToken, credential: 'Attacker New Password 2026!' }),
+    });
+    assert.equal(staleResetAttempt.status, 400, 'recovery token issued before rotation must be revoked');
+    const verifyPool = new Pool({ connectionString: testDatabaseUrl });
+    try {
+      const tokenRows = await verifyPool.query("SELECT COUNT(*)::int AS n FROM recovery_tokens WHERE token_hash=$1", [preRotationTokenHash]);
+      assert.equal(tokenRows.rows[0].n, 0, 'rotation must delete pre-existing recovery tokens');
+      const queueRows = await verifyPool.query("SELECT status, token_ciphertext FROM recovery_mail_queue WHERE recipient_email='admin@example.com'");
+      assert.equal(queueRows.rows[0].status, 'failed', 'rotation must cancel pending recovery mail jobs');
+      assert.equal(queueRows.rows[0].token_ciphertext, null, 'rotation must clear encrypted token payload');
+    } finally {
+      await verifyPool.end();
+    }
     await stopApp(app.child);
     app = null;
 
@@ -151,6 +208,7 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     assert.equal(ignoredCredentials.status, 401, 'changing bootstrap variables alone must not cause another rotation');
   } finally {
     if (app) await stopApp(app.child);
+    await resetAdminBootstrapDatabase();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

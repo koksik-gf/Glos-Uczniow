@@ -61,3 +61,26 @@ test('test student seeding rejects malformed URLs and non-PostgreSQL schemes', (
   assert.throws(() => assertTestTarget({ DATABASE_URL: 'not-a-url' }), /nieprawidłowy format/);
   assert.throws(() => assertTestTarget({ DATABASE_URL: 'https://db.example.test/glos_test' }), /nie wskazuje na PostgreSQL/);
 });
+
+test('test student seeding rejects query parameters that override connection target', () => {
+  for (const override of ['host=other.internal', 'HOST=other.internal', 'hostaddr=10.0.0.1', 'port=6543', 'service=prod', 'dbname=glos_uczniow']) {
+    assert.throws(
+      () => assertTestTarget({
+        ...approved,
+        DATABASE_URL: approved.DATABASE_URL + '?' + override,
+      }),
+      /parametru nadpisującego cel/
+    );
+  }
+});
+
+test('test student seeding normalizes IPv6 brackets when comparing hosts', () => {
+  assert.equal(
+    assertTestTarget({
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgresql://test_user:test_pass@[::1]:5432/glos_uczniow_pr7_staging_test',
+      GLOS_TEST_DATABASE_HOST: '::1',
+    }),
+    true
+  );
+});

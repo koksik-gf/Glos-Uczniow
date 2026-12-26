@@ -1,11 +1,12 @@
 'use strict';
 
 process.env.NODE_ENV = 'test';
-const migrationUrl = new URL(process.env.GLOS_TEST_DATABASE_URL);
+const configureIsolatedTestDatabase = require('./test-database-guard');
+const originalTestUrl = configureIsolatedTestDatabase();
+const migrationUrl = new URL(originalTestUrl);
 migrationUrl.pathname = '/glos_migration_test';
 process.env.GLOS_TEST_DATABASE_URL = migrationUrl.toString();
-
-const configureIsolatedTestDatabase = require('./test-database-guard');
+process.env.DATABASE_URL = migrationUrl.toString();
 configureIsolatedTestDatabase();
 
 const assert = require('node:assert/strict');

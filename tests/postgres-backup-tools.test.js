@@ -104,7 +104,8 @@ calls.push({
     PGDATABASE: process.env.PGDATABASE,
     PGSERVICE: process.env.PGSERVICE,
     PGOPTIONS: process.env.PGOPTIONS,
-    PGSSLMODE: process.env.PGSSLMODE
+    PGSSLMODE: process.env.PGSSLMODE,
+    PGSSLROOTCERT: process.env.PGSSLROOTCERT
   }
 });
 fs.writeFileSync(capturePath, JSON.stringify(calls));
@@ -123,11 +124,15 @@ if (name === 'pg_dump') {
     fs.chmodSync(file, 0o755);
   }
 
+  const fakeCaPath = path.join(tempDir, 'synthetic-ca.pem');
+  fs.writeFileSync(fakeCaPath, '-----BEGIN CERTIFICATE-----\nSYNTHETIC\n-----END CERTIFICATE-----\n', 'utf8');
+
   const env = {
     ...process.env,
     PATH: fakeBin + path.delimiter + (process.env.PATH || ''),
     CAPTURE_FILE: capturePath,
     BACKUP_DIR: outputDir,
+    BACKUP_SSLROOTCERT: fakeCaPath,
     DATABASE_URL: 'postgresql://backup_user:synthetic-backup-password@db.example.test:5432/glos_source_test',
     BACKUP_EXPECTED_DATABASE: 'glos_source_test',
     BACKUP_EXPECTED_HOST: 'db.example.test',
@@ -149,7 +154,7 @@ if (name === 'pg_dump') {
 
   const calls = JSON.parse(fs.readFileSync(capturePath, 'utf8'));
   assert.equal(calls.length, 2);
-  const expectedPgKeys = ['PGDATABASE', 'PGHOST', 'PGPASSWORD', 'PGPORT', 'PGSSLMODE', 'PGUSER'];
+  const expectedPgKeys = ['PGDATABASE', 'PGHOST', 'PGPASSWORD', 'PGPORT', 'PGSSLMODE', 'PGSSLROOTCERT', 'PGUSER'];
   for (const call of calls) {
     assert.deepEqual(call.pgKeys, expectedPgKeys);
     assert.equal(call.env.PGHOST, 'db.example.test');
@@ -160,12 +165,50 @@ if (name === 'pg_dump') {
     assert.equal(call.env.PGDATABASE, 'glos_source_test');
     assert.equal(call.env.PGSERVICE, undefined);
     assert.equal(call.env.PGOPTIONS, undefined);
-    assert.equal(call.env.PGSSLMODE, 'require');
+    assert.equal(call.env.PGSSLMODE, 'verify-full');
+    assert.equal(call.env.PGSSLROOTCERT, fakeCaPath);
   }
 
+  // A second invocation must produce a distinct filename and keep the first backup intact.
+  const secondResult = execute(backupScript, [], env);
+  assert.equal(secondResult.status, 0, secondResult.stderr || secondResult.stdout);
+
   const artifacts = fs.readdirSync(outputDir);
-  assert.equal(artifacts.filter((name) => name.endsWith('.dump')).length, 1);
-  assert.equal(artifacts.filter((name) => name.endsWith('.dump.sha256')).length, 1);
+  assert.equal(artifacts.filter((name) => name.endsWith('.dump')).length, 2);
+  assert.equal(artifacts.filter((name) => name.endsWith('.dump.sha256')).length, 2);
+});
+
+test('backup utility refuses to run without a valid CA certificate file', () => {
+  const baseEnv = {
+    ...process.env,
+    DATABASE_URL: 'postgresql://backup_user:synthetic-backup-password@db.example.test:5432/glos_source_test',
+    BACKUP_EXPECTED_DATABASE: 'glos_source_test',
+    BACKUP_EXPECTED_HOST: 'db.example.test',
+    BACKUP_DIR: path.join(tempDir, 'backup-ca-preflight'),
+  };
+  delete baseEnv.BACKUP_SSLROOTCERT;
+  delete baseEnv.PGSSLROOTCERT;
+
+  const missing = execute(backupScript, [], baseEnv);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /BACKUP_SSLROOTCERT/);
+
+  const nonexistent = execute(backupScript, [], {
+    ...baseEnv,
+    BACKUP_SSLROOTCERT: path.join(tempDir, 'does-not-exist-ca.pem'),
+  });
+  assert.notEqual(nonexistent.status, 0);
+  assert.match(nonexistent.stderr, /nie istnieje/);
+});
+
+test('restore utility preflight checks non-system schemas for tables, views, sequences, functions, and types', () => {
+  const source = fs.readFileSync(restoreScript, 'utf8');
+  assert.match(source, /pg_class/);
+  assert.match(source, /pg_proc/);
+  assert.match(source, /pg_type/);
+  assert.match(source, /pg_depend/);
+  assert.match(source, /'pg_catalog', 'information_schema', 'pg_toast'/);
+  assert.match(source, /relkind IN \('r', 'p', 'v', 'm', 'f', 'S'\)/);
 });
 
 test('restore utility maps a local URL to individual libpq connection parameters', () => {
