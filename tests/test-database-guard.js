@@ -1,5 +1,5 @@
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
-const ALLOWED_TEST_DATABASES = new Set(['glos_test', 'glos_admin_bootstrap_test']);
+const ALLOWED_TEST_DATABASES = new Set(['glos_test', 'glos_admin_bootstrap_test', 'glos_migration_test']);
 
 function configureIsolatedTestDatabase() {
   const raw = String(process.env.GLOS_TEST_DATABASE_URL || '').trim();
