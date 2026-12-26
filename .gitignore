@@ -147,8 +147,3 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
-
-# Local database exports (never commit backups)
-backups/
-*.dump
-*.dump.sha256
