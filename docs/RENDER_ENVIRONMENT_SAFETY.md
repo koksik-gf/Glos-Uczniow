@@ -1,31 +1,44 @@
 # Render — mapa środowisk i bezpieczeństwo konfiguracji
 
-**Data weryfikacji:** 19.12.2026  
+**Data weryfikacji:** 26.12.2026  
 **Cel:** zapobiec przypadkowemu podłączeniu środowiska testowego do usługi lub bazy produkcyjnej.
 
 ## Zweryfikowane środowiska
 
 | Rola | Usługa | Gałąź | Konfiguracja |
 |---|---|---|---|
-| Produkcja (tak oznaczył ją właściciel projektu) | `glos-uczniow-staging` — `srv-dbrj47t6e07s73bsl96g` | `feat/manual-pin-recovery` | Plan `0.5c-512mb`, Frankfurt, auto-deploy wyłączony, health check `/api/health`. Właściciel wskazuje domenę kanoniczną `https://xn--gos-uczniw-obb35g.pl`; przypięcie domeny nie zostało potwierdzone w odczytanych metadanych Render. |
-| STAGING / DEMO | `glos-uczniow-slo7-demo` — `srv-dbdn91mq1p3s739708u0` | `main` | Plan Free, SQLite, auto-deploy włączony. To środowisko nie ma obecnie osobnej bazy PostgreSQL. |
+| PRODUKCJA (rola potwierdzona przez właściciela) | `glos-uczniow` — `srv-dbrj47t6e07s73bsl96g` | `feat/manual-pin-recovery` | Plan `0.5c-512mb`, Frankfurt, auto-deploy OFF, health check `/api/health`; URL techniczny `https://glos-uczniow-staging.onrender.com`. Właściciel wskazuje domenę kanoniczną `https://xn--gos-uczniw-obb35g.pl`; przypięcia domeny nie potwierdzono w metadanych tego odczytu. |
+| TEST PR #7 | `glos-uczniow-pr7-staging-app-5fzp` — `srv-dcjtboeq1p3s738aio1g` | `feat/postgres-backend-migration` | Plan Free, Frankfurt, auto-deploy OFF, health check `/api/health`; URL `https://glos-uczniow-pr7-staging-app-5fzp.onrender.com`. Wyłącznie dane syntetyczne. |
+| LEGACY / DEMO | `glos-uczniow-slo7-demo` — `srv-dbdn91mq1p3s739708u0` | `main` | Plan Free, SQLite; nie jest środowiskiem odbioru migracji PostgreSQL. |
+| PREVIEW PR #23 | `srv-dcjd2v8u01pc73c26ck0` | `integrate/council-permissions-pin-recovery-2026-12-19` | Plan Free + SQLite; wyłącznie testy syntetyczne/UI. |
 
-W workspace istnieje jedna instancja PostgreSQL: `dpg-dbrj0mtbedkc73dopnk0-a`, baza `glos_uczniow`, PostgreSQL 16, Frankfurt. Jest traktowana jako baza produkcyjna. Zewnętrzna allowlista IP jest pusta; zapytanie audytowe z Render MCP zostało zablokowane. Nie poszerzano allowlisty ani nie odczytywano connection string.
+## Zweryfikowane bazy PostgreSQL
 
-## Dlaczego usunięto root `render.yaml`
+W workspace istnieją obecnie **dwie** instancje PostgreSQL 16 w regionie Frankfurt:
 
-Poprzedni plik `render.yaml` opisywał usługę o nazwie `glos-uczniow-staging` jako środowisko STAGING i wskazywał bazę `glos-uczniow` przez `fromDatabase`. To nie odpowiada aktualnemu mapowaniu: usługa o tym slugu jest produkcją, a wskazana baza jest jedyną bazą PostgreSQL w workspace.
+| Rola | Render DB ID | Nazwa bazy | Plan / stan |
+|---|---|---|---|
+| GŁÓWNA / PRODUKCJA | `dpg-dbrj0mtbedkc73dopnk0-a` | `glos_uczniow` | `0.1c-256mb`, 1 GB, available |
+| TEST PR #7 | `dpg-dcjsv3dbedkc738pgnvg-a` | `glos_uczniow_pr7_staging_test` | Free, available, wygasa 19.01.2027, bez backupów |
 
-Aby nie pozostawić niebezpiecznej deklaracji infrastruktury, root `render.yaml` został usunięty z gałęzi migracyjnej i gałęzi integracyjnej. Ta zmiana dotyczy wyłącznie repozytorium GitHub; nie wykonano Blueprint sync, nie zmieniono usług, domen, sekretów ani baz. W odczycie Render nie pojawił się żaden zatwierdzony Blueprint. Nie planowano ani nie zatwierdzano żadnego Blueprint sync.
+Baza PR #7 jest tymczasowa i przeznaczona wyłącznie do danych syntetycznych. Nie jest trwałym STAGING ani miejscem przechowywania danych uczniów. Nie podłączaj do niej produkcyjnego serwisu.
 
-Plik `render.yaml.example` pozostaje przykładem i wymaga oddzielnej, nowej bazy testowej przed zastosowaniem.
+## Zasady bezpieczeństwa
 
-## Reguły dla kolejnych wdrożeń
+1. Przed każdą zmianą potwierdź service ID i DB ID; nie polegaj wyłącznie na nazwach/slugs.
+2. Nigdy nie kieruj testów, preview ani seedów do `dpg-dbrj0mtbedkc73dopnk0-a` ani do produkcyjnego `DATABASE_URL`.
+3. Dla testów używaj wyłącznie syntetycznych kont. Nie kopiuj danych uczniów do testowego Render.
+4. Skrypt `npm run seed-test-student` przy połączeniu PostgreSQL wymaga łącznie: dokładnej nazwy bazy `glos_uczniow_pr7_staging_test`, `NODE_ENV=test` oraz `GLOS_TEST_DATABASE_HOST` równego hostowi z testowego `DATABASE_URL`. Host należy odczytać lokalnie z konfiguracji testowej bazy i ustawić jako nie-sekretną zmienną środowiskową usługi testowej. Brak lub niezgodność hosta oznacza odmowę działania. Weryfikacja nazw zmiennych Render z 26.12.2026 nie wykazała jeszcze `GLOS_TEST_DATABASE_HOST`; do czasu jej jawnego skonfigurowania skrypt ma odmawiać działania na PostgreSQL.
+5. Nie ujawniaj ani nie loguj wartości `DATABASE_URL`, haseł ani innych sekretów.
+6. Preferuj Internal Database URL dla usług w tym samym workspace i regionie. Dla połączeń zewnętrznych wymagaj TLS.
+7. Nie dodawaj publicznych wpisów allowlist typu `0.0.0.0/0` do baz danych.
+8. Nie twórz kolejnej płatnej bazy STAGING bez osobnej decyzji właściciela; główny płatny PostgreSQL już istnieje.
+9. Przed aktywnym Blueprint sync wymagane są odizolowana baza testowa, unikalna nazwa usługi i przegląd planu sync. Nie zatwierdzaj nieprzejrzanego planu.
 
-1. Nie nazywaj usługi testową tylko na podstawie jej technicznego sluga. Przed zmianą potwierdź service ID i środowisko z właścicielem.
-2. Nigdy nie kieruj STAGING, preview ani testów automatycznych do `dpg-dbrj0mtbedkc73dopnk0-a` lub `DATABASE_URL` produkcji.
-3. Dla testów funkcjonalnych używaj syntetycznych kont. Nie kopiuj danych uczniów na STAGING.
-4. Przed przygotowaniem aktywnego Blueprintu wymagane są osobna, odizolowana baza testowa, unikalna nazwa usługi i sprawdzony plan sync. Zmiany infrastruktury wymagają osobnego przeglądu planu przed zatwierdzeniem.
-5. Nie dodawaj adresów `0.0.0.0/0` ani publicznego dostępu do bazy. Nie przechowuj connection stringów ani sekretów w repozytorium.
+## Granice weryfikacji 26.12.2026
 
-**Status:** konfiguracja produkcyjna pozostaje niezmieniona; bezpieczne środowisko PostgreSQL STAGING wymaga osobnego provisioningu i odbioru.
+Odczytano metadane obu usług, obu instancji PostgreSQL, nazwy zmiennych środowiskowych usługi testowej i historię jej deployów. Najnowszy testowy deploy `dep-dcnpim59fdbs73eni75g` jest LIVE na commit `7dfacd164379dbba88872aae478100d58774e0e2`. Auto-deploy testowej i produkcyjnej usługi pozostaje OFF.
+
+Nie odczytywano wartości sekretów, nie łączono się z bazami, nie zmieniano konfiguracji usług, DNS, domen, allowlist, planów ani danych. Nie wykonano deployu produkcyjnego.
+
+**Status:** mapa środowisk zaktualizowana; produkcja pozostaje poza zakresem PR #7. Świeży backup/restore i niezależne formalne review nadal wymagają osobnego dowodu.
