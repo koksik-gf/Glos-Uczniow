@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const adminTestUrl = new URL(process.env.GLOS_TEST_DATABASE_URL);
+adminTestUrl.pathname = '/glos_admin_bootstrap_test';
+process.env.GLOS_TEST_DATABASE_URL = adminTestUrl.toString();
 const configureIsolatedTestDatabase = require('./test-database-guard');
 const testDatabaseUrl = configureIsolatedTestDatabase();
 
