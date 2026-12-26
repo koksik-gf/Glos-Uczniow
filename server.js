@@ -229,10 +229,19 @@ const validEmail = (value) => emailPattern.test(normEmail(value)) && normEmail(v
 const GENERIC_CREDENTIAL_RECOVERY = 'Jeśli dane są zgodne z aktywnym kontem i adres jest dostępny, na przypisany e-mail zostanie wysłana wiadomość z bezpiecznym linkiem do ustawienia nowego hasła administratora lub PIN-u ucznia.';
 const GENERIC_CODE_RECOVERY = 'Jeśli dane są zgodne z aktywnym, zarejestrowanym kontem ucznia, na przypisany e-mail zostanie wysłana wiadomość z kodem logowania.';
 const GENERIC_REGISTRATION_ERROR = 'Nie można aktywować konta. Sprawdź kod ucznia albo skontaktuj się z administratorem szkoły.';
-async function reserveRecoveryEmail(userId, purpose, now = Math.floor(Date.now() / 1000)) {
+async function reserveRecoveryEmail(userId, purpose, now = Math.floor(Date.now() / 1000), expectedEmail = null) {
   return db.transaction(async () => {
-    // Serialize requests for the same account so simultaneous clicks cannot bypass its cooldown.
-    if (db.isPostgres) await db.prepare('SELECT id FROM users WHERE id=? FOR UPDATE').get(userId);
+    // Lock and re-check the address during admission so a request submitted for
+    // an old mailbox cannot reserve or replace recovery work after an email change.
+    if (expectedEmail) {
+      const accountSql = db.isPostgres
+        ? 'SELECT id,email,active FROM users WHERE id=? FOR UPDATE'
+        : 'SELECT id,email,active FROM users WHERE id=?';
+      const account = await db.prepare(accountSql).get(userId);
+      if (!account || Number(account.active) !== 1 || normEmail(account.email) !== normEmail(expectedEmail)) return false;
+    } else if (db.isPostgres) {
+      await db.prepare('SELECT id FROM users WHERE id=? FOR UPDATE').get(userId);
+    }
     await db.prepare('DELETE FROM recovery_mail_events WHERE created_at<?').run(now - 90 * 24 * 60 * 60);
     const stats = await db.prepare('SELECT COUNT(*) AS total, MAX(created_at) AS last_sent FROM recovery_mail_events WHERE user_id=? AND purpose=? AND created_at>?').get(userId, purpose, now - 60 * 60);
     if (Number(stats.total) >= 5 || (stats.last_sent && Number(stats.last_sent) > now - 60)) return false;
@@ -240,6 +249,7 @@ async function reserveRecoveryEmail(userId, purpose, now = Math.floor(Date.now()
     return true;
   }).immediate();
 }
+
 function sendRecoveryMailLater(user, purpose, token, req) {
   const baseUrl = configuredOrigin || `${req.protocol}://${req.get('host')}`;
   setImmediate(async () => {
@@ -381,6 +391,14 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
         const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, claimAttempts - 1)));
         const safeError = expired ? 'token_expired' : err?.message === 'RECOVERY_BASE_URL_UNAVAILABLE' ? 'base_url_unavailable' : 'delivery_failed';
         const finalized = await db.transaction(async () => {
+          // Keep the lock order consistent with credential resets: recovery token,
+          // then queue row. The claim predicate still fences stale workers.
+          if (terminal && rawToken) {
+            const tokenLockSql = db.isPostgres
+              ? 'SELECT token_hash FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL FOR UPDATE'
+              : 'SELECT token_hash FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL';
+            await db.prepare(tokenLockSql).get(sha256(rawToken));
+          }
           const updated = await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing' AND attempts=? AND locked_until=?")
             .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id, claimAttempts, claimLockedUntil);
           if (Number(updated?.changes || 0) !== 1) return false;
@@ -744,24 +762,31 @@ app.post('/api/recovery/forgot-pin', recoveryRequestLimiter, sameOrigin, async (
   }
   if (user) {
     const now = Math.floor(Date.now() / 1000);
-    if (await reserveRecoveryEmail(user.id, 'pin_reset', now)) {
+    if (await reserveRecoveryEmail(user.id, 'pin_reset', now, email)) {
       const token = crypto.randomBytes(32).toString('base64url');
       const encrypted = encryptRecoveryToken(token);
       const baseUrl = configuredOrigin || (req.protocol + '://' + req.get('host'));
       const expiresAt = now + 30 * 60;
       await db.transaction(async () => {
-        // A newer request invalidates any older, not-yet-delivered link for this account.
-        await db.prepare("UPDATE recovery_mail_queue SET status='failed',token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,locked_until=NULL,last_error='superseded' WHERE user_id=? AND purpose='pin_reset' AND status IN ('queued','processing')").run(user.id);
-        await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(user.id);
+        // Re-check the current mailbox under the account lock. A request admitted
+        // before an address change must not supersede the successor's recovery work.
+        const accountSql = db.isPostgres
+          ? 'SELECT id,email,role,active FROM users WHERE id=? FOR UPDATE'
+          : 'SELECT id,email,role,active FROM users WHERE id=?';
+        const current = await db.prepare(accountSql).get(user.id);
+        if (!current || Number(current.active) !== 1 || current.role !== roleIn || normEmail(current.email) !== email) return;
+        // Cancel only pending delivery work. Do not revoke a link that may already
+        // have reached the mailbox; an unauthenticated requester must not be able
+        // to invalidate a previously delivered recovery grant by knowing an email.
+        await db.prepare("UPDATE recovery_mail_queue SET status='failed',token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,locked_until=NULL,last_error='superseded' WHERE user_id=? AND purpose='pin_reset' AND status='queued'").run(user.id);
         await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)").run(sha256(token), user.id, expiresAt);
         await db.prepare("INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,?,?)")
-          .run(user.id, user.email, baseUrl, encrypted.tokenCiphertext, encrypted.tokenIv, encrypted.tokenTag, now, expiresAt);
+          .run(user.id, current.email, baseUrl, encrypted.tokenCiphertext, encrypted.tokenIv, encrypted.tokenTag, now, expiresAt);
       }).immediate();
     }
   }
   res.json({ ok: true, message: GENERIC_CREDENTIAL_RECOVERY });
 });
-
 app.post('/api/recovery/forgot-student-code', recoveryLimiter, sameOrigin, async (req, res) => {
   if (!recoveryConfigured()) return res.status(503).json({ message: 'Odzyskiwanie przez e-mail nie jest jeszcze skonfigurowane. Skontaktuj się z administratorem platformy.' });
   const firstName = bodyText(req.body?.firstName, 60), lastName = bodyText(req.body?.lastName, 80);
@@ -781,8 +806,9 @@ app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (
   const credential = String(req.body?.credential ?? req.body?.pin ?? '').trim();
   if (!/^[A-Za-z0-9_-]{32,100}$/.test(token)) return res.status(400).json({ message: 'Link jest nieprawidłowy lub wygasł. Poproś o nowy.' });
   const now = Math.floor(Date.now() / 1000);
-  const account = await db.prepare("SELECT u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1")
-    .get(sha256(token), now);
+  const tokenHash = sha256(token);
+  const account = await db.prepare("SELECT t.user_id,u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1")
+    .get(tokenHash, now);
   if (!account) return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
   const isAdmin = account.role === 'admin';
   if (isAdmin && (credential.length < 12 || credential.length > 128)) {
@@ -793,22 +819,28 @@ app.post('/api/recovery/reset-pin', recoveryCompleteLimiter, sameOrigin, async (
   }
   const resetCredentialHash = await hashCredential(credential, 12);
   try { await db.transaction(async () => {
-      // The conditional UPDATE is the single-use claim. Concurrent requests serialize on this row.
-      const consumed = await db.prepare("UPDATE recovery_tokens SET used_at=? WHERE token_hash=? AND purpose='pin_reset' AND used_at IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=recovery_tokens.user_id AND u.active=1) RETURNING user_id").get(now, sha256(token), now);
+      // All credential mutations lock the account before recovery grants and queue rows.
+      const accountSql = db.isPostgres
+        ? 'SELECT id,active,role FROM users WHERE id=? FOR UPDATE'
+        : 'SELECT id,active,role FROM users WHERE id=?';
+      const lockedAccount = await db.prepare(accountSql).get(account.user_id);
+      if (!lockedAccount || Number(lockedAccount.active) !== 1 || lockedAccount.role !== account.role) throw new Error('RESET_TOKEN_USED');
+      // The conditional UPDATE is the single-use claim. Concurrent requests serialize on the token row.
+      const consumed = await db.prepare("UPDATE recovery_tokens SET used_at=? WHERE token_hash=? AND user_id=? AND purpose='pin_reset' AND used_at IS NULL AND expires_at>? RETURNING user_id").get(now, tokenHash, account.user_id, now);
       if (!consumed) throw new Error('RESET_TOKEN_USED');
       const userId = consumed.user_id;
       await db.prepare('UPDATE users SET pin_hash=?,failed_attempts=0,locked_until=NULL WHERE id=?').run(resetCredentialHash, userId);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
-      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset' AND token_hash!=?").run(userId, sha256(token));
+      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset' AND token_hash!=?").run(userId, tokenHash);
+      await cancelPendingPinResetMessages(userId, 'credentials_reset_by_email');
       await logAudit(userId, isAdmin ? 'admin_password_reset_by_email' : 'pin_reset_by_email', 'account', userId);
     }).immediate();
   } catch (err) {
     if (err && err.message === 'RESET_TOKEN_USED') return res.status(400).json({ message: 'Link wygasł lub został już użyty. Wróć do logowania i poproś o nowy link.' });
     throw err;
   }
-  res.json({ ok: true, message: isAdmin ? 'Hasło administratora zostało zmienione. Zaloguj się nowym hasłem.' : 'PIN został zmieniony. Zaloguj się przy użyciu nowego PIN-u.' });
+  res.json({ ok: true, message: isAdmin ? 'Hasło administratora zostało zmienione. Zaloguj się nowym hasłem.' : 'PIN został zmieniony. Zaloguj się nowym PIN-em.' });
 });
-
 app.post('/api/admin/students', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
   const name = bodyText(req.body?.name, 100), cls = bodyText(req.body?.className, 12).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), email = normEmail(req.body?.email);
   if (name.length < 2 || cls.length < 1 || (email && !validEmail(email))) return res.status(400).json({ message: 'Podaj imię i nazwisko, klasę oraz — opcjonalnie — prawidłowy e-mail.' });
@@ -1090,16 +1122,6 @@ async function rotateAdministratorCredentialsOnce() {
     console.error('[admin.credentials] Nieprawidłowy ADMIN_CREDENTIALS_RESET_ID; nie zmieniono konta.');
     return false;
   }
-  const admins = await db.prepare("SELECT id, credential_rotation_id FROM users WHERE role='admin' ORDER BY id").all();
-  if (admins.length !== 1) {
-    console.error('[admin.credentials] Jednorazowy reset wymaga dokładnie jednego konta administratora; nie zmieniono żadnego konta.');
-    return false;
-  }
-  const admin = admins[0];
-  if (admin.credential_rotation_id === rotationId) {
-    console.log('[admin.credentials] Ta jednorazowa aktualizacja została już zastosowana.');
-    return true;
-  }
   const configuredPassword = String(process.env.BOOTSTRAP_ADMIN_PASSWORD || '').trim();
   const legacyPin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
   const credential = configuredPassword || legacyPin;
@@ -1111,18 +1133,38 @@ async function rotateAdministratorCredentialsOnce() {
     console.error('[admin.credentials] Do jednorazowego resetu wymagane są BOOTSTRAP_ADMIN_PASSWORD (12–128 znaków) lub zgodny wstecz BOOTSTRAP_ADMIN_PIN (6–12 cyfr) oraz BOOTSTRAP_ADMIN_EMAIL; nie zmieniono konta.');
     return false;
   }
-  const credentialHash = await hashCredential(credential, 12);
+
   try {
+    const credentialHash = await hashCredential(credential, 12);
+    let completed = false;
     await db.transaction(async () => {
-      await db.prepare("UPDATE users SET email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role='admin'")
+      // Serialize bootstrap and rotation against every application instance.
+      if (db.isPostgres) await db.prepare('SELECT pg_advisory_xact_lock(73107, 2)').get();
+      const adminSql = db.isPostgres
+        ? "SELECT id, email, credential_rotation_id FROM users WHERE role='admin' ORDER BY id FOR UPDATE"
+        : "SELECT id, email, credential_rotation_id FROM users WHERE role='admin' ORDER BY id";
+      const admins = await db.prepare(adminSql).all();
+      if (admins.length !== 1) throw new Error('Jednorazowy reset wymaga dokładnie jednego konta administratora.');
+      const admin = admins[0];
+      // The rotation ID is checked under the same lock as the credential update.
+      if (admin.credential_rotation_id === rotationId) {
+        console.log('[admin.credentials] Ta jednorazowa aktualizacja została już zastosowana.');
+        completed = true;
+        return;
+      }
+      const duplicate = await db.prepare("SELECT id FROM users WHERE role='admin' AND lower(email)=lower(?) AND id!=?").get(email, admin.id);
+      if (duplicate) throw new Error('Adres e-mail jest już przypisany do innego konta administratora.');
+      const updated = await db.prepare("UPDATE users SET email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role='admin'")
         .run(email, credentialHash, rotationId, admin.id);
+      if (Number(updated?.changes || 0) !== 1) throw new Error('Konto administratora zmieniło się podczas rotacji.');
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
       await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(admin.id);
       await cancelPendingPinResetMessages(admin.id, 'admin_credentials_rotated');
       await logAudit(admin.id, 'admin_credentials_rotated', 'admin_account', admin.id);
+      completed = true;
     }).immediate();
-    console.log('[admin.credentials] Jednorazowo zaktualizowano e-mail i hasło administratora; sesje zostały unieważnione.');
-    return true;
+    if (completed) console.log('[admin.credentials] Jednorazowa zmiana danych administratora została potwierdzona.');
+    return completed;
   } catch (err) {
     console.error('[admin.credentials] Nie udało się wykonać jednorazowego resetu:', err && err.message ? err.message : 'błąd bazy danych');
     return false;
@@ -1130,8 +1172,9 @@ async function rotateAdministratorCredentialsOnce() {
 }
 
 async function ensureBootstrapAdministrator() {
-  const count = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
-  if (count > 0) return true;
+  const existingCount = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
+  if (existingCount > 0) return true;
+
   const code = `ADM-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
   const configuredPassword = String(process.env.BOOTSTRAP_ADMIN_PASSWORD || '').trim();
   const legacyPin = String(process.env.BOOTSTRAP_ADMIN_PIN || '').trim();
@@ -1156,26 +1199,39 @@ async function ensureBootstrapAdministrator() {
     console.error('Nie utworzono początkowego administratora: sprawdź BOOTSTRAP_ADMIN_PASSWORD (12–128 znaków) i BOOTSTRAP_ADMIN_EMAIL.');
     return false;
   }
-  if (await db.prepare('SELECT id FROM users WHERE login_code=?').get(code)) {
-    console.error('Nie utworzono początkowego administratora: kod logowania jest już zajęty.');
-    return false;
-  }
+
   try {
-    await db.prepare("INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'admin',NULL,?,?,?)")
-      .run(displayName, email, code, credentialHash);
-    console.log('Utworzono początkowe konto administratora z konfiguracji wdrożenia.');
-    return true;
+    let ready = false;
+    await db.transaction(async () => {
+      // Two Render instances may start against the same empty database.
+      // The database lock makes the post-lock count and first insert one operation.
+      if (db.isPostgres) await db.prepare('SELECT pg_advisory_xact_lock(73107, 2)').get();
+      const count = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
+      if (count > 0) {
+        ready = true;
+        return;
+      }
+      await db.prepare("INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash) VALUES(?,'admin',NULL,?,?,?)")
+        .run(displayName, email, code, credentialHash);
+      ready = true;
+      console.log('Utworzono początkowe konto administratora z konfiguracji wdrożenia.');
+    }).immediate();
+    return ready;
   } catch (err) {
     console.error('Nie udało się utworzyć początkowego administratora:', err.message);
     return false;
   }
 }
 
+
 async function startServer() {
   await db.init();
   console.info(`[recovery.mail] configured: ${recoveryConfigured() ? 'yes' : 'no'}`);
   await ensureBootstrapAdministrator();
-  await rotateAdministratorCredentialsOnce();
+  const rotationRequested = Boolean(String(process.env.ADMIN_CREDENTIALS_RESET_ID || '').trim());
+  if (rotationRequested && !(await rotateAdministratorCredentialsOnce())) {
+    throw new Error('Nie potwierdzono jednorazowej zmiany danych administratora; serwer nie rozpocznie obsługi ruchu.');
+  }
   const admins = Number((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get()).n);
   if (!admins) console.log('Brak administratora. Uruchom: npm run setup-admin');
   const server = app.listen(PORT, '0.0.0.0', () => {
