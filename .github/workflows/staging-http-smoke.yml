@@ -1,0 +1,64 @@
+name: Smoke test HTTP usługi testowej PR #7
+
+on:
+  push:
+    branches:
+      - feat/postgres-backend-migration
+  pull_request:
+    branches:
+      - staging
+
+permissions:
+  contents: read
+
+jobs:
+  http-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ustaw Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Sprawdź stronę główną i endpoint health (wyłącznie GET)
+        env:
+          SMOKE_BASE_URL: https://glos-uczniow-pr7-staging-app-5fzp.onrender.com
+        run: |
+          node --input-type=module <<'NODE'
+          const baseUrl = process.env.SMOKE_BASE_URL;
+          if (!baseUrl) throw new Error('SMOKE_BASE_URL is not configured');
+
+          async function get(path) {
+            const response = await fetch(new URL(path, baseUrl), {
+              method: 'GET',
+              redirect: 'follow',
+              signal: AbortSignal.timeout(15000),
+              headers: { 'User-Agent': 'Glos-Uczniow-PR7-HTTP-Smoke/1.0' },
+            });
+            if (!response.ok) {
+              throw new Error(`GET ${path} returned HTTP ${response.status}`);
+            }
+            return response;
+          }
+
+          const health = await get('/api/health');
+          if (!health.headers.get('content-type')?.includes('application/json')) {
+            throw new Error('/api/health did not return JSON');
+          }
+          const healthBody = await health.json();
+          if (healthBody?.ok !== true || healthBody?.database !== 'ok') {
+            throw new Error('/api/health did not report ok=true and database=ok');
+          }
+          console.log(`GET /api/health: PASS (HTTP ${health.status}; ok=true; database=ok)`);
+
+          const home = await get('/');
+          if (!home.headers.get('content-type')?.includes('text/html')) {
+            throw new Error('/ did not return HTML');
+          }
+          const html = await home.text();
+          if (!html.toLowerCase().includes('<html')) {
+            throw new Error('/ returned an unexpected HTML document');
+          }
+          console.log(`GET /: PASS (HTTP ${home.status}; HTML document)`);
+          NODE

@@ -2,9 +2,19 @@ name: Test odzyskiwania administratora
 
 on:
   pull_request:
-    branches: [main, staging, feat/postgres-backend-migration, feat/council-role-permissions, feat/manual-pin-recovery]
+    branches:
+      - main
+      - staging
+      - feat/postgres-backend-migration
+      - feat/council-role-permissions
+      - feat/manual-pin-recovery
   push:
-    branches: [main, staging, feat/postgres-backend-migration, feat/council-role-permissions, feat/manual-pin-recovery]
+    branches:
+      - main
+      - staging
+      - feat/postgres-backend-migration
+      - feat/council-role-permissions
+      - feat/manual-pin-recovery
 
 permissions:
   contents: read
@@ -13,16 +23,35 @@ jobs:
   admin-bootstrap:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: glos_admin_bootstrap_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d glos_admin_bootstrap_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Zainstaluj zależności z lockfile
+      - name: Instaluj zależności
         run: npm ci
       - name: Zablokuj podatności wysokiego poziomu
         run: npm audit --audit-level=high
       - name: Podstawowe kontrole projektu
         run: npm run check
-      - name: Test integracyjny bootstrapu administratora
+      - name: Sprawdź składnię serwera i adaptera
+        run: node --check server.js && node --check db.js
+      - name: Test integracyjny tworzenia administratora i ochrony istniejącego konta
         run: node --test tests/admin-bootstrap.integration.test.js
+        env:
+          GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_admin_bootstrap_test
+          NODE_ENV: test
