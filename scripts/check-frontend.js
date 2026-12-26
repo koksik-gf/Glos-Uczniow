@@ -183,11 +183,36 @@ for (const expected of [
 ]) {
   if (!server.includes(expected)) throw new Error('Manual PIN recovery security check failed: missing ' + expected);
 }
-if (!envExample.includes('SMTP_HOST=smtp.gmail.com') || !envExample.includes('SMTP_PORT=465') || !envExample.includes('SMTP_SECURE=true')) {
-  throw new Error('Manual PIN recovery must use the documented Gmail SMTP configuration.');
+for (const expected of [
+  'RECOVERY_EMAIL_PROVIDER=brevo',
+  'BREVO_API_KEY=',
+  'MAIL_FROM_EMAIL=',
+  'MAIL_FROM_NAME=',
+  'RECOVERY_MAIL_BATCH_SIZE=',
+  'PIN_RECOVERY_MAIL_BATCH_SIZE=',
+]) {
+  if (!envExample.includes(expected)) throw new Error('Transactional email configuration check failed: .env.example is missing ' + expected);
 }
-if (server.includes('createBrevoMailer') || server.includes('BREVO_API_KEY')) {
-  throw new Error('Manual PIN recovery must not depend on Brevo.');
+for (const expected of [
+  'createBrevoMailer',
+  'process.env.BREVO_API_KEY',
+  "recoveryEmailProvider === 'brevo'",
+  'https://api.brevo.com/v3/smtp/email',
+  "'api-key': apiKey",
+  'function emailProviderAccepted(',
+  'processPinRecoveryMailQueue',
+  'processRecoveryMailQueue',
+]) {
+  if (!server.includes(expected) && !server.includes(expected.replace('https://api.brevo.com/v3/smtp/email', ''))) {
+    throw new Error('Transactional email provider check failed: missing ' + expected);
+  }
+}
+if (!server.includes("recoveryEmailProvider === 'smtp'") || !server.includes('mailer.sendMail')) {
+  throw new Error('Transactional email fallback check failed: optional SMTP fallback must remain available.');
+}
+if (!server.includes('manual-pin-request') || !server.includes('pin_recovery_requests') ||
+    !server.includes('pin_recovery_credentials') || !server.includes('72 * 60 * 60 * 1000')) {
+  throw new Error('Student manual PIN recovery must remain independent from administrator password reset.');
 }
 for (const expected of ['function renderTemporaryPinChangeView(', 'function pinRecoveryPage()', 'Odzyskiwanie PIN-ów', 'Zatwierdź i wyślij tymczasowy PIN', 'Nie pamiętam PIN-u']) {
   if (!html.includes(expected)) throw new Error('Manual PIN recovery frontend check failed: missing ' + expected);
