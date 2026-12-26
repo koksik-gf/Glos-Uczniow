@@ -47,11 +47,13 @@ Przed dopuszczeniem prawdziwych danych uczniów:
 ## Granice wdrożenia — stan 26.12.2026
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:09889296bcb7d3394e4c601e2d389c0a409f3327eae8f7383a9631582af6595c -->
+<!-- coderabbit-ai-generated-section:v1:ce7c3959a963bc17a37ae8610ce0219551f10bcd492d874e06db85925561856e -->
 
 PR #31 wycofał zmiany #7 ze `staging`. Ten kod jest propozycją przywrócenia migracji, a wcześniejsze ustalenia o usługach i odbiorze #7 są historyczne. Przed odbiorem potwierdź w Render przypisanie domeny i cel `DATABASE_URL`, SHA testowego wdrożenia oraz ważność osobnej bazy z danymi syntetycznymi.
 
-Po zapisaniu wersji 1 w `glos_migrations` ponowny start aplikacji nie wykonuje DDL; pierwszy start bez markera wciąż wymaga okna na migrację i uprawnień do DDL. Błąd blokady lub zapytania wycofuje całą transakcję wraz z markerem. Cofnięcie kodu nie zmienia schematu ani danych.
+Po zapisaniu wersji 2 w `glos_migrations` ponowny start aplikacji nie wykonuje DDL. Baza z wersją 1 wykonuje jednorazowo migrację kolejki do wersji 2; wymaga to uprawnień do DDL i może oczekiwać na blokadę. Pierwszy start bez markera wykonuje obie migracje w jednej transakcji. Błąd blokady lub zapytania wycofuje całą transakcję wraz z nowym markerem. Historyczne wpisy bez znanego adresu otrzymują znacznik `https://invalid.invalid`; worker nie wysyła niepoprawnego linku, a po wyczerpaniu prób potrzebna jest nowa prośba o reset.
+
+Wcześniejsze commity PR #33 (`463e2af` i `2c41bf0`) rozpoznają wyłącznie wersję 1 i po migracji do wersji 2 odmówią startu. Rollback kodu nie cofa schematu ani danych. Przed wdrożeniem sprawdź zgodność planowanego commita powrotnego z wersją schematu i przygotuj osobno procedurę odzyskania bazy; nie zmieniaj markera ręcznie.
 
 Przed scaleniem wymagane są pełne CI, niezależne formalne review oraz odbiór na oddzielnej bazie testowej. Produkcja pozostaje NO-GO do czasu potwierdzenia kopii i odtworzenia produkcji, poczty, odbioru aplikacji i rollbacku.
 

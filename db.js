@@ -115,19 +115,23 @@ const db = {
         // READ COMMITTED observes the marker from an initializer we waited for.
         await client.query('SELECT pg_advisory_xact_lock(73107, 1)');
         const marker = await client.query("SELECT to_regclass('glos_migrations') AS relation");
-        const version = marker.rows[0].relation
+        let version = marker.rows[0].relation
           ? (await client.query('SELECT max(version) AS version FROM glos_migrations')).rows[0].version
           : null;
         if (version === null) {
           await client.query('CREATE TABLE IF NOT EXISTS glos_migrations (version INTEGER PRIMARY KEY)');
           await client.query(POSTGRES_SCHEMA);
-          // Legacy queues predate base_url. Preserve queued rows without guessing their origin.
-          await client.query("ALTER TABLE recovery_mail_queue ADD COLUMN IF NOT EXISTS base_url TEXT NOT NULL DEFAULT 'https://invalid.invalid'");
           for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
             await client.query('ALTER TABLE ' + table + ' ADD COLUMN IF NOT EXISTS archived INTEGER NOT NULL DEFAULT 0');
           }
           await client.query('INSERT INTO glos_migrations(version) VALUES (1)');
-        } else if (version !== 1) {
+          version = 1;
+        }
+        if (version === 1) {
+          // Version 1 could already exist on a database with an older queue.
+          await client.query("ALTER TABLE recovery_mail_queue ADD COLUMN IF NOT EXISTS base_url TEXT NOT NULL DEFAULT 'https://invalid.invalid'");
+          await client.query('INSERT INTO glos_migrations(version) VALUES (2)');
+        } else if (version !== 2) {
           throw new Error('Nieobsługiwana wersja schematu PostgreSQL.');
         }
         await client.query('COMMIT');
