@@ -1,8 +1,8 @@
 # Migracja backendu Głosu Uczniów do PostgreSQL
 
 ## Stan i zasady — weryfikacja 26.12.2026
-- Produkcyjna usługa uczniowska to Render Service `srv-dbrj47t6e07s73bsl96g`; główna baza projektu to PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a` (`glos_uczniow`). To środowisko pozostaje poza zakresem PR #7.
-- PR #7 działa na odizolowanej usłudze testowej `srv-dcjtboeq1p3s738aio1g` i testowej bazie PostgreSQL `dpg-dcjsv3dbedkc738pgnvg-a` (`glos_uczniow_pr7_staging_test`). Właściciel potwierdził, że `DATABASE_URL` tej usługi wskazuje na testową bazę; używać wyłącznie danych syntetycznych.
+- **Historyczne / niezweryfikowane w bieżącej kontroli Render:** wcześniejsza dokumentacja wskazywała produkcyjną usługę uczniowską `srv-dbrj47t6e07s73bsl96g` oraz główną bazę PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a` (`glos_uczniow`). W bieżącym odbiorze PR #33 nie wykonano bezpiecznej weryfikacji aktualnego mapowania `DATABASE_URL` w panelu Render — nie zakładaj tego powiązania bez ponownego potwierdzenia przez uprawnionego operatora. To środowisko pozostaje poza zakresem PR #7/#33.
+- **Historyczne / niezweryfikowane w bieżącej kontroli Render:** wcześniejsza dokumentacja przypisywała PR #7 odizolowaną usługę testową `srv-dcjtboeq1p3s738aio1g` i bazę testową `dpg-dcjsv3dbedkc738pgnvg-a` (`glos_uczniow_pr7_staging_test`). W bieżącej kontroli PR #33 nie odczytywano sekretu `DATABASE_URL` tej usługi (zgodnie z zasadami bezpieczeństwa), więc mapowanie należy traktować jako niezweryfikowane do czasu niezależnego potwierdzenia w Render Dashboard. Na środowisku testowym używać wyłącznie danych syntetycznych.
 - Tymczasowa baza PR #7 ma plan Free, nie ma backupów i wygasa 19.01.2027. Nie jest bazą trwałą ani miejscem przechowywania danych uczniów.
 - PR #7 nie przełącza produkcji, nie zmienia produkcyjnego `DATABASE_URL` i nie importuje danych do głównej bazy. Nie uruchamiaj produkcyjnego deployu z tej gałęzi.
 - SQLite pozostaje dostępny wyłącznie do lokalnego developmentu i pomocniczych testów.

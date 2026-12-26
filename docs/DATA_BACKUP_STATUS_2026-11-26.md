@@ -53,7 +53,7 @@ Uwaga: historyczny sukces testu nie potwierdza sam w sobie, że konkretny plik k
 Przed dopuszczeniem danych szkolnych wymagane jest:
 1. Wykonanie świeżego eksportu PostgreSQL przez Render Recovery → Create export albo lokalny `pg_dump`.
 2. Pobranie eksportu poza Render do lokalizacji zatwierdzonej przez szkołę i sprawdzenie sumy kontrolnej.
-3. Wykonanie testu odtworzenia kopii na oddzielnej, pustej bazie testowej PostgreSQL 16; oczekiwany wynik `ODTWORZENIE ZALICZONE`, 19/19 tabel.
+3. Wykonanie testu odtworzenia kopii na oddzielnej, pustej bazie testowej PostgreSQL 16; oczekiwany wynik `ODTWORZENIE ZALICZONE`, 22/22 tabel.
 4. Potwierdzenie dostępnego okna PITR w zakładce Recovery.
 5. Zatwierdzenie przez szkołę lokalizacji kopii zapasowych, osób uprawnionych do dostępu do kopii i okresu retencji kopii zapasowych — **POTWIERDZONE przez użytkownika 26.11.2026**. Szczegółowe wartości i zakres uprawnień należy stosować zgodnie z ustaleniami szkoły; nie wpisano ich do repozytorium, ponieważ nie zostały tu podane.
 6. Wykonywanie kopii przed migracją, zmianą schematu i wdrożeniem niosącym ryzyko dla danych.

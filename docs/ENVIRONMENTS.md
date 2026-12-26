@@ -84,7 +84,7 @@ Historyczny lokalny test odtworzenia archiwum z 21.11.2026, zakończony 19/19 ta
 1. Wykonać zewnętrzny test HTTPS domeny `xn--gos-uczniw-obb35g.pl` oraz `GET /api/health`; log Render wskazuje tę domenę jako primary URL, ale to nie zastępuje niezależnego testu hosta i certyfikatu.
 2. Nie tworzyć nowej płatnej bazy STAGING: istniejący PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a` jest główną, opłacaną bazą projektu (ADR-001). Tymczasową bazę Free PR #7 zachować wyłącznie do syntetycznych testów do czasu jej wygaśnięcia `2027-01-19`; nie przechowywać w niej danych uczniów.
 3. Potwierdzić mapowanie produkcyjnego `DATABASE_URL` bez odczytywania ani publikowania jego wartości.
-4. Przełączyć starą usługę STAGING na zaakceptowaną gałąź PostgreSQL dopiero po niezależnym review, smoke testach i zatwierdzeniu ścieżki wycofania.
+4. Skonfigurować i zweryfikować odizolowane, testowe `DATABASE_URL` na starej usłudze STAGING (bez podłączania bazy produkcyjnej), a następnie przełączyć ją na zaakceptowaną gałąź PostgreSQL dopiero po niezależnym review, smoke testach i zatwierdzeniu ścieżki wycofania.
 5. Naprawić SMTP i przetestować odzyskiwanie PIN-u na fikcyjnym koncie oraz kontrolowanej skrzynce.
 6. Wykonać świeży backup i test odtworzenia na oddzielnej bazie.
 

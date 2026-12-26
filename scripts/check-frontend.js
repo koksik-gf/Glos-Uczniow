@@ -87,7 +87,7 @@ for (const iconPath of ['public/icons/icon-192.png', 'public/icons/icon-512.png'
   if (!fs.existsSync(path.join(__dirname, '..', iconPath))) throw new Error('Missing PWA icon: ' + iconPath);
 }
 const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
-for (const expected of ["url.pathname.startsWith('/api/')", "url.searchParams.has('reset')", "self.clients.claim()"]) {
+for (const expected of ["url.pathname.toLowerCase().startsWith('/api/')", "contentType.includes('text/html')", "url.searchParams.has('reset')", "self.clients.claim()"]) {
   if (!serviceWorker.includes(expected)) throw new Error('PWA service worker is missing privacy/safety rule: ' + expected);
 }
 for (const expected of ['href="/manifest.webmanifest"', 'apple-mobile-web-app-capable', 'apple-touch-icon', "navigator.serviceWorker.register('/sw.js'"]) {

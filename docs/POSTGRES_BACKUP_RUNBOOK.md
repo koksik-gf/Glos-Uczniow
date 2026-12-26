@@ -49,11 +49,18 @@ $secure = Read-Host "External Database URL z Render" -AsSecureString
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
 try {
   $env:DATABASE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+  # Wartości potwierdzone niezależnie w Render Dashboard (zob. docs/POSTGRES-MIGRATION.md)
+  $env:BACKUP_EXPECTED_DATABASE = Read-Host "Oczekiwana nazwa bazy (BACKUP_EXPECTED_DATABASE)"
+  $env:BACKUP_EXPECTED_HOST = Read-Host "Oczekiwany host bazy (BACKUP_EXPECTED_HOST)"
+  $env:BACKUP_SSLROOTCERT = Read-Host "Ścieżka do pliku certyfikatu CA (BACKUP_SSLROOTCERT)"
   npm run backup:postgres
 }
 finally {
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
   Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+  Remove-Item Env:BACKUP_EXPECTED_DATABASE -ErrorAction SilentlyContinue
+  Remove-Item Env:BACKUP_EXPECTED_HOST -ErrorAction SilentlyContinue
+  Remove-Item Env:BACKUP_SSLROOTCERT -ErrorAction SilentlyContinue
 }
 ```
 
@@ -75,7 +82,7 @@ docker info
 Uruchom tymczasową, pustą bazę testową:
 
 ```powershell
-docker run --name glos-postgres-restore-test --rm -e POSTGRES_PASSWORD=local-only-test -e POSTGRES_DB=glos_restore_test -p 5433:5432 -d postgres:16
+docker run --name glos-postgres-restore-test --rm -e POSTGRES_PASSWORD=local-only-test -e POSTGRES_DB=glos_restore_test -p 127.0.0.1:5433:5432 -d postgres:16
 ```
 
 Poczekaj na gotowość:

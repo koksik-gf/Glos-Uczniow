@@ -35,15 +35,18 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Never cache login, reset links, student data, surveys or any API response.
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.toLowerCase().startsWith('/api/')) return;
   if (url.searchParams.has('reset')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
-        // Keep only the clean public app shell. Query-string URLs are never stored.
-        if (response.ok && url.search === '') {
+        // Keep only the clean public HTML app shell. API, non-shell paths,
+        // non-HTML responses, and query-string URLs are never stored.
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        const isShellPath = url.pathname === '/' || url.pathname === '/index.html';
+        if (response.ok && url.search === '' && isShellPath && contentType.includes('text/html')) {
           const cache = await caches.open(CACHE_NAME);
           await cache.put('/', response.clone());
         }
