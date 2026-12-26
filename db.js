@@ -121,6 +121,8 @@ const db = {
         if (version === null) {
           await client.query('CREATE TABLE IF NOT EXISTS glos_migrations (version INTEGER PRIMARY KEY)');
           await client.query(POSTGRES_SCHEMA);
+          // Legacy queues predate base_url. Preserve queued rows without guessing their origin.
+          await client.query("ALTER TABLE recovery_mail_queue ADD COLUMN IF NOT EXISTS base_url TEXT NOT NULL DEFAULT 'https://invalid.invalid'");
           for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
             await client.query('ALTER TABLE ' + table + ' ADD COLUMN IF NOT EXISTS archived INTEGER NOT NULL DEFAULT 0');
           }

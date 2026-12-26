@@ -117,6 +117,9 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     let adminCookie = await login('admin', 'ADMIN@EXAMPLE.TEST');
     const adminState = await request('/api/state', { cookie: adminCookie });
     assert.equal(adminState.response.status, 200, 'administrator should access the workspace immediately after e-mail and PIN');
+    const listedStudent = adminState.data.students.find((entry) => Number(entry.id) === Number(studentA));
+    assert.equal(listedStudent.loginCode, 'STU-TEST-001', 'Panel administratora musi pokazać kod ucznia.');
+    assert.ok(Number(listedStudent.registrationCompletedAt) > 0, 'Panel musi rozpoznać aktywowane konto ucznia.');
 
     // Previous MFA endpoints are retired; administrator login is intentionally one step.
     const retiredMfaStatus = await request('/api/admin/mfa/status', { cookie: adminCookie });
@@ -285,6 +288,21 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(retryJob.status, 'sent', 'Ponowiona wiadomość powinna zostać oznaczona jako wysłana.');
     assert.equal(Number(retryJob.attempts), 2, 'Licznik prób powinien uwzględnić ponowienie.');
     assert.equal(retryJob.token_ciphertext, null, 'Po udanym ponowieniu szyfrogram tokenu musi zostać usunięty.');
+
+    // A legacy queue entry with no known origin must never send an unusable reset link.
+    const legacyQueueStudent = (await db.prepare(
+      "INSERT INTO users(display_name,role,class_name,email,login_code,pin_hash,registration_completed_at) VALUES(?,'student',?,?,?,?,?)"
+    ).run('Uczeń dawnej kolejki', '1B', 'legacy-queue@example.test', 'STU-LEGACY-QUEUE', pinHash, Math.floor(Date.now() / 1000))).lastInsertRowid;
+    const legacyQueue = await queuePinResetForTest(legacyQueueStudent, 'legacy-queue@example.test');
+    await db.prepare('UPDATE recovery_mail_queue SET base_url=? WHERE id=?').run('https://invalid.invalid', legacyQueue.jobId);
+    let legacyDeliveries = 0;
+    await processRecoveryMailQueue(async () => { legacyDeliveries += 1; });
+    const legacyJob = await db.prepare('SELECT status,last_error,token_ciphertext FROM recovery_mail_queue WHERE id=?').get(legacyQueue.jobId);
+    assert.equal(legacyDeliveries, 0, 'Brak znanego adresu nie może prowadzić do wysłania wadliwego linku.');
+    assert.equal(legacyJob.status, 'queued');
+    assert.equal(legacyJob.last_error, 'base_url_unavailable');
+    assert.ok(legacyJob.token_ciphertext, 'Token oczekujący na ponowienie powinien pozostać zaszyfrowany.');
+    await db.prepare('UPDATE recovery_mail_queue SET available_at=? WHERE id=?').run(Math.floor(Date.now() / 1000) + 3600, legacyQueue.jobId);
 
     // A queued email must be dropped if its bearer token was revoked before the worker sends it.
     const invalidatedQueueStudent = (await db.prepare(
@@ -574,10 +592,22 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.equal(Object.hasOwn(returnedEvent.feedback || {}, 'note'), false, 'Indywidualny komentarz do wydarzenia nie może trafiać do publicznych danych wydarzenia.');
     assert.equal(Number(returnedEvent.registrationCount), 1, 'Panel administratora powinien pokazywać dokładną liczbę zapisów.');
     assert.equal(returnedEvent.registrations.length, 1, 'Panel administratora powinien pokazywać tylko zwycięski zapis przy limicie jednego miejsca.');
+    const adminRegistration = state.data.registrations.find((entry) => Number(entry.eventId) === Number(event.data.id));
+    assert.ok(adminRegistration, 'Lista zapisów musi zawierać identyfikator wydarzenia.');
+    assert.equal(Number(adminRegistration.userId), Number(registeredIndex === 0 ? studentA : studentB));
+    assert.equal(adminRegistration.eventTitle, 'Test limitu miejsc');
+    assert.ok(Number(adminRegistration.createdAt) > 0);
 
     const returnedSurvey = state.data.surveys.find((item) => Number(item.id) === Number(survey.data.id));
     assert.ok(returnedSurvey, 'Ankieta powinna być widoczna w panelu administratora.');
     assert.equal(Number(returnedSurvey.voteCount), 1, 'Panel administratora powinien pokazać zapisany głos.');
+    const namedSurvey = state.data.surveys.find((item) => Number(item.id) === Number(ordinarySurvey.data.id));
+    assert.deepEqual(namedSurvey.voters, [{ name: 'Uczeń Testowy B', class: '1A' }]);
+    assert.deepEqual(namedSurvey.classVotes, { '1A': 1 });
+    const namedFeedback = state.data.feedbackForms.find((item) => Number(item.id) === Number(ordinaryFeedbackForm.data.id));
+    assert.deepEqual(namedFeedback.results.classBreakdown, { '1A': 1 });
+    assert.equal(namedFeedback.results.responseRows[0].name, 'Uczeń Testowy B');
+    assert.equal(namedFeedback.results.responseRows[0].class, '1A');
 
     const adminIdea = state.data.ideas.find((idea) => String(idea.id) === String(submittedIdeaRow.id));
     assert.ok(adminIdea, 'Panel administratora powinien pokazać pomysł przesłany przez ucznia.');

@@ -342,6 +342,7 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
           console.info('[recovery.queue] skipped invalidated job ' + job.id);
           continue;
         }
+        if (job.base_url === 'https://invalid.invalid') throw new Error('RECOVERY_BASE_URL_UNAVAILABLE');
         const link = job.base_url + '/?reset=' + encodeURIComponent(rawToken);
         const isAdmin = stillValid.role === 'admin';
         const subject = isAdmin ? 'Reset hasła administratora — Głos Uczniów SLO7' : 'Reset PIN-u — Głos Uczniów SLO7';
@@ -359,7 +360,7 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
         const expired = Number(job.expires_at) <= now || (err && err.message === 'RECOVERY_TOKEN_EXPIRED');
         const terminal = expired || Number(job.attempts) >= 6;
         const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
-        const safeError = expired ? 'token_expired' : 'delivery_failed';
+        const safeError = expired ? 'token_expired' : err?.message === 'RECOVERY_BASE_URL_UNAVAILABLE' ? 'base_url_unavailable' : 'delivery_failed';
         await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing'")
           .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
         if (terminal && rawToken) {
@@ -412,7 +413,7 @@ async function getClassRanking() {
   return rows.map(r => ({ className: r.className, studentCount: Number(r.studentCount), points: Number(r.points) }));
 }
 async function listSurveyAnswers(surveyId, questions) {
-  const rows = await db.prepare(`SELECT v.*, u.display_name AS displayName, u.class_name AS className
+  const rows = await db.prepare(`SELECT v.*, u.display_name AS "displayName", u.class_name AS "className"
     FROM survey_votes v LEFT JOIN users u ON u.id=v.user_id WHERE v.survey_id=? ORDER BY v.created_at DESC`).all(surveyId);
   const totals = {};
   const classVotes = {};
@@ -446,7 +447,7 @@ async function surveyForClient(survey, userId, admin) {
 }
 async function buildFeedbackResults(form) {
   const questions = jparse(form.questions_json, []);
-  const rows = await db.prepare(`SELECT r.*, u.display_name AS displayName, u.class_name AS className
+  const rows = await db.prepare(`SELECT r.*, u.display_name AS "displayName", u.class_name AS "className"
     FROM feedback_responses r LEFT JOIN users u ON u.id=r.user_id WHERE r.form_id=? ORDER BY r.created_at DESC`).all(form.id);
   const answers = {}, classBreakdown = {};
   let totalRating = 0, ratingCount = 0;
@@ -511,13 +512,13 @@ async function buildWorkspace(user) {
     archived: Number(i.archived) === 1,
   }));
   const impact = impactsRows.map(i => ({ id: i.id, title: i.title, status: i.status, text: i.description, createdAt: i.created_at, archived: Number(i.archived) === 1 }));
-  const registrations = admin ? await db.prepare(`SELECT r.id,r.event_id AS eventId,r.user_id AS userId,e.title AS eventTitle,u.display_name AS name,u.class_name AS class,r.created_at AS createdAt FROM event_registrations r JOIN events e ON e.id=r.event_id JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC`).all() : [];
-  const students = admin ? await db.prepare(`SELECT u.id,u.display_name AS name,u.class_name AS class,u.email AS email,u.login_code AS loginCode,u.active,
+  const registrations = admin ? await db.prepare(`SELECT r.id,r.event_id AS "eventId",r.user_id AS "userId",e.title AS "eventTitle",u.display_name AS name,u.class_name AS class,r.created_at AS "createdAt" FROM event_registrations r JOIN events e ON e.id=r.event_id JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC`).all() : [];
+  const students = admin ? await db.prepare(`SELECT u.id,u.display_name AS name,u.class_name AS class,u.email AS email,u.login_code AS "loginCode",u.active,
       COALESCE((SELECT SUM(points) FROM points_log p WHERE p.user_id=u.id),0) AS points,
       (SELECT COUNT(*) FROM survey_vote_marks m JOIN surveys s ON s.id=m.survey_id WHERE m.user_id=u.id) AS surveys,
       (SELECT COUNT(*) FROM event_registrations er WHERE er.user_id=u.id) AS registrations,
       (SELECT COUNT(*) FROM feedback_submission_marks fm WHERE fm.user_id=u.id) AS feedbacks
-      ,u.registration_completed_at AS registrationCompletedAt
+      ,u.registration_completed_at AS "registrationCompletedAt"
       FROM users u WHERE u.role='student' ORDER BY u.class_name,u.display_name`).all() : [];
   const pointLog = admin ? await db.prepare('SELECT p.*,u.display_name AS name,u.class_name AS class FROM points_log p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200').all() : await db.prepare('SELECT * FROM points_log WHERE user_id=? ORDER BY created_at DESC').all(user.id);
   const audit = admin ? await db.prepare('SELECT a.id,a.user_id,a.action,a.entity_type,a.entity_id,a.created_at,u.display_name AS name FROM audit_log a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 100').all() : [];
