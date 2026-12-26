@@ -22,7 +22,7 @@ permissions:
 jobs:
   postgres-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
@@ -66,12 +66,35 @@ jobs:
             await client.end();
           }
           NODE
+      - name: Przygotuj rzeczywisty PostgreSQL 16 z TLS do testu pg_dump
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          TLS_DIR="$RUNNER_TEMP/glos-postgres-tls"
+          mkdir -p "$TLS_DIR"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$TLS_DIR/server.key" -out "$TLS_DIR/server.crt" -subj '/CN=db.example.test' -addext 'subjectAltName=DNS:db.example.test' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign' -addext 'extendedKeyUsage=serverAuth'
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$TLS_DIR/untrusted.key" -out "$TLS_DIR/untrusted-ca.crt" -subj '/CN=Untrusted Test CA' -addext 'subjectAltName=DNS:db.example.test' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign' -addext 'extendedKeyUsage=serverAuth'
+          docker run --rm --user root -v "$TLS_DIR:/tls" --entrypoint sh postgres:16 -c 'chown 999:999 /tls/server.key /tls/server.crt && chmod 600 /tls/server.key && chmod 644 /tls/server.crt'
+          echo '127.0.0.1 db.example.test wrong.example.test' | sudo tee -a /etc/hosts
+          docker run -d --name glos-backup-tls -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=glos_backup_tls_test -v "$TLS_DIR:/tls:ro" -p 127.0.0.1:55432:5432 postgres:16 -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key
+          for attempt in $(seq 1 30); do
+            if docker exec glos-backup-tls pg_isready -U postgres -d glos_backup_tls_test; then break; fi
+            sleep 2
+          done
+          docker exec glos-backup-tls pg_isready -U postgres -d glos_backup_tls_test
+          echo "POSTGRES_BACKUP_TLS_TEST_URL=postgresql://postgres:postgres@db.example.test:55432/glos_backup_tls_test" >> "$GITHUB_ENV"
+          echo "POSTGRES_BACKUP_TLS_TEST_CA=$TLS_DIR/server.crt" >> "$GITHUB_ENV"
+          echo "POSTGRES_BACKUP_TLS_TEST_UNTRUSTED_CA=$TLS_DIR/untrusted-ca.crt" >> "$GITHUB_ENV"
       - name: Testy PostgreSQL backendu
         run: npm test
         env:
           NODE_ENV: test
           APP_SECRET: ci-test-secret-that-is-not-used-in-production
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
+      - name: Zatrzymaj tymczasową bazę TLS
+        if: always()
+        run: docker rm -f glos-backup-tls || true
       - name: Powtórz test migracji legacy w tej samej bazie
         run: node --test tests/postgres-migration.integration.test.js
         env:
