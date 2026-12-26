@@ -59,6 +59,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const normEmail = (value) => String(value || '').trim().toLowerCase();
 const normIdentity = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const normClass = (value) => String(value || '').toUpperCase().replace(/\s+/g, '');
+const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
 const smtpHost = String(process.env.SMTP_HOST || '').trim();
 const smtpUser = String(process.env.SMTP_USER || '').trim();
 const smtpPass = normalizeSmtpPassword(process.env.SMTP_PASS || '');
@@ -67,13 +68,14 @@ const mailFromEmail = normEmail(process.env.MAIL_FROM_EMAIL || ((rawMailFrom.mat
 const mailFromName = String(process.env.MAIL_FROM_NAME || 'Głos Uczniów SLO7').trim();
 const mailFrom = rawMailFrom || (emailPattern.test(mailFromEmail) ? (mailFromName + ' <' + mailFromEmail + '>') : '');
 const smtpConfigured = Boolean(smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && !smtpUser.startsWith('replace-with-') && smtpPass && emailPattern.test((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
-const mailer = smtpConfigured ? nodemailer.createTransport(buildSmtpTransportOptions(process.env)) : null;
-if (mailer && process.env.NODE_ENV !== 'test' && process.env.SMTP_VERIFY_ON_START !== '0') {
+const mailer = recoveryEmailProvider === 'smtp' && smtpConfigured
+  ? nodemailer.createTransport(buildSmtpTransportOptions(process.env))
+  : null;
+if (mailer && recoveryEmailProvider === 'smtp' && process.env.NODE_ENV !== 'test' && process.env.SMTP_VERIFY_ON_START !== '0') {
   // Secret-free startup probe: proves TLS + AUTH, not delivery.
   mailer.verify().then(() => console.info('[smtp] verify OK (connection and authentication accepted)'))
     .catch((err) => console.error('[smtp] verify failed: ' + classifySmtpError(err) + ' responseCode=' + (err && err.responseCode ? err.responseCode : '-')));
 }
-const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
 const recoveryAdminEmail = normEmail(process.env.RECOVERY_ADMIN_EMAIL || '');
 const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
 const brevoMailer = brevoApiKey && emailPattern.test(mailFromEmail)
