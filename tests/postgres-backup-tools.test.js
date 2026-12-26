@@ -50,6 +50,33 @@ test('backup utility maps the external URL to individual libpq connection parame
 });
 
 
+test('backup utility refuses to run without an exact source database and host allowlist', () => {
+  const baseEnv = {
+    ...process.env,
+    DATABASE_URL: 'postgresql://backup_user:synthetic-backup-password@db.example.test:5432/glos_source_test',
+    BACKUP_DIR: path.join(tempDir, 'backup-preflight'),
+  };
+  const missing = execute(backupScript, [], baseEnv);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /BACKUP_EXPECTED_DATABASE/);
+
+  const wrongDatabase = execute(backupScript, [], {
+    ...baseEnv,
+    BACKUP_EXPECTED_DATABASE: 'glos_uczniow',
+    BACKUP_EXPECTED_HOST: 'db.example.test',
+  });
+  assert.notEqual(wrongDatabase.status, 0);
+  assert.match(wrongDatabase.stderr, /BACKUP_EXPECTED_DATABASE/);
+
+  const wrongHost = execute(backupScript, [], {
+    ...baseEnv,
+    BACKUP_EXPECTED_DATABASE: 'glos_source_test',
+    BACKUP_EXPECTED_HOST: 'another-host.example.test',
+  });
+  assert.notEqual(wrongHost.status, 0);
+  assert.match(wrongHost.stderr, /BACKUP_EXPECTED_HOST/);
+});
+
 test('backup utility clears inherited libpq settings before connecting to the URL-selected source', { skip: process.platform === 'win32' }, () => {
   const fakeBin = path.join(tempDir, 'fake-backup-postgres-tools');
   const outputDir = path.join(tempDir, 'backup-output');
@@ -102,6 +129,8 @@ if (name === 'pg_dump') {
     CAPTURE_FILE: capturePath,
     BACKUP_DIR: outputDir,
     DATABASE_URL: 'postgresql://backup_user:synthetic-backup-password@db.example.test:5432/glos_source_test',
+    BACKUP_EXPECTED_DATABASE: 'glos_source_test',
+    BACKUP_EXPECTED_HOST: 'db.example.test',
     PGHOST: 'unexpected.host.invalid',
     PGHOSTADDR: '192.0.2.55',
     PGPORT: '6543',
