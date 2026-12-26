@@ -37,6 +37,8 @@ Jednorazowa aktualizacja istniejącego konta administratora wymaga osobnego, uni
 ## Kopie i odzyskiwanie
 Przed dopuszczeniem prawdziwych danych uczniów:
 - sprawdź w panelu Render dostępny harmonogram i retencję snapshotów dla wybranego planu;
+- przed uruchomieniem ustaw lokalnie `BACKUP_EXPECTED_DATABASE=glos_uczniow` oraz `BACKUP_EXPECTED_HOST` na dokładny host skopiowany z konfiguracji właściwej instancji Render; oba pola są wymagane i skrypt odmówi eksportu przy braku lub niezgodności;
+- porównaj DB ID w Render Dashboard (`dpg-dbrj0mtbedkc73dopnk0-a`) z zasobem, z którego pobierasz External Database URL; skrypt nie potrafi samodzielnie wywnioskować Render DB ID z connection stringa;
 - przygotuj ręczny eksport `pg_dump -Fc` przechowywany poza dyskiem usługi;
 - wykonaj próbne odtworzenie na osobnej bazie PostgreSQL;
 - określ RPO/RTO, odpowiedzialną osobę i procedurę przywrócenia `DATABASE_URL`;
