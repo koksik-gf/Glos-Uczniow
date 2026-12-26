@@ -1014,11 +1014,11 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     // Regression: expired queued and processing recovery mail jobs must be finalized and cleared.
     const pastTime = Math.floor(Date.now() / 1000) - 600;
     const expQueuedId = (await db.prepare(
-      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,expires_at) VALUES(?,?,?,'pin_reset','ct','iv','tag','queued',?,?)"
-    ).run(studentA, 'expired-q@example.test', 'https://glos-test.example', pastTime - 10, pastTime)).lastInsertRowid;
+      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,expires_at) VALUES(?,?,?,'pin_reset','ct','iv','tag','queued',?,?) RETURNING id"
+    ).get(studentA, 'expired-q@example.test', 'https://glos-test.example', pastTime - 10, pastTime)).id;
     const expProcId = (await db.prepare(
-      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,locked_until,expires_at) VALUES(?,?,?,'pin_reset','ct','iv','tag','processing',?,?,?)"
-    ).run(studentA, 'expired-p@example.test', 'https://glos-test.example', pastTime - 10, pastTime, pastTime)).lastInsertRowid;
+      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,locked_until,expires_at) VALUES(?,?,?,'pin_reset','ct','iv','tag','processing',?,?,?) RETURNING id"
+    ).get(studentA, 'expired-p@example.test', 'https://glos-test.example', pastTime - 10, pastTime, pastTime)).id;
     const finalizedCount = await finalizeExpiredRecoveryMailJobs(Math.floor(Date.now() / 1000));
     assert.ok(finalizedCount >= 2, 'Expired queued and processing jobs must be finalized.');
     for (const id of [expQueuedId, expProcId]) {
@@ -1045,8 +1045,8 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       "INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)"
     ).run(claimTokenHash, studentB, futureSec);
     const claimJobId = (await db.prepare(
-      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,'queued',?,?)"
-    ).run(studentB, 'claim-race@example.test', 'https://glos-test.example', ct, iv.toString('base64url'), tag, nowSec - 1, futureSec)).lastInsertRowid;
+      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,'queued',?,?) RETURNING id"
+    ).get(studentB, 'claim-race@example.test', 'https://glos-test.example', ct, iv.toString('base64url'), tag, nowSec - 1, futureSec)).id;
     await db.prepare("UPDATE users SET email='claim-race@example.test' WHERE id=?").run(studentB);
     const firstClaim = await claimRecoveryMailJob(nowSec);
     assert.equal(Number(firstClaim.id), Number(claimJobId));
