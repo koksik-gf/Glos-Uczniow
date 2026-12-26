@@ -1,29 +1,32 @@
 # Migracja backendu Głosu Uczniów do PostgreSQL
 
-## Stan i zasady
-- Produkcja wymaga `DATABASE_URL`; aplikacja nie uruchomi się w trybie `NODE_ENV=production` bez PostgreSQL.
-- SQLite pozostaje dostępny wyłącznie do lokalnego developmentu i testów pomocniczych.
-- Aktualny kod nie importuje automatycznie danych ze SQLite i utworzy pusty schemat PostgreSQL. **Nie oznacza to zgody na porzucenie dotychczasowych danych** — decyzja o ich zachowaniu nie została jeszcze potwierdzona.
-- Przed jakimkolwiek przełączeniem trzeba wykonać kopię starej bazy SQLite, odczytać wyłącznie metadane (liczności tabel i zakresy dat), ustalić co ma zostać przeniesione, a następnie przygotować jawny import z weryfikacją liczności, kluczy i sekwencji. Do czasu tej decyzji nie wolno kierować użytkowników do nowej pustej bazy.
-- Nie ustawiaj `DATABASE_URL` na zewnętrzny adres w publicznym repozytorium. Ustaw go jako sekret środowiskowy w Render.
+## Stan i zasady — weryfikacja 26.12.2026
+- Produkcyjna usługa uczniowska to Render Service `srv-dbrj47t6e07s73bsl96g`; główna baza projektu to PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a` (`glos_uczniow`). To środowisko pozostaje poza zakresem PR #7.
+- PR #7 działa na odizolowanej usłudze testowej `srv-dcjtboeq1p3s738aio1g` i testowej bazie PostgreSQL `dpg-dcjsv3dbedkc738pgnvg-a` (`glos_uczniow_pr7_staging_test`). Właściciel potwierdził, że `DATABASE_URL` tej usługi wskazuje na testową bazę; używać wyłącznie danych syntetycznych.
+- Tymczasowa baza PR #7 ma plan Free, nie ma backupów i wygasa 19.01.2027. Nie jest bazą trwałą ani miejscem przechowywania danych uczniów.
+- PR #7 nie przełącza produkcji, nie zmienia produkcyjnego `DATABASE_URL` i nie importuje danych do głównej bazy. Nie uruchamiaj produkcyjnego deployu z tej gałęzi.
+- SQLite pozostaje dostępny wyłącznie do lokalnego developmentu i pomocniczych testów.
+- Jeśli jakiekolwiek dane ze starej bazy SQLite miałyby być zachowywane, wymagają osobnej decyzji, eksportu i weryfikacji; nie zakładaj automatycznej migracji.
+- Nigdy nie zapisuj connection stringów ani sekretów w repozytorium. `DATABASE_URL` ustawiaj wyłącznie jako sekret środowiskowy Render.
 
-## Render
-1. Utwórz PostgreSQL w tym samym workspace i regionie co usługa aplikacji (obecnie Frankfurt).
-2. W ustawieniach bazy otwórz Connect i skopiuj **Internal Database URL**.
-3. W usłudze Render dodaj `DATABASE_URL` jako sekret, używając wewnętrznego adresu bazy.
-4. Pozostaw `DATABASE_SSL` nieustawione lub `false` dla wewnętrznego połączenia. Dla połączenia zewnętrznego wymagaj TLS i ustaw `DATABASE_SSL=true` tylko wtedy, gdy certyfikat jest zaufany przez środowisko Node.
-5. Ustaw `DB_POOL_MAX=5` jako konserwatywny limit połączeń dla tej aplikacji.
-6. Ustaw `healthCheckPath=/api/health` w konfiguracji usługi. Ten endpoint sprawdza połączenie z bazą.
-7. Wybierz plan i zatwierdź koszt w Render przed utworzeniem bazy. Nie zakładaj, że bezpłatna baza zapewnia trwałość, kopie i retencję odpowiednią dla szkolnego wdrożenia.
+## Render — zasady bieżących środowisk
+1. Nie twórz kolejnej płatnej bazy STAGING. Decyzją właściciela główną i trwałą bazą projektu pozostaje istniejący PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a`.
+2. Do testów PR #7 używaj wyłącznie usługi `srv-dcjtboeq1p3s738aio1g` i bazy `dpg-dcjsv3dbedkc738pgnvg-a`. Nie kopiuj tam danych produkcyjnych ani danych uczniów.
+3. Wartości `DATABASE_URL` nie odczytuj do logów, komentarzy ani czatu. Właściciel potwierdził cel testowego połączenia; w razie zmiany konfiguracji sprawdź nazwę klucza i cel w Render Dashboard bez ujawniania sekretu.
+4. Dla usługi aplikacji korzystającej z PostgreSQL ustaw `DATABASE_URL` jako sekret. Preferuj Internal Database URL, jeśli usługa i baza są w tym samym workspace i regionie.
+5. Pozostaw `DATABASE_SSL` nieustawione lub `false` dla połączenia wewnętrznego. Dla połączenia zewnętrznego wymagaj TLS; nie osłabiaj weryfikacji certyfikatu bez uzasadnienia.
+6. Ustaw `DB_POOL_MAX=5` jako konserwatywny limit połączeń oraz health check `/api/health`.
+7. Przed utworzeniem jakiejkolwiek nowej bazy sprawdź plan, retencję, backupy, koszt i uzyskaj osobną akceptację właściciela. Plan Free nie jest odpowiedni jako trwały magazyn danych szkolnych.
 
-## Pierwszy administrator
-Dla pustej bazy można opcjonalnie ustawić:
-- `BOOTSTRAP_ADMIN_CODE`
-- `BOOTSTRAP_ADMIN_PIN` (6–12 cyfr; sekret)
-- `BOOTSTRAP_ADMIN_EMAIL`
-- `BOOTSTRAP_ADMIN_NAME` (opcjonalnie)
+## Pierwszy administrator — zgodnie z aktualnym kodem
+Dla nowej, pustej bazy aktualny serwer obsługuje:
+- `BOOTSTRAP_ADMIN_EMAIL` — adres e-mail administratora;
+- `BOOTSTRAP_ADMIN_PASSWORD` — unikalne hasło 12–128 znaków;
+- `BOOTSTRAP_ADMIN_NAME` — opcjonalna nazwa wyświetlana.
 
-Po starcie aplikacja zapisze PIN jako bcrypt hash. Po potwierdzeniu utworzenia konta usuń `BOOTSTRAP_ADMIN_PIN` z konfiguracji Render. Nie zapisuj danych logowania w repozytorium ani w logach.
+Serwer tworzy konto tylko wtedy, gdy baza nie zawiera administratora. Hasło jest zapisywane jako hash bcrypt; nie zapisuj danych logowania w repozytorium ani w logach. Starsze wdrożenia zachowują zgodność z `BOOTSTRAP_ADMIN_PIN` (6–12 cyfr), ale nie jest to zalecana konfiguracja nowego konta. `BOOTSTRAP_ADMIN_CODE` nie jest używany przez aktualny mechanizm bootstrapu.
+
+Jednorazowa aktualizacja istniejącego konta administratora wymaga osobnego, unikalnego `ADMIN_CREDENTIALS_RESET_ID` oraz właściwych danych bootstrapu. Nie ustawiaj ani nie zmieniaj tych zmiennych na produkcji bez zaplanowanej operacji i potwierdzenia właściciela.
 
 ## Lokalne testy
 - Bez `DATABASE_URL` adapter używa lokalnego SQLite.
@@ -38,5 +41,7 @@ Przed dopuszczeniem prawdziwych danych uczniów:
 - określ RPO/RTO, odpowiedzialną osobę i procedurę przywrócenia `DATABASE_URL`;
 - nie usuwaj instancji starej bazy ani nie zmieniaj produkcyjnego połączenia bez udokumentowanego testu odtworzenia.
 
-## Granice wdrożenia
-Zmiany kodu w PR #7 nie przełączają produkcji ani nie zmieniają jej `DATABASE_URL`. W osobnej gałęzi operacyjnej utworzono tymczasową usługę testową Free i odizolowaną bazę PostgreSQL 16 w Frankfurtcie, wyłącznie do danych syntetycznych; baza wygasa `2027-01-19` i nie ma backupów. Przed cutover nadal wymagane są formalne niezależne review, trwały STAGING, test backup/restore, ręczny smoke test i osobna zgoda na produkcyjny deploy.
+## Granice wdrożenia — stan 26.12.2026
+Zmiany kodu w PR #7 nie przełączają produkcji ani nie zmieniają jej `DATABASE_URL`. Tymczasowa usługa testowa Free i odizolowana baza PostgreSQL 16 w Frankfurtcie służą wyłącznie danym syntetycznym; baza wygasa `2027-01-19` i nie ma backupów.
+
+Właściciel potwierdził zakończenie ręcznych testów aplikacji po wdrożeniu testowym oraz uzyskanie akceptacji szkoły i IOD. Pozostają dwie blokady PR #7: (1) formalne review przez innego uprawnionego recenzenta GitHub — wewnętrzny audyt autora nie zastępuje niezależnego APPROVE; (2) świeży backup i rzeczywisty restore do odizolowanej, pustej bazy testowej. Do czasu zamknięcia tych punktów PR pozostaje Draft i nie wolno go scalać ani wdrażać na produkcję.
