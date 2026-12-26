@@ -51,7 +51,6 @@ jobs:
       - name: Utwórz odizolowaną bazę dla testu migracji legacy
         env:
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
-          POSTGRES_BACKUP_PREFLIGHT_TEST_URL: postgresql://postgres:postgres@127.0.0.1:5432/glos_backup_preflight_test
         run: |
           node --input-type=module <<'NODE'
           import pg from 'pg';
@@ -94,6 +93,7 @@ jobs:
           NODE_ENV: test
           APP_SECRET: ci-test-secret-that-is-not-used-in-production
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
+          POSTGRES_BACKUP_PREFLIGHT_TEST_URL: postgresql://postgres:postgres@127.0.0.1:5432/glos_backup_preflight_test
       - name: Zatrzymaj tymczasową bazę TLS
         if: always()
         run: docker rm -f glos-backup-tls || true
