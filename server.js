@@ -529,7 +529,7 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
             const currentUser = await db.prepare("SELECT email,active FROM users WHERE id=? AND role='student'").get(job.user_id);
             if (!credential || Number(credential.request_id) !== Number(job.request_id) ||
                 !currentUser || !currentUser.active || normEmail(currentUser.email) !== normEmail(job.recipient_email)) {
-              await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',last_error='invalidated_after_smtp_acceptance' WHERE id=?").run(job.id);
+              await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',last_error='invalidated_after_email_provider_acceptance' WHERE id=?").run(job.id);
               return;
             }
             const expiresAtMs = sentAtMs + 72 * 60 * 60 * 1000;
