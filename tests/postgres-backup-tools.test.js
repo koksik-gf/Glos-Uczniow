@@ -205,7 +205,9 @@ test('backup utility refuses to run without a valid CA certificate file', () => 
 
 test('restore utility preflight checks non-system schemas for tables, views, sequences, functions, and types', () => {
   const source = fs.readFileSync(restoreScript, 'utf8');
-  assert.match(source, /pg_namespace/);\n  assert.match(source, /pg_class/);\n  assert.match(source, /'public'/);
+  assert.match(source, /pg_namespace/);
+  assert.match(source, /pg_class/);
+  assert.match(source, /'public'/);
   assert.match(source, /pg_proc/);
   assert.match(source, /pg_type/);
   assert.match(source, /pg_depend/);
