@@ -51,10 +51,44 @@ Przed dopuszczeniem prawdziwych danych uczniów:
 
 PR #31 wycofał zmiany #7 ze `staging`. Ten kod jest propozycją przywrócenia migracji, a wcześniejsze ustalenia o usługach i odbiorze #7 są historyczne. Przed odbiorem potwierdź w Render przypisanie domeny i cel `DATABASE_URL`, SHA testowego wdrożenia oraz ważność osobnej bazy z danymi syntetycznymi.
 
-Po zapisaniu wersji 2 w `glos_migrations` ponowny start aplikacji nie wykonuje DDL. Baza z wersją 1 wykonuje jednorazowo migrację kolejki do wersji 2; wymaga to uprawnień do DDL i może oczekiwać na blokadę. Pierwszy start bez markera wykonuje obie migracje w jednej transakcji. Błąd blokady lub zapytania wycofuje całą transakcję wraz z nowym markerem. Historyczne wpisy bez znanego adresu otrzymują znacznik `https://invalid.invalid`; worker nie wysyła niepoprawnego linku, a po wyczerpaniu prób potrzebna jest nowa prośba o reset.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:040edddee1992dfa998553ccc1541abdfda044a87f63c054f297ee5bad7520e0 -->
+
+Po zapisaniu wersji 2 w `glos_migrations` ponowny start aplikacji nie wykonuje DDL. Baza z wersją 1 wykonuje jednorazowo migrację kolejki do wersji 2; wymaga to uprawnień do DDL i może oczekiwać na blokadę. Pierwszy start bez markera wykonuje obie migracje w jednej transakcji. Błąd blokady lub zapytania wycofuje całą transakcję wraz z nowym markerem. Historyczne wpisy bez znanego adresu bazowego linku otrzymują znacznik `https://invalid.invalid`; worker nie wysyła niepoprawnego linku, a po wyczerpaniu prób potrzebna jest nowa prośba o reset.
 
 Wcześniejsze commity PR #33 (`463e2af` i `2c41bf0`) rozpoznają wyłącznie wersję 1 i po migracji do wersji 2 odmówią startu. Rollback kodu nie cofa schematu ani danych. Przed wdrożeniem sprawdź zgodność planowanego commita powrotnego z wersją schematu i przygotuj osobno procedurę odzyskania bazy; nie zmieniaj markera ręcznie.
 
 Przed scaleniem wymagane są pełne CI, niezależne formalne review oraz odbiór na oddzielnej bazie testowej. Produkcja pozostaje NO-GO do czasu potwierdzenia kopii i odtworzenia produkcji, poczty, odbioru aplikacji i rollbacku.
+
+### Powrót aplikacji po zatwierdzeniu v2 — PR #33
+
+Zmiana jest addytywna: migracja uzupełnia brakującą kolumnę `recovery_mail_queue.base_url` (adres bazowy linku, nie adres e-mail odbiorcy) oraz dopisuje marker 2. Starszy kod odrzuca wynik `max(version) = 2` przed otwarciem portu. Nie usuwaj kolumny ani markera.
+
+**Zakres naprawy:** tylko awaria inicjalizacji po udanej migracji. [Łatka awaryjna](rollback-pr33-v2.patch) dla `2c41bf0` zastępuje migrator kontrolą obecności obu markerów i odczytu kolumny. Pozostały kod aplikacji jest taki sam jak w `cde67b0`. To nie naprawi uszkodzenia danych ani wspólnego błędu logiki.
+
+Przed wdrożeniem przygotuj osobny artefakt z czystego źródła (z katalogu głównego PR #33, bez lokalnych sekretów):
+
+```sh
+set -eu
+src=$(mktemp -d)
+git archive -o "$src/base.tar" 2c41bf081fda3d3d3ef0a014c01a178a6a4cca93
+mkdir "$src/app"
+tar -xf "$src/base.tar" -C "$src/app"
+git -C "$src/app" apply --check "$PWD/docs/rollback-pr33-v2.patch"
+git -C "$src/app" apply "$PWD/docs/rollback-pr33-v2.patch"
+cd "$src/app"
+echo '1b4e7548ace3ad7039d536d150851db3a862e250aaee5c3c4290ae030cd853f5  db.js' | sha256sum -c -
+docker build -t glos:pr33-repair-v2 .
+```
+
+1. Zweryfikuj obraz i zapisz jego niezmienny identyfikator oraz sposób uruchomienia na docelowej usłudze. Przećwicz zmianę obrazu i powrót na osobnym Render z syntetycznymi danymi. Bez dostępnego, sprawdzonego artefaktu wstrzymaj wdrożenie.
+2. W razie awarii wstrzymaj ruch i zadania w tle. Potwierdź usługę, bazę, schemat, kopię i wynik migracji: `SELECT version FROM glos_migrations ORDER BY version` musi zwrócić dokładnie 1, 2; `SELECT base_url FROM recovery_mail_queue LIMIT 0` ma się powieść. Przy innym wyniku zatrzymaj procedurę. Po wycofaniu transakcji do v1 użyj wyłącznie wersji sprawdzonej dla danego schematu v1.
+3. Uruchom zweryfikowany obraz awaryjny na tej samej bazie, bez rotacji administratora ani zmiany sekretów. Sprawdź logi, HTTP 200 i `database: ok` na `/api/health`, odczyt, kontrolowany zapis testowy i restart przed wznowieniem ruchu. Przy błędzie utrzymaj przerwę i eskaluj do administratora. Po poprawce wykonaj te same kontrole przed powrotem do zwykłej aplikacji.
+4. Przy podejrzeniu utraty danych zatrzymaj zapisy. [Odtwarzanie kopii](POSTGRES_BACKUP_RUNBOOK.md) wykonuj osobno do nowej chronionej bazy, bez automatycznego przełączenia.
+
+**Próba lokalna 26.12.2026 — PASS, PostgreSQL 16.16, Node 24.21, dane syntetyczne.** Start `463e2af` (v1), następnie `cde67b0` (v2). Oba stare serwery zakończyły start na v2 kodem 1. Wariant awaryjny odrzucił v1 i v3, a na v2 zaliczył `node --test tests/postgres.integration.test.js` (1/1, lokalna baza glos_test). Po restarcie wariantu i powrocie do `cde67b0`: health 200, markery 1 i 2, bez zmian liczebności (342 konta, 117 wpisów kolejki, 3 ankiety). To kontrola liczebności, nie porównanie wszystkich wartości. **Render: BLOCKED** — brak próby przełączenia na platformie. CI PR #33 buduje obraz testowo, bez publikacji.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->

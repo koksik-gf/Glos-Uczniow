@@ -78,3 +78,19 @@ jobs:
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_migration_test
       - name: Zbuduj produkcyjny obraz Docker
         run: docker build --tag glos-uczniow:ci .
+      # Exercise the pinned fallback only while reviewing this migration.
+      - name: Pobierz bazę obrazu awaryjnego PR 33
+        if: github.event.pull_request.number == 33
+        uses: actions/checkout@v7
+        with:
+          ref: 2c41bf081fda3d3d3ef0a014c01a178a6a4cca93
+          path: repair-v2
+          persist-credentials: false
+      - name: Sprawdź łatkę i zbuduj obraz awaryjny v2
+        if: github.event.pull_request.number == 33
+        working-directory: repair-v2
+        run: |
+          git apply --check ../docs/rollback-pr33-v2.patch
+          git apply ../docs/rollback-pr33-v2.patch
+          echo '1b4e7548ace3ad7039d536d150851db3a862e250aaee5c3c4290ae030cd853f5  db.js' | sha256sum -c -
+          docker build -t glos:pr33-repair-v2 .
