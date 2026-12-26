@@ -1040,39 +1040,57 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       assert.equal(row.last_error, 'token_expired');
     }
 
-    // Regression: stale worker cannot finalize or delete a token owned by a successor claim.
-    const nowSec = Math.floor(Date.now() / 1000);
-    const futureSec = nowSec + 1800;
-    const key = crypto.createHash('sha256').update('glos-uczniow:recovery-mail:v1:' + process.env.APP_SECRET).digest();
-    const rawClaimToken = 'claim-race-token-' + crypto.randomBytes(16).toString('base64url');
-    const claimTokenHash = crypto.createHash('sha256').update(rawClaimToken).digest('hex');
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-    const ct = Buffer.concat([cipher.update(rawClaimToken, 'utf8'), cipher.final()]).toString('base64url');
-    const tag = cipher.getAuthTag().toString('base64url');
-    await db.prepare(
-      "INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)"
-    ).run(claimTokenHash, studentB, futureSec);
-    const claimJobId = (await db.prepare(
-      "INSERT INTO recovery_mail_queue(user_id,recipient_email,base_url,purpose,token_ciphertext,token_iv,token_tag,status,available_at,expires_at) VALUES(?,?,?,'pin_reset',?,?,?,'queued',?,?) RETURNING id"
-    ).get(studentB, 'claim-race@example.test', 'https://glos-test.example', ct, iv.toString('base64url'), tag, nowSec - 1, futureSec)).id;
+    // Regression: a paused failing worker cannot overwrite a successor claim or delete its token.
+    const claimRace = await queuePinResetForTest(studentB, 'claim-race@example.test');
     await db.prepare("UPDATE users SET email='claim-race@example.test' WHERE id=?").run(studentB);
-    const firstClaim = await claimRecoveryMailJob(nowSec);
-    assert.equal(Number(firstClaim.id), Number(claimJobId));
-    assert.equal(Number(firstClaim.attempts), 1);
-    // Simulate lease expiry and successor worker reclaiming the same job.
-    await db.prepare('UPDATE recovery_mail_queue SET locked_until=? WHERE id=?').run(nowSec - 1, claimJobId);
-    const secondClaim = await claimRecoveryMailJob(nowSec);
-    assert.equal(Number(secondClaim.id), Number(claimJobId));
-    assert.equal(Number(secondClaim.attempts), 2);
-    // A stale update referencing the first claim must affect 0 rows.
-    const staleUpdate = await db.prepare(
-      "UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL WHERE id=? AND status='processing' AND attempts=? AND locked_until=?"
-    ).run(claimJobId, firstClaim.attempts, firstClaim.locked_until);
-    assert.equal(Number(staleUpdate.changes), 0, 'Stale claim update must not overwrite successor claim.');
-    // Clean up test claim job so later steps see a tidy queue.
-    await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='test_cleanup' WHERE id=?").run(claimJobId);
-    await db.prepare('DELETE FROM recovery_tokens WHERE token_hash=?').run(claimTokenHash);
+
+    let announceSendStarted;
+    const sendStarted = new Promise((resolve) => { announceSendStarted = resolve; });
+    let rejectDelivery;
+    const pausedDelivery = new Promise((_, reject) => { rejectDelivery = reject; });
+    const firstWorker = processRecoveryMailQueue(async () => {
+      announceSendStarted();
+      await pausedDelivery;
+    });
+
+    await sendStarted;
+    const firstClaim = await db.prepare(
+      'SELECT attempts,locked_until FROM recovery_mail_queue WHERE id=?'
+    ).get(claimRace.jobId);
+    assert.equal(Number(firstClaim.attempts), 1, 'The first worker must own the first claim.');
+
+    // Expire the first lease and let a successor reclaim the same job while delivery is paused.
+    const reclaimAt = Math.floor(Date.now() / 1000);
+    await db.prepare('UPDATE recovery_mail_queue SET locked_until=? WHERE id=?')
+      .run(reclaimAt - 1, claimRace.jobId);
+    const secondClaim = await claimRecoveryMailJob(reclaimAt);
+    assert.equal(Number(secondClaim.id), Number(claimRace.jobId));
+    assert.equal(Number(secondClaim.attempts), 2, 'The successor must own a newer claim.');
+    const successorLockedUntil = Number(secondClaim.locked_until);
+
+    // Resume the stale worker with a delivery failure. Its fenced retry must affect no row.
+    rejectDelivery(new Error('Temporary SMTP outage after lease expiry'));
+    await firstWorker;
+
+    const afterStaleFailure = await db.prepare(
+      'SELECT status,attempts,locked_until,token_ciphertext,token_iv,token_tag FROM recovery_mail_queue WHERE id=?'
+    ).get(claimRace.jobId);
+    assert.equal(afterStaleFailure.status, 'processing', 'The successor claim must remain active.');
+    assert.equal(Number(afterStaleFailure.attempts), 2, 'The stale worker must not increment or reset the successor attempt.');
+    assert.equal(Number(afterStaleFailure.locked_until), successorLockedUntil, 'The stale worker must not replace the successor lease.');
+    assert.ok(afterStaleFailure.token_ciphertext && afterStaleFailure.token_iv && afterStaleFailure.token_tag,
+      'The stale worker must not erase the successor claim token material.');
+
+    const preservedToken = await db.prepare(
+      "SELECT token_hash FROM recovery_tokens WHERE token_hash=? AND user_id=? AND purpose='pin_reset' AND used_at IS NULL"
+    ).get(crypto.createHash('sha256').update(claimRace.rawToken).digest('hex'), studentB);
+    assert.ok(preservedToken, 'The stale worker must not delete the successor recovery token.');
+
+    await db.prepare(
+      "UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='test_cleanup' WHERE id=?"
+    ).run(claimRace.jobId);
+    await db.prepare('DELETE FROM recovery_tokens WHERE token_hash=?')
+      .run(crypto.createHash('sha256').update(claimRace.rawToken).digest('hex'));
 
     // Regression: verify-postgres-backup empty-target preflight rejects non-empty databases
     // across tables, views, sequences, functions, and other user schemas.
