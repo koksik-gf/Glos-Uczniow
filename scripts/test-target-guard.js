@@ -21,7 +21,7 @@ function assertTestTarget(env = process.env) {
 
   let databaseName;
   try {
-    databaseName = decodeURIComponent(parsed.pathname.replace(/^\\/+/, ''));
+    databaseName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
   } catch {
     throw new Error('Odmowa: nazwa bazy w DATABASE_URL jest nieprawidłowa.');
   }
