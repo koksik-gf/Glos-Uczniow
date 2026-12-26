@@ -1,12 +1,24 @@
 # Głos Uczniów SLO7 — kanoniczny rejestr stanu projektu
 
-**Ostatnia weryfikacja:** 22.12.2026 (CET)  
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:11d52e7e57b61656c9fc3ca4a905e90f5f5b2eb56bb5c254bac7597f6639d80a -->
+
+**Odbiór PR #7 — 26.12.2026: NO-GO.** [PR #31](https://github.com/koksik-gf/Glos-Uczniow/pull/31) wycofał migrację ze stagingu. Zielony workflow po wycofaniu pomija testy PostgreSQL. [Wyniki, mapa środowisk i procedura odzyskiwania](PR7-2026-12-26.md) oraz [komentarz końcowy](https://github.com/koksik-gf/Glos-Uczniow/pull/7#issuecomment-8093819117) zastępują poniższe historyczne oceny #7. Przypisania Render wymagają ponownego potwierdzenia.
+
+**Aktualizacja audytu — 26.12.2026 (CET): NO-GO dla wydania produkcyjnego.** PR #33 (`8153493111ba900e31b43b81fe46494d27fcebac`) jest wdrożony na testowej usłudze Render `srv-dcjtboeq1p3s738aio1g` jako deploy `dep-dcntkotckfvc73f0kvug` ze statusem LIVE; właściciel potwierdził ręcznie działanie aplikacji. To zalicza tylko wdrożenie i smoke test startu. Konfiguracja usługi Render wskazuje branch `feat/postgres-backend-migration`, podczas gdy head PR #33 ma branch `coderabbit/restore-postgres-pr7`; wdrożony SHA odpowiada HEAD PR, ale pochodzenie deployu wymaga wyjaśnienia przed kolejnym wdrożeniem. Oddzielna testowa baza PostgreSQL `dpg-dcjsv3dbedkc738pgnvg-a` istnieje i ma status `available` (PG16, Free, termin 19.01.2027), lecz mapowania `DATABASE_URL` nie potwierdzono. Bezpośredni odczyt staging DB jest zablokowany pustą allowlistą IP, nie zmieniano sieci; schemat pozostaje niezweryfikowany. Logi staging wskazują `[recovery.mail] configured: no`, więc e-mail/PIN recovery jest BLOCKED. Niezależny odbiór PR #33 zakończono wynikiem NEGATYWNYM (NO-GO): 18 wątków review pozostaje nierozwiązanych; CodeRabbit nie wykonał autofixu z powodu limitu użycia i nie ma nowego commitu ani testów po poprawkach. CI 2/2 na ocenianym SHA nie zastępuje usunięcia usterek. PR #33 pozostaje otwarty i niescalony. PR #32 pozostaje otwarty bez formalnej recenzji; CodeRabbit nie wykonał ponownego review z powodu limitu użycia. Produkcja, produkcyjna baza, ich mapowanie i bieżący stan health/backup nie zostały w tej kontroli potwierdzone; nie wykonywano na nich zmian. Szczegóły: [raport odbioru PR #7 z 26.12](PR7-2026-12-26.md).
+
+**Uwaga o danych poniżej:** tabele, identyfikatory, statusy usług i wyniki w dalszej części tego dokumentu pochodzą z wcześniejszego snapshotu (22.12.2026) i mają wyłącznie wartość historyczną. Nie traktować ich jako aktualnego potwierdzenia roli usługi, mapowania bazy, adresu, SHA, konfiguracji ani zdrowia Render; przed każdą operacją trzeba potwierdzić je ponownie w panelu. Aktualne dowody i blokady mają pierwszeństwo.
+
+**Poprzedni stan rejestru:** 22.12.2026 (CET)
+
+<!-- /coderabbit-ai-generated:v1 -->
 **Repozytorium:** `koksik-gf/Glos-Uczniow`  
 **Ten dokument jest nadrzędnym, aktualnym rejestrem wykonanych prac, dowodów i otwartych blokad.** Starsze snapshoty w dokumentach operacyjnych należy traktować jako historię; przy rozbieżności pierwszeństwo ma ten plik i najnowszy stan odczytany w GitHub/Render.
 
 ## 1. Najważniejsza decyzja o środowiskach
 
-Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96g` i domena `https://xn--gos-uczniw-obb35g.pl/`. Nie utożsamiać jej z nazwą techniczną/slugiem `glos-uczniow-staging` ani z innymi usługami.
+Poniższa tabela jest historycznym snapshotem z 22.12.2026, a nie aktualnym potwierdzeniem mapowania. Historycznie wskazywano Render Service ID `srv-dbrj47t6e07s73bsl96g` i domenę `https://xn--gos-uczniw-obb35g.pl/`; bieżącą rolę usługi, domenę, SHA i powiązanie `DATABASE_URL` należy ponownie potwierdzić w Render przed jakąkolwiek operacją. Nie utożsamiać usług na podstawie samej nazwy/slug.
 
 | Rola | Render Service ID | Adres / branch | Rzeczywisty status |
 |---|---|---|---|
