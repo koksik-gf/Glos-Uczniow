@@ -1,3 +1,5 @@
+> **Decyzja infrastrukturalna właściciela (23.12.2026):** główną i trwałą bazą projektu jest już opłacony Render PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a` w `My Workspace`. Nie tworzyć drugiej płatnej bazy STAGING. Etap wyboru i zapewnienia głównego PostgreSQL jest **ZAMKNIĘTY**; testy PR pozostają odizolowane i syntetyczne. [ADR-001](decisions/ADR-001-PRIMARY-RENDER-POSTGRES.md).
+
 > **Bieżący rejestr stanu projektu i blokad:** [docs/PROJECT_STATUS.md](PROJECT_STATUS.md). Sekcje oznaczone datą 19.12.2026 są snapshotami historycznymi. Aktualny stan PR #20/#25, wyjątek jednoosobowego maintainer-a i wyniki CI opisuje sekcja 8 rejestru projektu. Bieżący HEAD i checks zawsze weryfikuj bezpośrednio w GitHub.
 
 # Rejestr i kolejność Pull Requestów
@@ -160,3 +162,39 @@ HEAD PR #20 w tym historycznym snapshotie: `ef1f7de5778bbfd2e178627dc0cf1563a57d
 ### Zasada aktualnego HEAD po aktualizacjach rejestru
 
 Powyższe identyfikatory HEAD i runów CI są datowanymi snapshotami. Ponieważ aktualizacja dokumentacji tworzy nowe commity na gałęzi PR #20, **nie traktuj żadnego starszego SHA ani jego statusu CI jako potwierdzenia aktualnego HEAD**. Przed merge zawsze pobierz bieżące `head.sha` z metadanych PR #20 i sprawdź oba workflow PR dla dokładnie tego SHA. Jeżeli run jest w toku lub nie istnieje, etap CI pozostaje niepotwierdzony. Wynik warunkowy ze skipped krokami nie jest pełnym testem PostgreSQL.
+
+
+## Snapshot PR #7 przed synchronizacją — 23.12.2026
+
+- Aktualny snapshot HEAD przed aktualizacją dokumentacji: `202781bf0701898be4a634a350d854d186c50000`; PR #7 pozostaje Draft/Open, base `staging`.
+- CI dla tego SHA: PostgreSQL PR run `50632998493` (24/24, 0 pominiętych), bootstrap PR run `50632998470`; PostgreSQL push run `50632992778`; bootstrap push run `50632992736`. Wszystkie zakończone success.
+- Issue #26: źródłem jest bezpośrednia zależność produkcyjna `nodemailer 6.10.1` w `staging` (`1 high`). Gałąź PR #7 zawiera lockfile z `nodemailer 10.5.0`; audyt tej gałęzi wykazuje 0 podatności. Issue należy pozostawić otwarte do czasu potwierdzenia naprawy na `staging`.
+- `staging` jest 10 commitów ahead względem wspólnego merge base; feature PR #7 ma 251 commitów ahead i 10 behind. GitHub zgłasza `mergeable=false / dirty`; tymczasowy PR kontrolny #28 wykazał ten sam stan. Bez force-push; synchronizacja zatrzymana do świadomego rozwiązania konfliktów w workflow i dokumentacji.
+- Przegląd kodu wykazał brak kontrolowanej obsługi SIGTERM/SIGINT i drain recovery-mail worker (P2). Wymagana odrębna poprawka i test zamykania procesu.
+- Formalne GitHub review PR #7: 0 submissions, 0 threads, brak reviewerów. Niezależna recenzja nadal wymagana.
+- Produkcja i jej baza nie były modyfikowane; nie wykonano deployu ani testów na bazie produkcyjnej.
+- **Decyzja:** PR #7 pozostaje Draft i Unmerged; częściowo zakończony audyt, nierozwiązane synchronizacja, P2 i formalny review.
+
+
+## Synchronizacja PR #7 ze `staging` — 23.12.2026
+
+- Merge commit: [`1cf3d9cbf719537ed404e9641905358be1b3b37d`](https://github.com/koksik-gf/Glos-Uczniow/commit/1cf3d9cbf719537ed404e9641905358be1b3b37d); rodzice: feature `0b3e4c6ff96375d6cee7d44592838e04dc508983` oraz `staging` `7cbd62225e89d9fee2e74a9c4a09e09dcce032d8`.
+- Zachowano backup gałęzi `backup/pr7-before-staging-merge-2026-12-23` z poprzednim HEAD feature `0b3e4c6ff96375d6cee7d44592838e04dc508983`; update gałęzi był fast-forward z kontrolą `expected_sha`, bez force-push.
+- Konflikty rozwiązano ręcznie w dwóch workflow CI i dwóch dokumentach; nowy raport `docs/reviews/PR-20-RETROSPECTIVE-REVIEW.md` zachowano z `staging`.
+- Po integracji `behind_by=0`, `mergeable=true`; PR #7 pozostał Open / Draft / Unmerged.
+- CI dla dokładnego merge SHA: PostgreSQL push [51420581801](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420581801) — 24/24, 0 skipped; admin push [51420582131](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420582131) — 1/1; PostgreSQL PR [51420596446](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596446) — 24/24, 0 skipped; admin PR [51420596163](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51420596163) — 1/1. Wszystkie cztery workflow: success, npm audit 0, check i Docker build zaliczone.
+- Render bez zmian: produkcja nadal na `feat/manual-pin-recovery`, auto-deploy OFF, live deploy bez zmian; testowa usługa PR #7 auto-deploy OFF. Nie wykonano deployu ani działań na produkcyjnej bazie.
+- Aktualne bramki po późniejszej aktualizacji z 23.12: niezależne review PR #7, ręczny odbiór testowej usługi oraz świeży backup i rzeczywisty restore. Issue #26 jest zamknięte po PR #30; graceful shutdown ma implementację i testy w PR #7; osobna trwała baza STAGING nie jest wymagana zgodnie z ADR-001.
+
+
+## Aktualizacja statusu — 23.12.2026
+
+- [Issue #26](https://github.com/koksik-gf/Glos-Uczniow/issues/26) — **CLOSED / completed** po scaleniu PR [#30](https://github.com/koksik-gf/Glos-Uczniow/pull/30) do `staging`; Nodemailer 10.5.0, lockfile v3, `npm ci`, audit 0; staging CI: [51424239580](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424239580), [51424239733](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424239733). PostgreSQL integration na staging jest jawnie `NOT RUN / NOT VALIDATED`, a nie zaliczona.
+- PR #7 zawiera implementację graceful shutdown SIGTERM/SIGINT, worker drain i testy. Dokładny push CI [51424328214](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424328214): 27/27 testów, audit 0, check i Docker build success; bootstrap [51424328212](https://github.com/koksik-gf/Glos-Uczniow/actions/runs/51424328212): 1/1.
+- PR #7 pozostaje Open / Draft / Unmerged. Niezależne review nie jest dostępne od autora PR i nadal wymaga innego uprawnionego recenzenta.
+- Osobna trwała baza STAGING PostgreSQL: **zamknięte / nie wymaga realizacji** zgodnie z decyzją właściciela i ADR-001; istniejący opłacany PostgreSQL jest główną bazą projektu. Świeży backup/restore nadal pozostaje otwarty. Nie wykonano działań na produkcyjnej usłudze ani bazie.
+
+
+## Decyzja właściciela — główny Render PostgreSQL (23.12.2026)
+
+Właściciel potwierdził, że instancja `dpg-dbrj0mtbedkc73dopnk0-a` jest od początku wykupionym i opłacanym głównym serwerem PostgreSQL dla strony Głos Uczniów, a nie tymczasowym stagingiem. Nie ma potrzeby kupowania drugiej trwałej bazy. Ta decyzja zamyka wyłącznie etap zapewnienia głównego serwera; niezależne review PR #7, ręczny odbiór, backup i restore pozostają osobnymi zadaniami. Testowa baza PR #7 ma nadal wyłącznie charakter syntetyczny. Szczegóły i granice bezpieczeństwa: [ADR-001](decisions/ADR-001-PRIMARY-RENDER-POSTGRES.md).

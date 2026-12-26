@@ -23,7 +23,7 @@
 - Nigdy nie pokazuj wartości sekretów w logach, opisach PR ani dokumentacji.
 - STAGING musi mieć odrębną bazę testową i wyłącznie fikcyjne dane.
 
-## Stan kontrolny Render — 19.12.2026 po merge PR #21
+## Stan kontrolny Render — 20.12.2026 po przygotowaniu testowego środowiska PR #7
 
 ### PRODUCTION — `srv-dbrj47t6e07s73bsl96g`
 
@@ -40,16 +40,24 @@
 - Gałąź `main`; auto-deploy po commicie.
 - Plan Free; nie ma health checka.
 - Używa `DB_PATH` (SQLite), nie `DATABASE_URL` (PostgreSQL).
-- Nie znaleziono osobnej testowej instancji PostgreSQL.
+- Stara usługa STAGING nadal używa SQLite. Osobną testową bazę PostgreSQL PR #7 opisano w sekcji poniżej; nie jest ona podłączona do starej usługi STAGING.
 - GitHub Actions dla scalonego commita #21: Project checks i admin bootstrap — success.
 - Log startowy potwierdza utworzenie początkowego administratora z konfiguracji STAGING; wartości poświadczeń nie były odczytywane. Przed testami potwierdź, że bootstrap STAGING używa danych odrębnych od produkcyjnych.
 - Bieżące logi błędów po deployu nie wykazały wpisów; bezpośredni HTTP smoke test nie został potwierdzony.
 
+### Tymczasowe środowisko akceptacyjne PR #7
+
+- Web service: `srv-dcjtboeq1p3s738aio1g`; URL `https://glos-uczniow-pr7-staging-app-5fzp.onrender.com`.
+- Branch: `feat/postgres-backend-migration`; plan Free; Frankfurt; auto-deploy OFF; health check `/api/health`.
+- Live deploy: `dep-dcjtbove40os73ethu6g`, commit `56b2221f1542ebc0fd29a1692e5987224c83fa26`.
+- Oddzielna baza: `dpg-dcjsv3dbedkc738pgnvg-a`, PostgreSQL 16, Free; expiry `2027-01-19`; brak backupów.
+- Logi potwierdzają start aplikacji i utworzenie syntetycznego administratora. Recovery e-mail nie jest skonfigurowany. Bezpośredni ręczny GET `/api/health` i logowanie w przeglądarce nie zostały jeszcze potwierdzone.
+
 ### Decyzja wdrożeniowa
 
-Po scaleniu PR #21 Render automatycznie wdrożył wyłącznie środowisko STAGING. Produkcja, domeny, sekrety, bazy i jej konfiguracja nie zostały zmienione.
+Po scaleniu PR #21 stara usługa STAGING nadal jest SQLite. Nowe środowisko PR #7 jest oddzielne i używa osobnej bazy PostgreSQL; produkcja, domeny, sekrety i produkcyjna baza nie zostały zmienione.
 
-Nie wdrażaj PR #7/#14/#18 na obecną usługę STAGING bez rozwiązania izolacji PostgreSQL. Nie wolno podłączać jej do jedynej istniejącej bazy bez wykazania separacji danych.
+Nie podłączaj starej usługi STAGING do produkcyjnej bazy. Nie wdrażaj PR #7 na PRODUCTION. Tymczasowego środowiska Free używaj tylko do danych syntetycznych i ręcznego odbioru; nie jest ono docelowym trwałym STAGING dla szkoły.
 
 ## Weryfikacja wdrożenia
 

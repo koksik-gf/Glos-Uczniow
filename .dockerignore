@@ -1,0 +1,43 @@
+# Never include developer or deployment secrets in an image.
+.env
+.env.*
+!.env.example
+env
+env.*
+
+# Local databases, runtime state and backup archives.
+data/
+**/data/
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+backups/
+**/backups/
+*.dump
+*.dump.*
+*.backup
+*.bak
+
+# Source-control metadata and installed dependencies.
+.git/
+**/.git/
+node_modules/
+**/node_modules/
+
+# Logs, test output and local tooling state.
+logs/
+*.log
+coverage/
+.nyc_output/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Private key material should never be baked into an application image.
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
