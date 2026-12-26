@@ -1,12 +1,17 @@
 'use strict';
 
+const APPROVED_TEST_DATABASE = 'glos_uczniow_pr7_staging_test';
+
 function assertTestTarget(env = process.env) {
-  if (String(env.NODE_ENV || '').toLowerCase() === 'production') {
+  const nodeEnv = String(env.NODE_ENV || '').toLowerCase();
+  if (nodeEnv === 'production') {
     throw new Error('Odmowa: skrypt tworzenia ucznia testowego nie może działać w środowisku production.');
   }
 
   const rawUrl = String(env.DATABASE_URL || '').trim();
-  if (!rawUrl) return true; // Local SQLite development remains supported.
+  if (!rawUrl) {
+    return true; // Local SQLite development remains supported.
+  }
 
   let parsed;
   try {
@@ -21,13 +26,27 @@ function assertTestTarget(env = process.env) {
 
   let databaseName;
   try {
-    databaseName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
+    databaseName = decodeURIComponent(parsed.pathname.replace(/^\\/+/, ''));
   } catch {
     throw new Error('Odmowa: nazwa bazy w DATABASE_URL jest nieprawidłowa.');
   }
 
-  if (!/(^|[_-])test($|[_-])/i.test(databaseName)) {
-    throw new Error('Odmowa: skrypt tworzenia ucznia testowego wymaga bazy PostgreSQL z osobnym członem „test” w nazwie.');
+  if (databaseName !== APPROVED_TEST_DATABASE) {
+    throw new Error('Odmowa: skrypt wymaga dokładnie zatwierdzonej, syntetycznej bazy PR #7.');
+  }
+
+  if (nodeEnv !== 'test') {
+    throw new Error('Odmowa: połączenie PostgreSQL dla skryptu testowego wymaga NODE_ENV=test.');
+  }
+
+  const expectedHost = String(env.GLOS_TEST_DATABASE_HOST || '').trim().toLowerCase();
+  const actualHost = String(parsed.hostname || '').trim().toLowerCase();
+  if (!expectedHost || expectedHost !== actualHost) {
+    throw new Error('Odmowa: host PostgreSQL nie odpowiada jawnie skonfigurowanemu hostowi testowemu.');
+  }
+
+  if (!parsed.username || !parsed.password || !actualHost) {
+    throw new Error('Odmowa: DATABASE_URL nie zawiera kompletnych danych połączenia PostgreSQL.');
   }
 
   return true;
