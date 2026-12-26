@@ -3,6 +3,7 @@ const readline = require('node:readline/promises');
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const db = require('../db');
+const { assertTestTarget } = require('./test-target-guard');
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randomChar = () => alphabet[crypto.randomInt(0, alphabet.length)];
@@ -10,6 +11,8 @@ const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim())
 const makeCode = () => { const raw = Array.from({length:12}, randomChar).join(''); return `TEST-${raw.slice(0,4)}-${raw.slice(4,8)}-${raw.slice(8)}`; };
 (async () => {
   try {
+    // Refuse the primary database before db.init() can create or alter any schema.
+    assertTestTarget();
     await db.init();
     let code = (await rl.question('Kod rejestracyjny ucznia testowego (Enter = wygeneruj bezpieczny kod): ')).trim().toUpperCase().replace(/\s+/g, '');
     if (!code) code = makeCode();
