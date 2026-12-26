@@ -90,9 +90,27 @@ async function main() {
   );
   fs.mkdirSync(outputDir, { recursive: true, mode: 0o700 });
 
+  const sslRootCertRaw = String(process.env.BACKUP_SSLROOTCERT || process.env.PGSSLROOTCERT || '').trim();
+  if (!sslRootCertRaw) {
+    fail('Odmowa: brak zaufanego certyfikatu CA (ustaw BACKUP_SSLROOTCERT lub PGSSLROOTCERT). Połączenie backupu wymaga PGSSLMODE=verify-full.');
+  }
+  const sslRootCertPath = path.resolve(sslRootCertRaw);
+  let sslRootCertStat;
+  try {
+    sslRootCertStat = fs.statSync(sslRootCertPath);
+  } catch {
+    fail('Odmowa: plik certyfikatu CA (BACKUP_SSLROOTCERT / PGSSLROOTCERT) nie istnieje lub jest niedostępny.');
+  }
+  if (!sslRootCertStat.isFile()) {
+    fail('Odmowa: BACKUP_SSLROOTCERT / PGSSLROOTCERT musi wskazywać na plik certyfikatu CA.');
+  }
+
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupPath = path.join(outputDir, 'glos-uczniow-' + timestamp + '.dump');
+  const uniqueSuffix = process.pid + '-' + crypto.randomBytes(8).toString('hex');
+  const backupPath = path.join(outputDir, 'glos-uczniow-' + timestamp + '-' + uniqueSuffix + '.dump');
   const checksumPath = backupPath + '.sha256';
+  let backupOwned = false;
+  let checksumOwned = false;
 
   // libpq expects separate PG* variables. PGDATABASE must contain only the
   // database name, not the full connection URL; otherwise pg_dump falls back
@@ -109,14 +127,17 @@ async function main() {
     PGUSER: connection.user,
     PGPASSWORD: connection.password,
     PGDATABASE: connection.database,
-    PGSSLMODE: 'require',
+    PGSSLMODE: 'verify-full',
+    PGSSLROOTCERT: sslRootCertPath,
   });
   delete childEnv.DATABASE_URL;
   delete childEnv.RESTORE_DATABASE_URL;
   delete childEnv.BACKUP_DIR;
+  delete childEnv.BACKUP_SSLROOTCERT;
 
   try {
     console.log('[backup:postgres] Rozpoczynam logiczny eksport. Adres bazy nie będzie wyświetlany.');
+    backupOwned = true;
     run('pg_dump', [
       '--format=custom',
       '--no-owner',
@@ -142,6 +163,7 @@ async function main() {
       mode: 0o600,
       flag: 'wx',
     });
+    checksumOwned = true;
 
     try {
       fs.chmodSync(backupPath, 0o600);
@@ -156,7 +178,10 @@ async function main() {
     console.log('[backup:postgres] SHA-256: ' + digest);
     console.log('[backup:postgres] Wykonaj osobny test odtworzenia: npm run verify:postgres-backup -- <plik.dump>.');
   } catch (error) {
-    for (const file of [backupPath, checksumPath]) {
+    const ownedFiles = [];
+    if (backupOwned) ownedFiles.push(backupPath);
+    if (checksumOwned) ownedFiles.push(checksumPath);
+    for (const file of ownedFiles) {
       try { fs.rmSync(file, { force: true }); } catch (_) {}
     }
     throw error;

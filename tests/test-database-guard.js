@@ -14,9 +14,17 @@ function configureIsolatedTestDatabase() {
     throw new Error('GLOS_TEST_DATABASE_URL ma nieprawidłowy format.');
   }
 
+  const forbiddenQueryKeys = new Set(['host', 'hostaddr', 'port', 'service', 'dbname']);
+  for (const key of parsed.searchParams.keys()) {
+    if (forbiddenQueryKeys.has(key.toLowerCase())) {
+      throw new Error('Odmowa uruchomienia testów: adres bazy testowej nie może zawierać parametru nadpisującego cel połączenia.');
+    }
+  }
+
+  const normalizedHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const databaseName = decodeURIComponent(parsed.pathname.startsWith('/') ? parsed.pathname.slice(1) : parsed.pathname);
   if (!['postgres:', 'postgresql:'].includes(parsed.protocol) ||
-      !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) ||
+      !LOOPBACK_HOSTS.has(normalizedHost) ||
       !ALLOWED_TEST_DATABASES.has(databaseName)) {
     throw new Error('Odmowa uruchomienia testów: dozwolona jest wyłącznie jedna z jawnie dozwolonych, lokalnych baz testowych PostgreSQL.');
   }

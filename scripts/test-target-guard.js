@@ -24,6 +24,13 @@ function assertTestTarget(env = process.env) {
     throw new Error('Odmowa: DATABASE_URL nie wskazuje na PostgreSQL.');
   }
 
+  const forbiddenQueryKeys = new Set(['host', 'hostaddr', 'port', 'service', 'dbname']);
+  for (const key of parsed.searchParams.keys()) {
+    if (forbiddenQueryKeys.has(key.toLowerCase())) {
+      throw new Error('Odmowa: DATABASE_URL nie może zawierać parametru nadpisującego cel połączenia.');
+    }
+  }
+
   let databaseName;
   try {
     databaseName = decodeURIComponent(parsed.pathname.slice(1));
@@ -39,8 +46,8 @@ function assertTestTarget(env = process.env) {
     throw new Error('Odmowa: połączenie PostgreSQL dla skryptu testowego wymaga NODE_ENV=test.');
   }
 
-  const expectedHost = String(env.GLOS_TEST_DATABASE_HOST || '').trim().toLowerCase();
-  const actualHost = String(parsed.hostname || '').trim().toLowerCase();
+  const expectedHost = String(env.GLOS_TEST_DATABASE_HOST || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const actualHost = String(parsed.hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
   if (!expectedHost || expectedHost !== actualHost) {
     throw new Error('Odmowa: host PostgreSQL nie odpowiada jawnie skonfigurowanemu hostowi testowemu.');
   }

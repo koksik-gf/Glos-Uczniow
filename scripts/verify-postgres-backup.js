@@ -30,6 +30,31 @@ const EXPECTED_TABLES = [
   'audit_log',
 ];
 
+const PREFLIGHT_SQL = [
+  'SELECT (',
+  '  (SELECT COUNT(*) FROM pg_class c',
+  '   JOIN pg_namespace n ON n.oid = c.relnamespace',
+  "   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')",
+  "     AND n.nspname NOT LIKE 'pg_temp_%'",
+  "     AND n.nspname NOT LIKE 'pg_toast_temp_%'",
+  "     AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')",
+  "     AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'))",
+  '  + (SELECT COUNT(*) FROM pg_proc p',
+  '     JOIN pg_namespace n ON n.oid = p.pronamespace',
+  "     WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')",
+  "       AND n.nspname NOT LIKE 'pg_temp_%'",
+  "       AND n.nspname NOT LIKE 'pg_toast_temp_%'",
+  "       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))",
+  '  + (SELECT COUNT(*) FROM pg_type t',
+  '     JOIN pg_namespace n ON n.oid = t.typnamespace',
+  "     WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')",
+  "       AND n.nspname NOT LIKE 'pg_temp_%'",
+  "       AND n.nspname NOT LIKE 'pg_toast_temp_%'",
+  "       AND t.typtype IN ('c', 'd', 'e', 'r', 'm')",
+  "       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e'))",
+  ') AS total;',
+].join('\n');
+
 function fail(message) {
   throw new Error(message);
 }
@@ -139,12 +164,12 @@ async function main() {
     '--tuples-only',
     '--no-align',
     '--command',
-    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';",
+    PREFLIGHT_SQL,
   ], restoreEnv, true);
 
-  const existingTables = Number(String(preflight.stdout || '').trim());
-  if (!Number.isInteger(existingTables) || existingTables !== 0) {
-    fail('ODMOWA: lokalna baza testowa nie jest pusta. Skrypt niczego w niej nie usuwa.');
+  const existingObjects = Number(String(preflight.stdout || '').trim());
+  if (!Number.isInteger(existingObjects) || existingObjects !== 0) {
+    fail('ODMOWA: lokalna baza testowa nie jest pusta (wykryto istniejące obiekty w schematach użytkownika). Skrypt niczego w niej nie usuwa.');
   }
 
   console.log('[verify:postgres-backup] Suma SHA-256 poprawna.');
@@ -197,7 +222,11 @@ async function main() {
   console.log('[verify:postgres-backup] Skrypt nie używa DROP ani --clean.');
 }
 
-main().catch((error) => {
-  console.error('[verify:postgres-backup] BŁĄD: ' + (error && error.message ? error.message : 'Nieznany błąd.'));
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('[verify:postgres-backup] BŁĄD: ' + (error && error.message ? error.message : 'Nieznany błąd.'));
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { PREFLIGHT_SQL, EXPECTED_TABLES };
