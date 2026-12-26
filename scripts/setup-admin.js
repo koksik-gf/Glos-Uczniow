@@ -4,7 +4,10 @@ const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const db = require('../db');
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
+const emailOk = (v) => {
+  const s = String(v || '').trim();
+  return s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+};
 const ask = async (label) => (await rl.question(label)).trim();
 const generatedAdminCode = () => `ADM-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
 (async () => {

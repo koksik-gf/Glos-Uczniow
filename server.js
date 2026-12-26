@@ -293,16 +293,25 @@ function decryptRecoveryToken(job) {
     decipher.final(),
   ]).toString('utf8');
 }
+async function finalizeExpiredRecoveryMailJobs(now = Math.floor(Date.now() / 1000)) {
+  const result = await db.prepare(
+    "UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='token_expired' WHERE status IN ('queued','processing') AND expires_at<=?"
+  ).run(now);
+  return Number(result?.changes || 0);
+}
 async function claimRecoveryMailJob(now = Math.floor(Date.now() / 1000)) {
   return db.transaction(async () => {
+    await finalizeExpiredRecoveryMailJobs(now);
     const sql = db.isPostgres
       ? "SELECT * FROM recovery_mail_queue WHERE expires_at>? AND ((status='queued' AND available_at<=?) OR (status='processing' AND locked_until<=?)) ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED"
       : "SELECT * FROM recovery_mail_queue WHERE expires_at>? AND ((status='queued' AND available_at<=?) OR (status='processing' AND locked_until<=?)) ORDER BY available_at,id LIMIT 1";
     const job = await db.prepare(sql).get(now, now, now);
     if (!job) return null;
-    await db.prepare("UPDATE recovery_mail_queue SET status='processing',attempts=attempts+1,locked_until=? WHERE id=?")
-      .run(now + 90, job.id);
-    return { ...job, attempts: Number(job.attempts) + 1 };
+    const claimLockedUntil = now + 90;
+    const nextAttempts = Number(job.attempts) + 1;
+    await db.prepare("UPDATE recovery_mail_queue SET status='processing',attempts=?,locked_until=? WHERE id=?")
+      .run(nextAttempts, claimLockedUntil, job.id);
+    return { ...job, attempts: nextAttempts, locked_until: claimLockedUntil };
   }).immediate();
 }
 let recoveryMailWorkerBusy = false;
@@ -331,15 +340,21 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
       if (!job) break;
       let rawToken = null;
       const now = Math.floor(Date.now() / 1000);
+      const claimAttempts = Number(job.attempts);
+      const claimLockedUntil = Number(job.locked_until);
       try {
         rawToken = decryptRecoveryToken(job);
         if (Number(job.expires_at) <= now) throw new Error('RECOVERY_TOKEN_EXPIRED');
         const stillValid = await db.prepare("SELECT u.role FROM recovery_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.user_id=? AND t.purpose='pin_reset' AND t.used_at IS NULL AND t.expires_at>? AND u.active=1 AND lower(u.email)=lower(?)")
           .get(sha256(rawToken), job.user_id, now, job.recipient_email);
         if (!stillValid) {
-          await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='invalidated_before_delivery' WHERE id=? AND status='processing'")
-            .run(job.id);
-          console.info('[recovery.queue] skipped invalidated job ' + job.id);
+          const updated = await db.prepare("UPDATE recovery_mail_queue SET status='failed',locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error='invalidated_before_delivery' WHERE id=? AND status='processing' AND attempts=? AND locked_until=?")
+            .run(job.id, claimAttempts, claimLockedUntil);
+          if (Number(updated?.changes || 0) === 1) {
+            console.info('[recovery.queue] skipped invalidated job ' + job.id);
+          } else {
+            console.warn('[recovery.queue] lost claim before invalidating job ' + job.id);
+          }
           continue;
         }
         if (job.base_url === 'https://invalid.invalid') throw new Error('RECOVERY_BASE_URL_UNAVAILABLE');
@@ -353,20 +368,32 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
           ? '<p>Otrzymaliśmy prośbę o zmianę hasła administratora Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowe hasło</a> (co najmniej 12 znaków).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>'
           : '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a> (6–12 cyfr).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
         await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
-        await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=? AND status='processing'")
-          .run(now, job.id);
-        console.info('[recovery.queue] sent job ' + job.id);
+        const sent = await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=? AND status='processing' AND attempts=? AND locked_until=?")
+          .run(now, job.id, claimAttempts, claimLockedUntil);
+        if (Number(sent?.changes || 0) === 1) {
+          console.info('[recovery.queue] sent job ' + job.id);
+        } else {
+          console.warn('[recovery.queue] lost claim before marking sent for job ' + job.id);
+        }
       } catch (err) {
         const expired = Number(job.expires_at) <= now || (err && err.message === 'RECOVERY_TOKEN_EXPIRED');
-        const terminal = expired || Number(job.attempts) >= 6;
-        const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
+        const terminal = expired || claimAttempts >= 6;
+        const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, claimAttempts - 1)));
         const safeError = expired ? 'token_expired' : err?.message === 'RECOVERY_BASE_URL_UNAVAILABLE' ? 'base_url_unavailable' : 'delivery_failed';
-        await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing'")
-          .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id);
-        if (terminal && rawToken) {
-          await db.prepare("DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL").run(sha256(rawToken));
+        const finalized = await db.transaction(async () => {
+          const updated = await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing' AND attempts=? AND locked_until=?")
+            .run(terminal ? 'failed' : 'queued', now + delaySeconds, terminal ? 1 : 0, terminal ? 1 : 0, terminal ? 1 : 0, safeError, job.id, claimAttempts, claimLockedUntil);
+          if (Number(updated?.changes || 0) !== 1) return false;
+          if (terminal && rawToken) {
+            await db.prepare("DELETE FROM recovery_tokens WHERE token_hash=? AND used_at IS NULL").run(sha256(rawToken));
+          }
+          return true;
+        }).immediate();
+        if (finalized) {
+          console.error('[recovery.queue] job ' + job.id + (terminal ? ' failed permanently: ' : ' scheduled for retry: ') + safeError);
+        } else {
+          console.warn('[recovery.queue] lost claim before updating failed job ' + job.id);
         }
-        console.error('[recovery.queue] job ' + job.id + (terminal ? ' failed permanently: ' : ' scheduled for retry: ') + safeError);
       }
     }
   } catch (err) {
@@ -380,19 +407,38 @@ async function logAudit(userId, action, entityType, entityId, details = {}) {
   await db.prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?)').run(userId || null, action, entityType, entityId || null, JSON.stringify(details));
 }
 
-async function createAuthenticatedSession(user, rememberMe = false, auditDetails = {}) {
+async function createAuthenticatedSession(user, rememberMe = false, auditDetails = {}, expectedCredentialHash = null) {
   // Administrator sessions always expire within 12 hours; long-lived sessions are students-only.
   const persistent = user.role === 'student' && rememberMe === true;
   const ttlMs = persistent ? REMEMBER_SESSION_MS : SESSION_MS;
   const token = crypto.randomBytes(32).toString('hex');
   const now = Math.floor(Date.now() / 1000);
-  await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
-    .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000));
-  await logAudit(user.id, 'login', 'account', user.id, {
-    role: user.role,
-    rememberMe: persistent,
-    ...auditDetails,
-  });
+  await db.transaction(async () => {
+    const lockSql = db.isPostgres
+      ? 'SELECT id, role, active, pin_hash FROM users WHERE id=? FOR UPDATE'
+      : 'SELECT id, role, active, pin_hash FROM users WHERE id=?';
+    const current = await db.prepare(lockSql).get(user.id);
+    if (!current || !current.active || current.role !== user.role) {
+      throw new Error('CREDENTIAL_CHANGED');
+    }
+    if (expectedCredentialHash && current.pin_hash !== expectedCredentialHash) {
+      throw new Error('CREDENTIAL_CHANGED');
+    }
+    await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
+    if (user.role === 'admin') {
+      // Remove any pending or previously enrolled authenticator material so it cannot interrupt login.
+      await db.prepare('DELETE FROM admin_mfa_challenges WHERE user_id=?').run(user.id);
+      await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(user.id);
+      await db.prepare('DELETE FROM admin_mfa WHERE user_id=?').run(user.id);
+    }
+    await db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
+      .run(sha256(token), user.id, now + Math.floor(ttlMs / 1000));
+    await logAudit(user.id, 'login', 'account', user.id, {
+      role: user.role,
+      rememberMe: persistent,
+      ...auditDetails,
+    });
+  }).immediate();
   return { token, ttlMs, rememberMe: persistent };
 }
 
@@ -608,18 +654,16 @@ app.post('/api/login', loginLimiter, sameOrigin, async (req, res) => {
     // Keep the external response identical for unknown, invalid, locked and not-yet-activated accounts.
     return res.status(401).json({ message: loginFailureMessage });
   }
-  await db.prepare('UPDATE users SET failed_attempts=0,locked_until=NULL WHERE id=?').run(user.id);
-
-  if (roleIn === 'admin') {
-    // Remove any pending or previously enrolled authenticator material so it cannot interrupt login.
-    await db.transaction(async () => {
-      await db.prepare('DELETE FROM admin_mfa_challenges WHERE user_id=?').run(user.id);
-      await db.prepare('DELETE FROM admin_mfa_recovery_codes WHERE user_id=?').run(user.id);
-      await db.prepare('DELETE FROM admin_mfa WHERE user_id=?').run(user.id);
-    }).immediate();
+  let session;
+  try {
+    session = await createAuthenticatedSession(user, req.body?.rememberMe === true, {}, user.pin_hash);
+  } catch (err) {
+    if (err && err.message === 'CREDENTIAL_CHANGED') {
+      console.warn('[auth.login] rejected: credential_changed_during_login');
+      return res.status(401).json({ message: loginFailureMessage });
+    }
+    throw err;
   }
-
-  const session = await createAuthenticatedSession(user, req.body?.rememberMe === true);
   setCookie(res, session.token, session.rememberMe, session.ttlMs);
   res.json({
     user: { id: user.id, name: user.display_name, role: user.role, class: user.class_name, loginCode: user.login_code },
@@ -1073,6 +1117,8 @@ async function rotateAdministratorCredentialsOnce() {
       await db.prepare("UPDATE users SET email=?, pin_hash=?, failed_attempts=0, locked_until=NULL, credential_rotation_id=? WHERE id=? AND role='admin'")
         .run(email, credentialHash, rotationId, admin.id);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').run(admin.id);
+      await db.prepare("DELETE FROM recovery_tokens WHERE user_id=? AND purpose='pin_reset'").run(admin.id);
+      await cancelPendingPinResetMessages(admin.id, 'admin_credentials_rotated');
       await logAudit(admin.id, 'admin_credentials_rotated', 'admin_account', admin.id);
     }).immediate();
     console.log('[admin.credentials] Jednorazowo zaktualizowano e-mail i hasło administratora; sesje zostały unieważnione.');
@@ -1182,4 +1228,12 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, startServer, processRecoveryMailQueue };
+module.exports = {
+  app,
+  startServer,
+  processRecoveryMailQueue,
+  claimRecoveryMailJob,
+  finalizeExpiredRecoveryMailJobs,
+  createAuthenticatedSession,
+  rotateAdministratorCredentialsOnce,
+};
