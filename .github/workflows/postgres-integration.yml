@@ -92,7 +92,8 @@ jobs:
           try {
             await client.connect();
             await client.query('CREATE DATABASE glos_migration_test');
-            console.log('Created isolated glos_migration_test database.');
+            await client.query('CREATE DATABASE glos_admin_bootstrap_test');
+            console.log('Created isolated migration and admin-bootstrap test databases.');
           } finally {
             await client.end();
           }
