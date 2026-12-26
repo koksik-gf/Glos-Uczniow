@@ -1069,7 +1069,9 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     // across tables, views, sequences, functions, and other user schemas.
     const { Pool: PgPool } = require('pg');
     const { PREFLIGHT_SQL } = require('../scripts/verify-postgres-backup');
-    const adminPool = new PgPool({ connectionString: process.env.GLOS_TEST_DATABASE_URL.replace(/\/[^/?]+/, '/postgres') });
+    const adminUrl = new URL(process.env.GLOS_TEST_DATABASE_URL);
+    adminUrl.pathname = '/postgres';
+    const adminPool = new PgPool({ connectionString: adminUrl.toString() });
     const tempDbName = 'glos_preflight_test_' + crypto.randomBytes(4).toString('hex');
     try {
       await adminPool.query('CREATE DATABASE ' + tempDbName);
