@@ -32,7 +32,12 @@ const EXPECTED_TABLES = [
 
 const PREFLIGHT_SQL = [
   'SELECT (',
-  '  (SELECT COUNT(*) FROM pg_class c',
+  '  (SELECT COUNT(*) FROM pg_namespace n',
+  "   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast', 'public')",
+  "     AND n.nspname NOT LIKE 'pg!_temp!_%' ESCAPE '!'",
+  "     AND n.nspname NOT LIKE 'pg_toast!_temp!_%' ESCAPE '!'",
+  "     AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_namespace'::regclass AND d.objid = n.oid AND d.deptype = 'e'))",
+  '  + (SELECT COUNT(*) FROM pg_class c',
   '   JOIN pg_namespace n ON n.oid = c.relnamespace',
   "   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')",
   "     AND n.nspname NOT LIKE 'pg!_temp!_%' ESCAPE '!'",
