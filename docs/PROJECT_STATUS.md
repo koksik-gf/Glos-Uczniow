@@ -1,6 +1,14 @@
 # Głos Uczniów SLO7 — kanoniczny rejestr stanu projektu
 
-**Ostatnia weryfikacja:** 22.12.2026 (CET)  
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:11d52e7e57b61656c9fc3ca4a905e90f5f5b2eb56bb5c254bac7597f6639d80a -->
+
+**Odbiór PR #7 — 26.12.2026: NO-GO.** [PR #31](https://github.com/koksik-gf/Glos-Uczniow/pull/31) wycofał migrację ze stagingu. Zielony workflow po wycofaniu pomija testy PostgreSQL. [Wyniki, mapa środowisk i procedura odzyskiwania](PR7-2026-12-26.md) oraz [komentarz końcowy](https://github.com/koksik-gf/Glos-Uczniow/pull/7#issuecomment-8093819117) zastępują poniższe historyczne oceny #7. Przypisania Render wymagają ponownego potwierdzenia.
+
+**Poprzedni stan rejestru:** 22.12.2026 (CET)
+
+<!-- /coderabbit-ai-generated:v1 -->
 **Repozytorium:** `koksik-gf/Glos-Uczniow`  
 **Ten dokument jest nadrzędnym, aktualnym rejestrem wykonanych prac, dowodów i otwartych blokad.** Starsze snapshoty w dokumentach operacyjnych należy traktować jako historię; przy rozbieżności pierwszeństwo ma ten plik i najnowszy stan odczytany w GitHub/Render.
 
