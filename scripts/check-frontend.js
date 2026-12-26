@@ -193,19 +193,24 @@ for (const expected of [
 ]) {
   if (!envExample.includes(expected)) throw new Error('Transactional email configuration check failed: .env.example is missing ' + expected);
 }
+const brevoMailer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'brevo-mailer.js'), 'utf8');
 for (const expected of [
   'createBrevoMailer',
   'process.env.BREVO_API_KEY',
   "recoveryEmailProvider === 'brevo'",
-  'https://api.brevo.com/v3/smtp/email',
-  "'api-key': apiKey",
   'function emailProviderAccepted(',
   'processPinRecoveryMailQueue',
   'processRecoveryMailQueue',
 ]) {
-  if (!server.includes(expected) && !server.includes(expected.replace('https://api.brevo.com/v3/smtp/email', ''))) {
-    throw new Error('Transactional email provider check failed: missing ' + expected);
-  }
+  if (!server.includes(expected)) throw new Error('Transactional email provider check failed: missing ' + expected);
+}
+for (const expected of [
+  'https://api.brevo.com/v3/smtp/email',
+  "'api-key': apiKey",
+  'BREVO_API_HTTP_',
+  'BREVO_NETWORK_ERROR',
+]) {
+  if (!brevoMailer.includes(expected)) throw new Error('Brevo API client check failed: missing ' + expected);
 }
 if (!server.includes("recoveryEmailProvider === 'smtp'") || !server.includes('mailer.sendMail')) {
   throw new Error('Transactional email fallback check failed: optional SMTP fallback must remain available.');
