@@ -85,24 +85,28 @@ const db = {
   },
   async init() {
     if (isPostgres) {
-      const { Pool, types } = require('pg');
-      types.setTypeParser(20, (value) => { const number = Number(value); return Number.isSafeInteger(number) ? number : value; });
-      const ssl = process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined;
-      pool = new Pool({
-        connectionString: databaseUrl,
-        max: Number(process.env.DB_POOL_MAX || 5),
-        // Render's private network may close idle TCP sockets. Recycle idle
-        // clients promptly and enable TCP keepalive so the first request after
-        // a quiet period does not reuse a stale connection.
-        idleTimeoutMillis: 10000,
-        connectionTimeoutMillis: 10000,
-        keepAlive: true,
-        keepAliveInitialDelayMillis: 10000,
-        ssl,
-      });
-      pool.on('error', (err) => {
-        console.error('[database] Błąd bezczynnego połączenia PostgreSQL:', err.message);
-      });
+      if (!pool) {
+        const { Pool, types } = require('pg');
+        types.setTypeParser(20, (value) => { const number = Number(value); return Number.isSafeInteger(number) ? number : value; });
+        const ssl = process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : undefined;
+        pool = new Pool({
+          connectionString: databaseUrl,
+          max: Number(process.env.DB_POOL_MAX || 5),
+          // Render's private network may close idle TCP sockets. Recycle idle
+          // clients promptly and enable TCP keepalive so the first request after
+          // a quiet period does not reuse a stale connection.
+          idleTimeoutMillis: 10000,
+          connectionTimeoutMillis: 10000,
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10000,
+          ssl,
+        });
+        pool.on('error', (err) => {
+          console.error('[database] Błąd bezczynnego połączenia PostgreSQL:', err.message);
+        });
+      }
+      // Reuse the pool across retries: a failed additive migration can be retried
+      // after its cause is corrected without leaking an unreachable pool.
       await pool.query(POSTGRES_SCHEMA);
       // Reversible admin archive: additive, idempotent migration for existing PostgreSQL databases.
       for (const table of ['surveys', 'events', 'feedback_forms', 'ideas', 'impacts']) {
