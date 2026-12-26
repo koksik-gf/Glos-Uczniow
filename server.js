@@ -8,6 +8,7 @@ const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const { normalizeSmtpPassword, buildSmtpTransportOptions, classifySmtpError, isSmtpConfigurationFailure } = require('./lib/smtp-config');
+const { createBrevoMailer } = require('./lib/brevo-mailer');
 const db = require('./db');
 const { isValidEventDateTime } = require('./lib/event-validation');
 
@@ -58,33 +59,66 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const normEmail = (value) => String(value || '').trim().toLowerCase();
 const normIdentity = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const normClass = (value) => String(value || '').toUpperCase().replace(/\s+/g, '');
+const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
 const smtpHost = String(process.env.SMTP_HOST || '').trim();
 const smtpUser = String(process.env.SMTP_USER || '').trim();
 const smtpPass = normalizeSmtpPassword(process.env.SMTP_PASS || '');
-const mailFrom = String(process.env.MAIL_FROM || '').trim();
-const mailFromEmail = normEmail(process.env.MAIL_FROM_EMAIL || ((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
+const rawMailFrom = String(process.env.MAIL_FROM || '').trim();
+const mailFromEmail = normEmail(process.env.MAIL_FROM_EMAIL || ((rawMailFrom.match(/<([^>]+)>/) || [null, rawMailFrom])[1]));
+const mailFromName = String(process.env.MAIL_FROM_NAME || 'Głos Uczniów SLO7').trim();
+const mailFrom = rawMailFrom || (emailPattern.test(mailFromEmail) ? (mailFromName + ' <' + mailFromEmail + '>') : '');
 const smtpConfigured = Boolean(smtpHost && smtpHost !== 'smtp.example.com' && smtpUser && !smtpUser.startsWith('replace-with-') && smtpPass && emailPattern.test((mailFrom.match(/<([^>]+)>/) || [null, mailFrom])[1]));
-const mailer = smtpConfigured ? nodemailer.createTransport(buildSmtpTransportOptions(process.env)) : null;
-if (mailer && process.env.NODE_ENV !== 'test' && process.env.SMTP_VERIFY_ON_START !== '0') {
+const mailer = recoveryEmailProvider === 'smtp' && smtpConfigured
+  ? nodemailer.createTransport(buildSmtpTransportOptions(process.env))
+  : null;
+if (mailer && recoveryEmailProvider === 'smtp' && process.env.NODE_ENV !== 'test' && process.env.SMTP_VERIFY_ON_START !== '0') {
   // Secret-free startup probe: proves TLS + AUTH, not delivery.
   mailer.verify().then(() => console.info('[smtp] verify OK (connection and authentication accepted)'))
     .catch((err) => console.error('[smtp] verify failed: ' + classifySmtpError(err) + ' responseCode=' + (err && err.responseCode ? err.responseCode : '-')));
 }
-// Manual PIN recovery and existing recovery mail use SMTP only. Brevo is intentionally disabled.
-const recoveryEmailProvider = String(process.env.RECOVERY_EMAIL_PROVIDER || 'smtp').trim().toLowerCase();
 const recoveryAdminEmail = normEmail(process.env.RECOVERY_ADMIN_EMAIL || '');
-const recoveryConfigured = () => recoveryEmailProvider === 'smtp' && Boolean(mailer && mailFrom && (!isProd || configuredOrigin));
+const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
+const brevoMailer = brevoApiKey && emailPattern.test(mailFromEmail)
+  ? createBrevoMailer({ apiKey: brevoApiKey, senderEmail: mailFromEmail, senderName: mailFromName })
+  : null;
+const recoveryConfigured = () => (
+  (recoveryEmailProvider === 'brevo' ? Boolean(brevoMailer) : recoveryEmailProvider === 'smtp' ? Boolean(mailer && mailFrom) : false) &&
+  (!isProd || configuredOrigin)
+);
 async function sendRecoveryEmail(message) {
-  if (recoveryEmailProvider !== 'smtp' || !mailer) throw new Error('SMTP_NOT_CONFIGURED');
-  const info = await mailer.sendMail(message);
-  const recipient = normEmail(message.to);
-  const accepted = Array.isArray(info && info.accepted) ? info.accepted.map(normEmail) : [];
-  const rejected = Array.isArray(info && info.rejected) ? info.rejected.map(normEmail) : [];
-  if (rejected.includes(recipient) || (accepted.length && !accepted.includes(recipient))) {
-    throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
+  if (recoveryEmailProvider === 'brevo') {
+    if (!brevoMailer) throw new Error('BREVO_NOT_CONFIGURED');
+    const result = await brevoMailer(message);
+    // API acceptance is not the same as confirmed delivery to the recipient mailbox.
+    return { ...result, accepted: [normEmail(message.to)], rejected: [] };
   }
-  if (!accepted.length) throw new Error('SMTP_ACCEPTANCE_NOT_CONFIRMED');
-  return info;
+  if (recoveryEmailProvider === 'smtp' && mailer) {
+    const info = await mailer.sendMail({ ...message, from: message.from || mailFrom });
+    const recipient = normEmail(message.to);
+    const accepted = Array.isArray(info && info.accepted) ? info.accepted.map(normEmail) : [];
+    const rejected = Array.isArray(info && info.rejected) ? info.rejected.map(normEmail) : [];
+    if (rejected.includes(recipient) || (accepted.length && !accepted.includes(recipient))) throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
+    if (!accepted.length) throw new Error('SMTP_ACCEPTANCE_NOT_CONFIRMED');
+    return info;
+  }
+  throw new Error('RECOVERY_EMAIL_PROVIDER_NOT_CONFIGURED');
+}
+function classifyRecoveryEmailError(err) {
+  const message = String(err && err.message || '');
+  if (recoveryEmailProvider !== 'brevo') {
+    // Preserve the established SMTP queue error code used by legacy monitoring/tests.
+    if (message === 'EMAIL_PROVIDER_RECIPIENT_NOT_ACCEPTED') return 'SMTP_RECIPIENT_NOT_ACCEPTED';
+    return classifySmtpError(err);
+  }
+  if (/^BREVO_(NETWORK_ERROR|NOT_CONFIGURED|MAILER_NOT_CONFIGURED|MAIL_INVALID_MESSAGE|API_HTTP_\d{3})$/.test(message)) return message;
+  if (message === 'EMAIL_PROVIDER_RECIPIENT_NOT_ACCEPTED') return message;
+  return 'BREVO_ERROR';
+}
+function isRecoveryEmailConfigurationFailure(code) {
+  if (recoveryEmailProvider !== 'brevo') return isSmtpConfigurationFailure(code);
+  if (['BREVO_NETWORK_ERROR', 'BREVO_NOT_CONFIGURED', 'BREVO_MAILER_NOT_CONFIGURED'].includes(code)) return true;
+  const status = Number((String(code).match(/^BREVO_API_HTTP_(\d{3})$/) || [])[1] || 0);
+  return status === 401 || status === 403 || status === 408 || status === 429 || status >= 500;
 }
 if (isProd && (!process.env.APP_SECRET || APP_SECRET.length < 32 || APP_SECRET === 'development-only-change-me' || APP_SECRET.startsWith('replace-with-'))) {
   console.error('Brak bezpiecznego APP_SECRET. Ustaw w hostingu losowy sekret o długości co najmniej 32 znaków.');
@@ -355,14 +389,14 @@ async function processRecoveryMailQueue(sendMail = (message) => sendRecoveryEmai
           ? '<p>Otrzymaliśmy prośbę o zmianę hasła administratora Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowe hasło</a> (co najmniej 12 znaków).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>'
           : '<p>Otrzymaliśmy prośbę o zmianę PIN-u do Głosu Uczniów SLO7.</p><p><a href="' + link + '">Ustaw nowy PIN</a> (6–12 cyfr).</p><p>Link wygaśnie za 30 minut. Jeśli nie proszono o reset, zignoruj tę wiadomość.</p>';
         const info = await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
-        if (!smtpAccepted(info, job.recipient_email)) throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
+        if (!emailProviderAccepted(info, job.recipient_email)) throw new Error('EMAIL_PROVIDER_RECIPIENT_NOT_ACCEPTED');
         await db.prepare("UPDATE recovery_mail_queue SET status='sent',sent_at=?,locked_until=NULL,token_ciphertext=NULL,token_iv=NULL,token_tag=NULL,last_error=NULL WHERE id=? AND status='processing'")
           .run(now, job.id);
         console.info('[recovery.queue] sent job ' + job.id);
       } catch (err) {
         const expired = Number(job.expires_at) <= now || (err && err.message === 'RECOVERY_TOKEN_EXPIRED');
-        const safeError = classifySmtpError(err);
-        const configFailure = isSmtpConfigurationFailure(safeError);
+        const safeError = classifyRecoveryEmailError(err);
+        const configFailure = isRecoveryEmailConfigurationFailure(safeError);
         const terminal = expired || (!configFailure && Number(job.attempts) >= 6);
         const delaySeconds = Math.min(600, 15 * (2 ** Math.max(0, Number(job.attempts) - 1)));
         await db.prepare("UPDATE recovery_mail_queue SET status=?,available_at=?,locked_until=NULL,token_ciphertext=CASE WHEN ? THEN NULL ELSE token_ciphertext END,token_iv=CASE WHEN ? THEN NULL ELSE token_iv END,token_tag=CASE WHEN ? THEN NULL ELSE token_tag END,last_error=? WHERE id=? AND status='processing'")
@@ -405,7 +439,7 @@ function decryptTemporaryPin(job) {
 function generateTemporaryPin() {
   return String(crypto.randomInt(0, 1000000000000)).padStart(12, '0');
 }
-function smtpAccepted(info, recipient) {
+function emailProviderAccepted(info, recipient) {
   const target = normEmail(recipient);
   const accepted = Array.isArray(info && info.accepted) ? info.accepted.map(normEmail) : [];
   const rejected = Array.isArray(info && info.rejected) ? info.rejected.map(normEmail) : [];
@@ -490,7 +524,7 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
           html = '<p>W aplikacji Głos Uczniów SLO7 pojawiło się nowe zgłoszenie odzyskiwania PIN-u.</p><p>Zaloguj się do panelu administratora, aby zweryfikować zgłoszenie.</p><p><a href="' + job.base_url + '">Otwórz aplikację</a></p>';
         }
         const info = await sendMail({ from: mailFrom, to: job.recipient_email, subject, text, html });
-        if (!smtpAccepted(info, job.recipient_email)) throw new Error('SMTP_RECIPIENT_NOT_ACCEPTED');
+        if (!emailProviderAccepted(info, job.recipient_email)) throw new Error('EMAIL_PROVIDER_RECIPIENT_NOT_ACCEPTED');
         const sentAtMs = Date.now();
         await db.transaction(async () => {
           const claimed = await db.prepare("UPDATE pin_recovery_mail_queue SET status='sent',sent_at_ms=?,locked_until_ms=NULL,pin_ciphertext=NULL,pin_iv=NULL,pin_tag=NULL,pin_hash=NULL,last_error=NULL WHERE id=? AND status='processing' RETURNING id")
@@ -501,7 +535,7 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
             const currentUser = await db.prepare("SELECT email,active FROM users WHERE id=? AND role='student'").get(job.user_id);
             if (!credential || Number(credential.request_id) !== Number(job.request_id) ||
                 !currentUser || !currentUser.active || normEmail(currentUser.email) !== normEmail(job.recipient_email)) {
-              await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',last_error='invalidated_after_smtp_acceptance' WHERE id=?").run(job.id);
+              await db.prepare("UPDATE pin_recovery_mail_queue SET status='cancelled',last_error='invalidated_after_email_provider_acceptance' WHERE id=?").run(job.id);
               return;
             }
             const expiresAtMs = sentAtMs + 72 * 60 * 60 * 1000;
@@ -514,18 +548,18 @@ async function processPinRecoveryMailQueue(sendMail = (message) => sendRecoveryE
             await logAudit(job.user_id, 'temporary_pin_issued', 'student_account', job.user_id, {
               recoveryRequestId: Number(job.request_id),
               expiresAtMs,
-              delivery: 'smtp_accepted',
+              delivery: 'email_provider_accepted',
             });
           } else {
             await db.prepare("UPDATE pin_recovery_requests SET notification_status='sent' WHERE id=?").run(job.request_id);
           }
         }).immediate();
-        console.info('[pin-recovery.queue] SMTP accepted job ' + job.id + ' (' + job.mail_type + ').');
+        console.info('[pin-recovery.queue] Email provider accepted job ' + job.id + ' (' + job.mail_type + ').');
       } catch (err) {
-        const safeError = classifySmtpError(err);
-        // SMTP auth/connection failures are configuration problems: keep retrying (capped backoff)
+        const safeError = classifyRecoveryEmailError(err);
+        // Email provider authentication/connection failures are configuration problems: keep retrying (capped backoff)
         // until the job expires instead of burning the 6 delivery attempts within minutes.
-        const configFailure = isSmtpConfigurationFailure(safeError);
+        const configFailure = isRecoveryEmailConfigurationFailure(safeError);
         const terminal = (!configFailure && Number(job.attempts) >= 6) || Number(job.expires_at_ms) <= nowMs ||
           ['PIN_RECOVERY_MAIL_INVALIDATED', 'PIN_RECOVERY_REQUEST_MISSING', 'PIN_RECOVERY_NOTICE_INVALIDATED', 'PIN_RECOVERY_MAIL_EXPIRED'].includes(safeError);
         const delayMs = Math.min(600000, 15000 * (2 ** Math.max(0, Number(job.attempts) - 1)));
@@ -1069,7 +1103,7 @@ app.get('/api/admin/pin-recovery', auth, role('admin'), async (_req, res) => {
 app.post('/api/admin/pin-recovery/:id/approve', auth, role('admin'), sameOrigin, writeLimiter, async (req, res) => {
   const requestId = Number(req.params.id);
   if (!Number.isSafeInteger(requestId) || requestId < 1) return res.status(400).json({ message: 'Nieprawidłowe zgłoszenie.' });
-  if (!recoveryConfigured()) return res.status(503).json({ message: 'Poczta SMTP nie jest jeszcze skonfigurowana. Zgłoszenie pozostaje oczekujące.' });
+  if (!recoveryConfigured()) return res.status(503).json({ message: 'Wysyłka wiadomości nie jest jeszcze skonfigurowana. Zgłoszenie pozostaje oczekujące.' });
   const pin = generateTemporaryPin();
   const pinHash = await hashCredential(pin, 12);
   const encrypted = encryptTemporaryPin(pin);
@@ -1585,7 +1619,7 @@ async function startServer() {
     setImmediate(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); });
     const recoveryWorkerTimer = setInterval(() => { processRecoveryMailQueue(); processPinRecoveryMailQueue(); }, 2000);
     recoveryWorkerTimer.unref?.();
-    console.info('[recovery.queue] SMTP workers started.');
+    console.info('[recovery.queue] Email provider workers started.');
   }
   return server;
 }
