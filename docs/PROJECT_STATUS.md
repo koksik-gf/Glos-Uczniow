@@ -1,8 +1,18 @@
 # Głos Uczniów SLO7 — kanoniczny rejestr stanu projektu
 
-**Ostatnia weryfikacja:** 23.12.2026 (CET)  
+**Ostatnia weryfikacja:** 26.12.2026 (CET)  
 **Repozytorium:** `koksik-gf/Glos-Uczniow`  
 **Ten dokument jest nadrzędnym, aktualnym rejestrem wykonanych prac, dowodów i otwartych blokad.** Starsze snapshoty w dokumentach operacyjnych należy traktować jako historię; przy rozbieżności pierwszeństwo ma ten plik i najnowszy stan odczytany w GitHub/Render.
+
+## Aktualizacja odbioru PR #7 — 26.12.2026
+
+- Runtime commit po audycie: `7dfacd164379dbba88872aae478100d58774e0e2`. Dodatkowy guard blokuje skrypt tworzenia testowego ucznia w `NODE_ENV=production` oraz na PostgreSQL bez członu `test` w nazwie; sprawdzenie odbywa się przed inicjalizacją bazy. Dodano 5 testów regresyjnych.
+- CI dla runtime commit: PostgreSQL backend run `51935639116` — **36/36 testów, 0 błędów, 0 skipped**, `npm audit` — **0 podatności**, podstawowe kontrole i Docker build — success; admin bootstrap `51935639156` — 1/1 success; HTTP smoke `51935639130` — success (testowa usługa: `/api/health` HTTP 200, `ok=true`, `database=ok`; `/` HTTP 200).
+- Render test deploy `dep-dcnpim59fdbs73eni75g` jest **LIVE** na runtime commit `7dfacd1…`; build, `npm run check` i start procesu zakończone powodzeniem. Auto-deploy testowej usługi pozostaje OFF.
+- Właściciel potwierdził zakończenie ręcznych testów aplikacji po wdrożeniu testowym oraz uzyskanie akceptacji szkoły i IOD.
+- PR #7 pozostaje Open / Draft / Unmerged. Formalne GitHub reviews: 0; review threads: 0. Wewnętrzny audyt autora nie jest niezależnym formalnym APPROVE.
+- Świeży eksport głównej bazy i rzeczywisty restore nadal nie zostały wykonane. Użytkownik nie ma obecnie dostępu do komputera z PostgreSQL Client Tools; operacja pozostaje zaplanowana na moment, gdy będzie przy komputerze.
+- Produkcyjna usługa i główna baza nie zostały zmienione; nie wykonano produkcyjnego deployu, migracji, resetu ani zapisu do produkcyjnej bazy.
 
 ## Decyzja właściciela: płatny PostgreSQL jest główną bazą projektu (23.12.2026)
 
@@ -17,7 +27,7 @@ Właściciel projektu potwierdził, że istniejący, opłacany serwer Render Pos
 - Głównej bazy nie wolno używać do testów destrukcyjnych, resetów, eksperymentalnych migracji ani testów preview. Testy automatyczne korzystają z odizolowanego PostgreSQL CI; testy Render PR #7 korzystają z dedykowanej bazy syntetycznej.
 - W tym audycie nie odczytywano wartości `DATABASE_URL` ani nie zmieniano sieci, sekretów, schematu, danych ani wdrożenia. Samo potwierdzenie roli instancji nie jest technicznym dowodem aktualnego mapowania runtime `DATABASE_URL`; to odrębna kontrola konfiguracji i nie blokuje zamknięcia etapu wyboru głównego serwera.
 
-**Zakres zamknięcia:** zamknięty jest wybór i zapewnienie głównego, trwałego serwera PostgreSQL. **Nie są** przez to zamknięte: niezależne review PR #7, ręczny odbiór aplikacji, świeży eksport backupu i faktyczne odtworzenie kopii.
+**Zakres zamknięcia na 26.12.2026:** wybór i zapewnienie głównego PostgreSQL, ręczny odbiór testowej aplikacji oraz akceptacja szkoły/IOD są zamknięte. **Otwarte pozostają:** formalne niezależne review PR #7 oraz świeży eksport backupu i rzeczywiste odtworzenie kopii.
 
 Decyzja ta ma pierwszeństwo przed starszymi snapshotami w tym pliku i dokumentach środowisk, które wymagały zakupu osobnej trwałej bazy stagingowej. Szczegóły: [ADR-001](decisions/ADR-001-PRIMARY-RENDER-POSTGRES.md).
 
