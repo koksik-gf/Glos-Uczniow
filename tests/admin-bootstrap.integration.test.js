@@ -108,11 +108,24 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
   };
 
   let app;
+  let concurrentApp;
   try {
     await resetAdminBootstrapDatabase();
+    const concurrentPort = port + 1;
     app = startApp(baseEnv);
-    await app.ready;
-    assert.match(app.getLogs().stdout, /Utworzono początkowe konto administratora/);
+    concurrentApp = startApp({ ...baseEnv, PORT: String(concurrentPort) });
+    await Promise.all([app.ready, concurrentApp.ready]);
+    const combinedStartupLogs = app.getLogs().stdout + concurrentApp.getLogs().stdout;
+    assert.match(combinedStartupLogs, /Utworzono początkowe konto administratora/);
+    const bootstrapPool = new Pool({ connectionString: testDatabaseUrl });
+    try {
+      const admins = await bootstrapPool.query("SELECT COUNT(*)::int AS n FROM users WHERE role='admin'");
+      assert.equal(admins.rows[0].n, 1, 'Dwa równoczesne starty muszą utworzyć dokładnie jedno konto administratora.');
+    } finally {
+      await bootstrapPool.end();
+    }
+    await stopApp(concurrentApp.child);
+    concurrentApp = null;
     const firstLogin = await login(port, 'ADMIN@EXAMPLE.COM', 'Correct Horse Battery 2026!');
     const legacyCodeLogin = await loginWithLegacyCode(port, 'ADM-TEST-2026', '583104');
     assert.equal(legacyCodeLogin.status, 400, 'legacy administrator login code input must be rejected');
@@ -207,6 +220,7 @@ test('Render admin bootstrap preserves existing credentials and applies one-time
     const ignoredCredentials = await login(port, 'other@example.com', 'Ignored New Password 2026!');
     assert.equal(ignoredCredentials.status, 401, 'changing bootstrap variables alone must not cause another rotation');
   } finally {
+    if (concurrentApp) await stopApp(concurrentApp.child);
     if (app) await stopApp(app.child);
     await resetAdminBootstrapDatabase();
     fs.rmSync(dir, { recursive: true, force: true });

@@ -167,6 +167,12 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
     assert.ok(Number(lockoutState.failed_attempts) >= 5 && Number(lockoutState.failed_attempts) <= 8, 'Równoczesne błędne logowania muszą doprowadzić do blokady bez utraty aktualizacji licznika.');
     assert.ok(Number(lockoutState.locked_until) > Math.floor(Date.now() / 1000), 'Po pięciu nieudanych próbach konto musi zostać zablokowane.');
 
+    // Knowing the registered email must not invalidate an already issued recovery grant.
+    const previousResetToken = crypto.randomBytes(32).toString('base64url');
+    const previousResetTokenHash = crypto.createHash('sha256').update(previousResetToken).digest('hex');
+    await db.prepare("INSERT INTO recovery_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,'pin_reset',?)")
+      .run(previousResetTokenHash, studentA, Math.floor(Date.now() / 1000) + 1800);
+
     // Student PIN recovery uses only the email linked during activation; no school code is required.
     const recoveryEventsBefore = Number((await db.prepare(
       "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id=? AND purpose='pin_reset'"
@@ -180,6 +186,9 @@ test('PostgreSQL: schemat, rollback, uprawnienia, ankiety i współbieżne zapis
       "SELECT COUNT(*) AS n FROM recovery_mail_events WHERE user_id=? AND purpose='pin_reset'"
     ).get(studentA)).n);
     assert.equal(recoveryEventsAfter, recoveryEventsBefore + 1, 'Jednoznaczny e-mail ucznia powinien uruchomić odzyskiwanie PIN-u.');
+    const previousGrant = await db.prepare('SELECT user_id,used_at FROM recovery_tokens WHERE token_hash=?').get(previousResetTokenHash);
+    assert.equal(Number(previousGrant?.user_id), Number(studentA), 'Żądanie resetu po samym e-mailu nie może unieważnić wcześniej wydanego linku.');
+    assert.equal(previousGrant?.used_at, null, 'Wcześniejszy link pozostaje aktywny do użycia lub wygaśnięcia.');
 
     // Student-code reminders must resolve exactly one matching account.
     const uniqueCodeRecovery = await request('/api/recovery/forgot-student-code', {

@@ -34,9 +34,11 @@ function fixtureBackup() {
   return dumpPath;
 }
 
-test('backup utility applies a restrictive umask before creating the dump', () => {
+test('backup utility applies restrictive permissions and owns checksum files before writing', () => {
   const source = fs.readFileSync(backupScript, 'utf8');
   assert.match(source, /process\.umask\(0o077\)/);
+  assert.match(source, /fs\.openSync\(checksumPath, 'wx', 0o600\)/);
+  assert.ok(source.indexOf('checksumOwned = true') < source.indexOf('fs.writeFileSync(checksumFd'));
 });
 
 test('backup utility maps the external URL to individual libpq connection parameters', () => {
@@ -209,6 +211,8 @@ test('restore utility preflight checks non-system schemas for tables, views, seq
   assert.match(source, /pg_depend/);
   assert.match(source, /'pg_catalog', 'information_schema', 'pg_toast'/);
   assert.match(source, /relkind IN \('r', 'p', 'v', 'm', 'f', 'S'\)/);
+  assert.match(source, /pg!_temp!_%' ESCAPE '!'/);
+  assert.match(source, /pg_toast!_temp!_%' ESCAPE '!'/);
 });
 
 test('restore utility maps a local URL to individual libpq connection parameters', () => {
@@ -340,6 +344,17 @@ test('restore utility refuses a local database without test in its name', () => 
   const result = execute(restoreScript, [dumpPath], env);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /musi zawierać słowo/);
+});
+
+test('restore utility rejects a database name that could override the checked target', () => {
+  const dumpPath = fixtureBackup();
+  const env = {
+    ...process.env,
+    RESTORE_DATABASE_URL: 'postgresql://test:test@127.0.0.1:5433/glos_restore_test%3Fhost%3Dremote.example',
+  };
+  const result = execute(restoreScript, [dumpPath], env);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /prostym identyfikatorem PostgreSQL/);
 });
 
 test('restore utility refuses a backup with an invalid SHA-256 checksum', () => {

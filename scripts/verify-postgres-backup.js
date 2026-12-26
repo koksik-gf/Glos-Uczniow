@@ -35,21 +35,21 @@ const PREFLIGHT_SQL = [
   '  (SELECT COUNT(*) FROM pg_class c',
   '   JOIN pg_namespace n ON n.oid = c.relnamespace',
   "   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')",
-  "     AND n.nspname NOT LIKE 'pg_temp_%'",
-  "     AND n.nspname NOT LIKE 'pg_toast_temp_%'",
+  "     AND n.nspname NOT LIKE 'pg!_temp!_%' ESCAPE '!'",
+  "     AND n.nspname NOT LIKE 'pg_toast!_temp!_%' ESCAPE '!'",
   "     AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')",
   "     AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'))",
   '  + (SELECT COUNT(*) FROM pg_proc p',
   '     JOIN pg_namespace n ON n.oid = p.pronamespace',
   "     WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')",
-  "       AND n.nspname NOT LIKE 'pg_temp_%'",
-  "       AND n.nspname NOT LIKE 'pg_toast_temp_%'",
+  "       AND n.nspname NOT LIKE 'pg!_temp!_%' ESCAPE '!'",
+  "       AND n.nspname NOT LIKE 'pg_toast!_temp!_%' ESCAPE '!'",
   "       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))",
   '  + (SELECT COUNT(*) FROM pg_type t',
   '     JOIN pg_namespace n ON n.oid = t.typnamespace',
   "     WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')",
-  "       AND n.nspname NOT LIKE 'pg_temp_%'",
-  "       AND n.nspname NOT LIKE 'pg_toast_temp_%'",
+  "       AND n.nspname NOT LIKE 'pg!_temp!_%' ESCAPE '!'",
+  "       AND n.nspname NOT LIKE 'pg_toast!_temp!_%' ESCAPE '!'",
   "       AND t.typtype IN ('c', 'd', 'e', 'r', 'm')",
   "       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e'))",
   ') AS total;',
@@ -111,6 +111,10 @@ async function main() {
   if (!['postgres:', 'postgresql:'].includes(target.protocol)) {
     fail('RESTORE_DATABASE_URL musi wskazywać na PostgreSQL.');
   }
+  // Reject libpq query overrides so preflight and restore cannot resolve different targets.
+  if (target.search || target.hash) {
+    fail('ODMOWA: RESTORE_DATABASE_URL nie może zawierać parametrów ani fragmentu.');
+  }
 
   const hostname = target.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const localHosts = new Set(['localhost', '127.0.0.1', '::1']);
@@ -118,7 +122,15 @@ async function main() {
     fail('ODMOWA: odtwarzanie testowe jest dozwolone wyłącznie na localhost / 127.0.0.1 / ::1.');
   }
 
-  const databaseName = decodeURIComponent(target.pathname.replace(/^\/+/, ''));
+  let databaseName;
+  try {
+    databaseName = decodeURIComponent(target.pathname.replace(/^\/+/, ''));
+  } catch {
+    fail('ODMOWA: nazwa lokalnej bazy docelowej jest nieprawidłowa.');
+  }
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_-]{0,62}$/.test(databaseName)) {
+    fail('ODMOWA: nazwa lokalnej bazy docelowej musi być prostym identyfikatorem PostgreSQL.');
+  }
   if (!/test/i.test(databaseName)) {
     fail('ODMOWA: nazwa lokalnej bazy docelowej musi zawierać słowo „test”.');
   }

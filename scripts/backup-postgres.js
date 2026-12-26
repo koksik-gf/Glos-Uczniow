@@ -158,12 +158,15 @@ async function main() {
     }
 
     const digest = await sha256File(backupPath);
-    fs.writeFileSync(checksumPath, digest + '  ' + path.basename(backupPath) + '\n', {
-      encoding: 'utf8',
-      mode: 0o600,
-      flag: 'wx',
-    });
+    // Acquire the sidecar exclusively before recording ownership. If writing fails
+    // after creation, cleanup can still remove only this invocation's partial file.
+    const checksumFd = fs.openSync(checksumPath, 'wx', 0o600);
     checksumOwned = true;
+    try {
+      fs.writeFileSync(checksumFd, digest + '  ' + path.basename(backupPath) + '\n', 'utf8');
+    } finally {
+      fs.closeSync(checksumFd);
+    }
 
     try {
       fs.chmodSync(backupPath, 0o600);
