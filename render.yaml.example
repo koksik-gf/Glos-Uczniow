@@ -1,19 +1,21 @@
+# PRZYKŁAD — nie wdrażaj bez sprawdzenia kosztów i wartości DATABASE_URL.
+# Ten Blueprint tworzy nową usługę web; nie jest automatyczną modyfikacją istniejącej usługi.
+# Bazę PostgreSQL utwórz oddzielnie w Render Dashboard, a następnie wprowadź Internal Database URL
+# jako DATABASE_URL w formularzu Blueprint lub w ustawieniach Environment usługi.
 services:
   - type: web
     name: glos-uczniow-slo7
-    runtime: node
-    plan: starter
-    buildCommand: npm install
-    startCommand: npm start
+    runtime: docker
+    region: frankfurt
+    plan: free
     healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DB_PATH
-        value: /var/data/glos.sqlite
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_POOL_MAX
+        value: "5"
       - key: APP_SECRET
         generateValue: true
-    disk:
-      name: glos-uczniow-data
-      mountPath: /var/data
-      sizeGB: 1

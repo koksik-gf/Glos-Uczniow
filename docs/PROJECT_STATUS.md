@@ -13,7 +13,8 @@ Główna usługa uczniowska to zawsze Render Service ID `srv-dbrj47t6e07s73bsl96
 | **PRODUCTION — usługa dla uczniów** | `srv-dbrj47t6e07s73bsl96g` | `https://xn--gos-uczniw-obb35g.pl/`; techniczny URL `https://glos-uczniow-staging.onrender.com`; branch `feat/manual-pin-recovery` | `LIVE`; auto-deploy OFF; paid plan `0.5c-512mb`; Frankfurt; health path `/api/health` |
 | Legacy/demo STAGING | `srv-dbdn91mq1p3s739708u0` | `https://glos-uczniow-slo7-demo.onrender.com`; branch `main` | Stara usługa testowa Free + SQLite; nie jest odbiorem migracji PostgreSQL |
 | Preview PR #23 | `srv-dcjd2v8u01pc73c26ck0` | `https://glos-uczniow-pr23-preview.onrender.com`; branch `integrate/council-permissions-pin-recovery-2026-12-19` | `LIVE`; Free + SQLite; wyłącznie testy syntetyczne/UI; nie jest trwałym STAGING |
-| Jedyna instancja Render PostgreSQL | `dpg-dbrj0mtbedkc73dopnk0-a` | DB `glos_uczniow`; Frankfurt; PostgreSQL 16 | `available`; plan `0.1c-256mb`; dysk 1 GB; traktowana jako PRODUKCJA |
+| Jedyna trwała instancja Render PostgreSQL | `dpg-dbrj0mtbedkc73dopnk0-a` | DB `glos_uczniow`; Frankfurt; PostgreSQL 16 | `available`; plan `0.1c-256mb`; dysk 1 GB; traktowana jako PRODUKCJA |
+| Tymczasowa testowa baza PR #7 (historyczny wpis z `docs/ENVIRONMENTS.md`) | `dpg-dcjsv3dbedkc738pgnvg-a` | DB `glos_uczniow_pr7_staging_test`; Frankfurt; PostgreSQL 16 | Plan Free; bez backupów; wygasa `2027-01-19`; wyłącznie dane syntetyczne; mapowanie `DATABASE_URL` niezweryfikowane w bieżącym odbiorze PR #33 |
 
 **Twarda zasada:** nie podłączać legacy/demo STAGING ani preview PR #23 do jedynej bazy PostgreSQL. Nie wykonywać migracji, resetu ani testów destrukcyjnych na bazie produkcyjnej. Nie kopiować prawdziwych danych uczniów do preview lub STAGING.
 

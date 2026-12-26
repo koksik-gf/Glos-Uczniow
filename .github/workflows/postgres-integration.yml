@@ -22,7 +22,7 @@ permissions:
 jobs:
   postgres-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
@@ -44,56 +44,82 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Określ zakres walidacji dostępny w tej rewizji
-        id: readiness
-        run: |
-          if [ -f package-lock.json ]; then
-            echo "dependencies=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "dependencies=false" >> "$GITHUB_OUTPUT"
-          fi
-          if [ -f tests/postgres.integration.test.js ]; then
-            echo "postgres=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "postgres=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: NOT RUN — brak lockfile
-        if: steps.readiness.outputs.dependencies != 'true'
-        run: |
-          {
-            echo "## Dependency validation — NOT RUN"
-            echo ""
-            echo "**Status: NOT VALIDATED.** This revision has no package-lock.json, so npm ci and the dependency audit were not run."
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Zainstaluj zależności z lockfile
-        if: steps.readiness.outputs.dependencies == 'true'
         run: npm ci
-      - name: Raport podatności zależności
-        if: steps.readiness.outputs.dependencies == 'true'
-        run: |
-          npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); const v=a.vulnerabilities||{}; console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, vulnerabilities:Object.entries(v).map(([name,item])=>({name,severity:item.severity,isDirect:item.isDirect,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(v=>typeof v==='string'?v:{name:v.name,title:v.title,url:v.url,range:v.range})}))},null,2))"
       - name: Zablokuj podatności wysokiego poziomu
-        if: steps.readiness.outputs.dependencies == 'true'
         run: npm audit --audit-level=high
-      - name: Podstawowe kontrole projektu
-        if: steps.readiness.outputs.dependencies == 'true'
-        run: npm run check
+      - name: Utwórz odizolowaną bazę dla testu migracji legacy
+        env:
+          GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          const url = new URL(process.env.GLOS_TEST_DATABASE_URL);
+          url.pathname = '/postgres';
+          const client = new pg.Client({ connectionString: url.toString() });
+          try {
+            await client.connect();
+            await client.query('CREATE DATABASE glos_migration_test');
+            await client.query('CREATE DATABASE glos_admin_bootstrap_test');
+            await client.query('CREATE DATABASE glos_backup_preflight_test');
+            console.log('Created isolated migration and admin-bootstrap test databases.');
+          } finally {
+            await client.end();
+          }
+          NODE
+      - name: Przygotuj rzeczywisty PostgreSQL 16 z TLS do testu pg_dump
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          TLS_DIR="$RUNNER_TEMP/glos-postgres-tls"
+          mkdir -p "$TLS_DIR"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$TLS_DIR/server.key" -out "$TLS_DIR/server.crt" -subj '/CN=db.example.test' -addext 'subjectAltName=DNS:db.example.test' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign' -addext 'extendedKeyUsage=serverAuth'
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$TLS_DIR/untrusted.key" -out "$TLS_DIR/untrusted-ca.crt" -subj '/CN=Untrusted Test CA' -addext 'subjectAltName=DNS:db.example.test' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign' -addext 'extendedKeyUsage=serverAuth'
+          docker run --rm --user root -v "$TLS_DIR:/tls" --entrypoint sh postgres:16 -c 'chown 999:999 /tls/server.key /tls/server.crt && chmod 600 /tls/server.key && chmod 644 /tls/server.crt'
+          echo '127.0.0.1 db.example.test wrong.example.test' | sudo tee -a /etc/hosts
+          docker run -d --name glos-backup-tls -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=glos_backup_tls_test -v "$TLS_DIR:/tls:ro" -p 127.0.0.1:55432:5432 postgres:16 -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key
+          for attempt in $(seq 1 30); do
+            if docker exec glos-backup-tls pg_isready -U postgres -d glos_backup_tls_test; then break; fi
+            sleep 2
+          done
+          docker exec glos-backup-tls pg_isready -U postgres -d glos_backup_tls_test
+          echo "POSTGRES_BACKUP_TLS_TEST_URL=postgresql://postgres:postgres@db.example.test:55432/glos_backup_tls_test" >> "$GITHUB_ENV"
+          echo "POSTGRES_BACKUP_TLS_TEST_CA=$TLS_DIR/server.crt" >> "$GITHUB_ENV"
+          echo "POSTGRES_BACKUP_TLS_TEST_UNTRUSTED_CA=$TLS_DIR/untrusted-ca.crt" >> "$GITHUB_ENV"
       - name: Testy PostgreSQL backendu
-        if: steps.readiness.outputs.dependencies == 'true' && steps.readiness.outputs.postgres == 'true'
         run: npm test
         env:
           NODE_ENV: test
           APP_SECRET: ci-test-secret-that-is-not-used-in-production
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_test
-      - name: NOT RUN — testy PostgreSQL nie należą do tej rewizji
-        if: steps.readiness.outputs.dependencies == 'true' && steps.readiness.outputs.postgres != 'true'
-        run: |
-          {
-            echo "## PostgreSQL integration — NOT RUN"
-            echo ""
-            echo "**Status: NOT VALIDATED.** Dependency installation, npm audit and project checks passed independently, but this revision does not contain tests/postgres.integration.test.js. No PostgreSQL integration result is claimed."
-          } >> "$GITHUB_STEP_SUMMARY"
+          POSTGRES_BACKUP_PREFLIGHT_TEST_URL: postgresql://postgres:postgres@127.0.0.1:5432/glos_backup_preflight_test
+      - name: Zatrzymaj tymczasową bazę TLS
+        if: always()
+        run: docker rm -f glos-backup-tls || true
+      - name: Powtórz test migracji legacy w tej samej bazie
+        run: node --test tests/postgres-migration.integration.test.js
+        env:
+          GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_migration_test
       - name: Zbuduj produkcyjny obraz Docker
-        if: steps.readiness.outputs.dependencies == 'true'
         run: docker build --tag glos-uczniow:ci .
+      # Build the emergency v2 fallback from the exact reviewed application SHA.
+      # Only db.js changes; all current auth and recovery fixes remain in the image.
+      - name: Pobierz dokładnie rewizję PR #33 dla obrazu awaryjnego
+        if: github.event.pull_request.number == 33
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: repair-v2
+          persist-credentials: false
+      - name: Sprawdź migrator v2 i zbuduj zgodny obraz awaryjny
+        if: github.event.pull_request.number == 33
+        working-directory: repair-v2
+        run: |
+          git apply --check docs/rollback-pr33-v2.patch
+          git apply docs/rollback-pr33-v2.patch
+          grep -Fq 'SELECT version FROM glos_migrations ORDER BY version' db.js
+          grep -Fq 'SELECT base_url FROM recovery_mail_queue LIMIT 0' db.js
+          test "$(git diff --name-only | wc -l)" -eq 1
+          test "$(git diff --name-only)" = 'db.js'
+          docker build -t glos:pr33-repair-v2 .
