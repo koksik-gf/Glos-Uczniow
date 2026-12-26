@@ -12,10 +12,10 @@
 ## Render — zasady bieżących środowisk
 1. Nie twórz kolejnej płatnej bazy STAGING. Decyzją właściciela główną i trwałą bazą projektu pozostaje istniejący PostgreSQL `dpg-dbrj0mtbedkc73dopnk0-a`.
 2. Do testów PR #7 używaj wyłącznie usługi `srv-dcjtboeq1p3s738aio1g` i bazy `dpg-dcjsv3dbedkc738pgnvg-a`. Nie kopiuj tam danych produkcyjnych ani danych uczniów.
-3. Wartości `DATABASE_URL` nie odczytuj do logów, komentarzy ani czatu. Właściciel potwierdził cel testowego połączenia; w razie zmiany konfiguracji sprawdź nazwę klucza i cel w Render Dashboard bez ujawniania sekretu.
-4. Dla usługi aplikacji korzystającej z PostgreSQL ustaw `DATABASE_URL` jako sekret. Preferuj Internal Database URL, jeśli usługa i baza są w tym samym workspace i regionie.
-5. Pozostaw `DATABASE_SSL` nieustawione lub `false` dla połączenia wewnętrznego. Dla połączenia zewnętrznego wymagaj TLS; nie osłabiaj weryfikacji certyfikatu bez uzasadnienia.
-6. Ustaw `DB_POOL_MAX=5` jako konserwatywny limit połączeń oraz health check `/api/health`.
+3. Skrypt `npm run seed-test-student` przy połączeniu PostgreSQL wymaga dokładnej nazwy bazy `glos_uczniow_pr7_staging_test`, `NODE_ENV=test` i jawnego `GLOS_TEST_DATABASE_HOST) zgodnego z hostem z `DATABASE_URL`. Brak lub niezgodność któregokolwiek warunku powoduje odmowę przed `db.init()`. W odczycie Render z 26.12.2026 zmienna `GLOS_TEST_DATABASE_HOST` nie była skonfigurowana; nie używaj tego skryptu na PostgreSQL, dopóki właściciel nie ustawi jej po weryfikacji hosta w Dashboard.
+4. Wartości `DATABASE_URL` nie odczytuj do logów, komentarzy ani czatu. W razie zmiany konfiguracji sprawdź nazwę klucza i cel w Render Dashboard bez ujawniania sekretu.
+5. Dla usługi aplikacji korzystającej z PostgreSQL ustaw `DATABASE_URL` jako sekret. Preferuj Internal Database URL, jeśli usługa i baza są w tym samym workspace i regionie.
+6. Ustaw `DB_POOL_MAX=5) jako konserwatywny limit połączeń oraz health check `/api/health`.
 7. Przed utworzeniem jakiejkolwiek nowej bazy sprawdź plan, retencję, backupy, koszt i uzyskaj osobną akceptację właściciela. Plan Free nie jest odpowiedni jako trwały magazyn danych szkolnych.
 
 ## Pierwszy administrator — zgodnie z aktualnym kodem
@@ -29,9 +29,10 @@ Serwer tworzy konto tylko wtedy, gdy baza nie zawiera administratora. Hasło jes
 Jednorazowa aktualizacja istniejącego konta administratora wymaga osobnego, unikalnego `ADMIN_CREDENTIALS_RESET_ID` oraz właściwych danych bootstrapu. Nie ustawiaj ani nie zmieniaj tych zmiennych na produkcji bez zaplanowanej operacji i potwierdzenia właściciela.
 
 ## Lokalne testy
-- Bez `DATABASE_URL` adapter używa lokalnego SQLite.
+- Bez `DATABASE_URL) adapter używa lokalnego SQLite.
 - Test integracyjny PostgreSQL uruchamia GitHub Actions z tymczasowym PostgreSQL 16.
 - W CI wymagane są: transakcja/rollback, login, role, ankieta, jednokrotne głosowanie, limit miejsc przy równoczesnych zapisach, opinia i kontrola ekspozycji komentarza prywatnego.
+- Testy guardu sprawdzają exact database name, host allowlist, jawny tryb `NODE_ENV=test), produkcję, zły host i błędne URL-e.
 
 ## Kopie i odzyskiwanie
 Przed dopuszczeniem prawdziwych danych uczniów:
