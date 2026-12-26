@@ -1,18 +1,18 @@
-> **Aktualny stan projektu i środowisk (20.12.2026):** źródłem prawdy o tym, co jest wdrożone, przetestowane i gotowe do odbioru, jest [kanoniczny rejestr projektu](docs/PROJECT_STATUS.md). Ten README zawiera opis funkcji i instrukcje techniczne; nie traktuj go jako samodzielnego potwierdzenia gotowości produkcyjnej. Zasady środowisk i wdrożeń znajdują się w [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md) i [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+> **Aktualny stan projektu i środowisk (19.12.2026):** źródłem prawdy o tym, co jest wdrożone, przetestowane i gotowe do odbioru, jest [kanoniczny rejestr projektu](docs/PROJECT_STATUS.md). Ten README zawiera starszy opis wersji 1.3 i instrukcje historycznej konfiguracji SQLite; nie traktuj go jako opisu obecnej architektury produkcyjnej ani procedury migracji PostgreSQL. Zasady środowisk i wdrożeń znajdują się w [docs/ENVIRONMENTS.md](docs/ENVIRONMENTS.md) i [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 # Głos Uczniów SLO7 — wersja webowa 1.3.0
 
-**To instalowalna aplikacja internetowa PWA, a nie natywny program ze sklepu.** Uczeń otwiera jeden adres w przeglądarce na telefonie, tablecie lub komputerze. Na obsługiwanych urządzeniach może dodać ją do ekranu początkowego i uruchamiać w trybie aplikacji; nie potrzeba pliku APK ani instalacji ze sklepu. Widok dostosowuje się do szerokości ekranu.
+**To jest strona internetowa, nie program do pobrania.** Uczeń otwiera jeden adres w przeglądarce na telefonie, tablecie lub komputerze. Nie ma pliku instalacyjnego, sklepu z aplikacjami ani konieczności instalowania czegokolwiek. Widok dostosowuje się do szerokości ekranu.
 
 ## Co jest w paczce
 
 - responsywny interfejs ucznia i administratora na bazie prototypu Beta v7.5.1;
-- serwer Node.js/Express; PostgreSQL w produkcji oraz lokalne SQLite wyłącznie do developmentu;
-- logowanie administratora adresem e-mail i hasłem (bez dodatkowego etapu TOTP) oraz logowanie ucznia osobistym kodem **lub e-mailem przypisanym podczas aktywacji**, zawsze z tym samym PIN-em; oba identyfikatory prowadzą do jednego konta; w przypadku współdzielonego e-maila uczeń korzysta z indywidualnego kodu; sesje `HttpOnly`, ograniczenie prób logowania i oddzielne uprawnienia ról;
+- serwer Node.js/Express i baza danych SQLite zapisywana na trwałym dysku;
+- logowanie osobistym kodem i PIN-em, sesje `HttpOnly`, ograniczenie prób logowania oraz uprawnienia oddzielające ucznia i administratora;
 - rejestrację/aktywację ucznia po kodzie wydanym przez szkołę: własny PIN i własny e-mail odzyskiwania; kod można wykorzystać do aktywacji tylko raz;
 - opcję „Pamiętaj mnie na tym urządzeniu”: sesja do 30 dni na zaufanym urządzeniu; bez zaznaczenia sesja wygasa najpóźniej po 12 godzinach i jest przechowywana jako sesja przeglądarki;
-- odzyskiwanie dostępu przez e-mail: administrator ustawia nowe hasło, uczeń resetuje PIN jednorazowym linkiem (30 minut); dla ucznia wystarczy e-mail przypisany podczas aktywacji (przy współdzielonym adresie reset jest blokowany), dostępne jest też przypomnienie kodu po dopasowaniu imienia, nazwiska, klasy i e-maila;
-- konfigurator konta administratora korzystający z e-maila i hasła (12–128 znaków); wewnętrzny identyfikator techniczny generuje się automatycznie;
+- odzyskiwanie dostępu przez e-mail: reset PIN-u jednorazowym linkiem (30 minut) oraz przypomnienie kodu ucznia po dopasowaniu imienia, nazwiska, klasy i e-maila;
+- konfigurator kodu administratora (generuje losowy kod, gdy zostawisz pole puste) i e-mail odzyskiwania dla administratora;
 - tworzenie uczniowi kodu rejestracyjnego w panelu administratora; uczniowie ustawiają PIN podczas rejestracji, więc PIN nie jest przekazywany przez administratora;
 - konto testowe „Uczeń Testowy” z klasy 3B tworzone osobnym poleceniem i gotowe do pierwszej rejestracji;
 - ankiety; jeden moduł „Wydarzenia” łączący listę wydarzeń, zapisy, limity miejsc, listy uczestników i powiązane opinie; formularze informacji zwrotnej, pomysły i ich statusy, Tablica wpływu, punkty, ranking klas i dziennik zmian;
@@ -31,16 +31,16 @@ macOS/Linux:
 
 ```bash
 cp .env.example .env
-npm ci
+npm install
 npm run setup-admin
 npm start
 ```
 
-Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi o nazwę, adres e-mail i unikalne hasło (12–128 znaków). Administrator loguje się później właśnie adresem e-mail i hasłem; wewnętrzny identyfikator techniczny jest generowany automatycznie i nie trzeba go zapamiętywać. Jeśli konto administratora już istnieje, skrypt niczego nie zmienia. Aby zmienić dane logowania, użyj `npm run set-admin-credentials`. Konto administratora nie jest dodawane automatycznie.
+Otwórz `http://localhost:3000`. Konfigurator pierwszego administratora poprosi o nazwę, kod (możesz nacisnąć Enter, aby wygenerować go automatycznie), e-mail odzyskiwania i PIN. Możesz użyć kodu/PIN-u przekazanego administratorowi w osobnej wiadomości lub samodzielnie wygenerować nowe dane. Zapisz kod i PIN w bezpiecznym miejscu; nie wpisuj ich do kodu strony. Jeśli konto administratora już istnieje, skrypt niczego nie zmienia. Aby uzupełnić jego e-mail odzyskiwania, użyj `npm run set-admin-email`. Konto administratora nie jest dodawane automatycznie.
 
-### Aktualizacja lokalnej bazy SQLite (development)
+### Aktualizacja z wersji 1.2 bez utraty danych
 
-Ten opis dotyczy wyłącznie lokalnego środowiska developerskiego, które nadal może używać SQLite. Stara usługa demo zawierała wyłącznie wpisy testowe/demo i nigdy nie była źródłem prawdziwych danych uczniów (potwierdzenie właściciela projektu z 26.11.2026, opisane w `docs/POSTGRES_BACKUP_RUNBOOK.md`). Nie należy importować jej testowych rekordów do szkolnej bazy. Bieżący staging korzysta z PostgreSQL 16; nowa instalacja produkcyjna nadal wymaga oddzielnej zgody, backupu, testu odtworzenia i odbioru szkoły.
+Zatrzymaj stary serwer i zrób kopię zapasową. W nowym folderze wersji 1.3 zachowaj własny `.env` i przenieś starą bazę `data/glos.sqlite` do folderu `data/` nowego projektu (zachowaj tę samą wartość `DB_PATH`). Przy pierwszym uruchomieniu baza wykona migrację do nowych kolumn. Nie kasuj ani nie nadpisuj jedynej kopii starej bazy. Konta uczniów ze starszej wersji będą wymagały jednorazowej rejestracji, żeby ustawić własny PIN i e-mail; istniejące konto administratora pozostaje bez zmian.
 
 Aby sprawdzić składnię projektu przed uruchomieniem:
 
@@ -58,33 +58,30 @@ npm run seed-test-student
 
 Skrypt zapyta o kod rejestracyjny. Wpisz kod przekazany przez administratora (możesz pozostawić puste pole, aby wygenerować nowy). Następnie podaj e-mail ucznia testowego lub naciśnij Enter, aby podał go sam podczas rejestracji. Skrypt utworzy konto `Uczeń Testowy` w klasie `3B`, wyświetli kod rejestracyjny i nie wygeneruje znanego PIN-u startowego. Uczeń testowy otwiera stronę, wybiera **Zarejestruj się**, wpisuje przydzielony kod, tworzy PIN i podaje swój e-mail dwukrotnie.
 
-Kod rejestracji należy przekazać konkretnemu uczniowi bezpiecznym, prywatnym kanałem. Jeśli kod zostanie utracony przed pierwszą rejestracją, pomóc może administrator (konto nie ma jeszcze przypisanego e-maila do odzyskiwania). Skrypt nie dodaje konta na produkcji, dopóki administrator świadomie go nie uruchomi.
+Kod rejestracji trzeba przekazać Natalii prywatnie. Jeśli kod zostanie utracony przed pierwszą rejestracją, pomóc może administrator (konto nie ma jeszcze przypisanego e-maila do odzyskiwania). Skrypt nie dodaje konta na produkcji, dopóki administrator świadomie go nie uruchomi.
 
-## 2. Odzyskiwanie dostępu i logowanie administratora
+## 2. Konfiguracja poczty do odzyskiwania dostępu
 
-W środowisku Render Free poczta odzyskiwania korzysta z Brevo HTTPS API, a nie ze standardowych portów SMTP. W Render → Environment usługi ustaw:
+Odzyskiwanie przez e-mail wymaga działającej skrzynki SMTP, do której szkoła ma prawo wysyłać wiadomości. W konfiguracji hostingu ustaw:
 
-- `RECOVERY_EMAIL_PROVIDER=brevo`;
-- `BREVO_API_KEY` — klucz API jako sekret;
-- `MAIL_FROM_EMAIL` — zweryfikowany adres nadawcy w Brevo;
-- `MAIL_FROM_NAME=Głos Uczniów SLO7`;
-- `APP_BASE_URL` — kanoniczny adres strony HTTPS, bez ścieżki.
+- `SMTP_HOST` — adres serwera SMTP dostawcy poczty;
+- `SMTP_PORT` — najczęściej `587` (STARTTLS) lub `465` (TLS);
+- `SMTP_SECURE` — `false` dla portu 587, `true` dla portu 465;
+- `SMTP_USER` i `SMTP_PASS` — dane skrzynki lub dedykowanego konta wysyłkowego;
+- `MAIL_FROM` — adres nadawcy, np. `Głos Uczniów SLO7 <no-reply@domena-szkoly.pl>`;
+- `APP_BASE_URL` — kanoniczny adres strony HTTPS po wdrożeniu; jeśli nie jest podany, link resetujący korzysta z adresu witryny, z której wysłano żądanie.
 
-Konto Brevo i nadawcę powinna kontrolować szkoła lub osoba przez nią upoważniona. Nie zapisuj klucza API w repozytorium ani nie udostępniaj go w czacie. Link resetu jest jednorazowy, wygasa po 30 minutach, a token przechowywany jest w kolejce w postaci zaszyfrowanej. Administrator ustawia z jego pomocą nowe hasło, a uczeń nowy PIN.
+Dopóki SMTP nie jest skonfigurowane, ekran logowania nadal działa, ale formularze odzyskiwania poinformują, że funkcja nie jest gotowa. Nie umieszczaj haseł SMTP w repozytorium — przechowuj je wyłącznie w zmiennych środowiskowych hostingu.
 
-**Logowanie administratora w aktualnej gałęzi rozwojowej:** adres e-mail + hasło, bez obowiązkowego etapu TOTP, aplikacji uwierzytelniającej i kodów awaryjnych. Zalecane hasło ma co najmniej 12 znaków. Po 5 błędnych próbach konto jest blokowane na 15 minut. Sesja administratora wygasa maksymalnie po 12 godzinach; „Pamiętaj mnie” nie wydłuża sesji administratora.
+Opcja „Pamiętaj mnie” jest przeznaczona wyłącznie dla prywatnego urządzenia. Na komputerach szkolnych lub współdzielonych pozostaw ją odznaczoną.
 
-Rezygnacja z MFA oznacza słabszą ochronę niż logowanie dwuskładnikowe. Należy używać długiego, unikalnego hasła i uzyskać akceptację osoby odpowiedzialnej za bezpieczeństwo po stronie szkoły.
+Reset PIN-u nie wysyła sekretu wprost: e-mail zawiera jednorazowy link ważny 30 minut. Po wykorzystaniu linku poprzednie sesje użytkownika są unieważniane. Przypomnienie kodu ucznia działa tylko dla zgodnych danych i zapisuje odpowiedź ogólną, aby nie ujawniać, czy konto istnieje. W panelu administratora można uzupełnić e-mail dla starszych kont. Po migracji ze starszej wersji konta uczniów bez `registration_completed_at` muszą przejść jednorazową aktywację, aby ustawić własny PIN i e-mail.
 
-Szczegóły Brevo, odzyskiwania dostępu, aktualnego logowania i granicy wdrożenia: [docs/RECOVERY_AND_ADMIN_LOGIN.md](docs/RECOVERY_AND_ADMIN_LOGIN.md). Dawna instrukcja TOTP została zachowana wyłącznie jako dokument archiwalny: [docs/RECOVERY_AND_ADMIN_MFA.md](docs/RECOVERY_AND_ADMIN_MFA.md).
+## 3. Publiczny serwer
 
-**Stan stagingu sprawdzony 29.11.2026:** log startowy nadal pokazuje `[recovery.mail] configured: no`. Odzyskiwanie przez e-mail jest więc obecnie wyłączone. Upoważniona osoba musi ustawić wymagane zmienne w Render i wykonać rzeczywisty test skrzynki kontrolnej; sama konfiguracja Brevo nie dowodzi dostarczenia wiadomości. Funkcję uznajemy za działającą dopiero po wysłaniu wiadomości testowej i sprawdzeniu jednorazowego resetu hasła administratora oraz PIN-u ucznia.
+Do działania dla całej szkoły potrzebny jest hosting, który uruchamia serwer Node.js i **zachowuje bazę między restartami i wdrożeniami**. Nie publikuj tej wersji jako samej statycznej strony — formularze i konta potrzebują działającego backendu.
 
-  ## 3. Publiczny serwer
-
-Do działania dla całej szkoły potrzebny jest hosting uruchamiający backend Node.js oraz zarządzana baza PostgreSQL. SQLite służy już tylko do lokalnego developmentu. Nie publikuj tej wersji jako samej statycznej strony — formularze i konta potrzebują działającego backendu.
-
-Plik `render.yaml.example` jest wyłącznie przykładem dla nowej usługi web. Nie tworzy bazy danych i nie modyfikuje automatycznie istniejącej usługi. Najpierw utwórz PostgreSQL w Render Dashboard, a następnie ustaw jego **Internal Database URL** jako sekret `DATABASE_URL` w usłudze. Aplikacja w trybie produkcyjnym odmówi uruchomienia bez prawidłowego połączenia PostgreSQL. Wybór planu PostgreSQL może wiązać się z opłatą — przed utworzeniem zasobu potwierdź cenę i zgodę opiekuna. Przed wdrożeniem sprawdź aktualne warunki hostingu:
+Plik `render.yaml.example` jest przykładową konfiguracją dla Render, skonfigurowaną z trwałym dyskiem pod `/var/data`. Zmieniliśmy nazwę na `.example`, by przypadkowe wdrożenie nie utworzyło usługi ani kosztów. W tej konfiguracji usługa z trwałym dyskiem wymaga płatnego planu; zwykły dysk efemeryczny nie zachowa pliku SQLite po restarcie. Przed wdrożeniem sprawdź aktualne warunki hostingu:
 
 - [Render: trwałe dyski](https://render.com/docs/disks)
 - [Render: uruchamianie aplikacji webowych](https://render.com/docs/web-services)
@@ -93,31 +90,26 @@ Plik `render.yaml.example` jest wyłącznie przykładem dla nowej usługi web. N
 ### Dane pierwszego administratora na Renderze
 
 W Render → Environment ustaw:
-- `BOOTSTRAP_ADMIN_PASSWORD` — unikalne hasło administratora (12–128 znaków);
-- `BOOTSTRAP_ADMIN_EMAIL` — adres e-mail administratora używany do logowania i odzyskiwania dostępu;
+- `BOOTSTRAP_ADMIN_CODE` — własny kod logowania (6–48 znaków: A–Z, cyfry, myślniki);
+- `BOOTSTRAP_ADMIN_PIN` — własny PIN składający się z 6–12 cyfr;
+- `BOOTSTRAP_ADMIN_EMAIL` — adres e-mail do odzyskiwania dostępu;
 - `BOOTSTRAP_ADMIN_NAME` — opcjonalnie `Administrator SLO7`.
 
-Aplikacja automatycznie wygeneruje wewnętrzny identyfikator administratora, zahashuje hasło przez bcrypt i zapisze w bazie wyłącznie hash. Ta konfiguracja tworzy konto tylko wtedy, gdy baza nie zawiera administratora; nie zmienia istniejącego konta. Nie wpisuj tych wartości do repozytorium ani do logów. Zgodność ze starszymi wdrożeniami zachowuje `BOOTSTRAP_ADMIN_PIN` i `BOOTSTRAP_ADMIN_PIN_HASH`, ale nie są one zalecanym sposobem tworzenia nowego konta.
+Aplikacja automatycznie zaszyfruje PIN bcrypt i zapisze w bazie wyłącznie hash. Nie trzeba samodzielnie generować `BOOTSTRAP_ADMIN_PIN_HASH`. Ta konfiguracja tworzy konto tylko wtedy, gdy baza nie zawiera administratora; nie zmienia istniejącego konta. Nie wpisuj tych wartości do repozytorium ani do logów.
 
-**Jednorazowa aktualizacja istniejącego administratora** (np. przejście ze starego PIN-u na hasło):
-- Ustaw docelowe wartości `BOOTSTRAP_ADMIN_PASSWORD` i `BOOTSTRAP_ADMIN_EMAIL` w środowisku usługi.
-- Dodaj `ADMIN_CREDENTIALS_RESET_ID` z nową, unikalną wartością (np. `admin-reset-2026-11-13-01`) i wykonaj wdrożenie.
-- Przy starcie aplikacja zastosuje e-mail i hasło tylko wtedy, gdy istnieje dokładnie jedno konto administratora. Zresetuje licznik błędnych prób, wyczyści blokadę i unieważni stare sesje. Nie zmieni wydarzeń, ankiet, pomysłów ani kont uczniów.
-- Identyfikator operacji zapisuje się w bazie, więc ponowne uruchomienie z tym samym ID nie powtórzy resetu. Każda kolejna świadoma zmiana wymaga nowego ID. Po potwierdzeniu logowania usuń z ustawień hostingu `BOOTSTRAP_ADMIN_PASSWORD`; nie przechowuj go tam dłużej, niż jest to potrzebne.
-
-**Uwaga dotycząca przełączenia:** nie ustawiaj `DATABASE_URL` w aktywnej usłudze przed utworzeniem i sprawdzeniem nowej bazy oraz przygotowaniem testowego wdrożenia. Ustawienie produkcyjnego `NODE_ENV` bez PostgreSQL zatrzyma start aplikacji — to celowe zabezpieczenie przed cichym zapisem do efemerycznego SQLite.
+**Uwaga dotycząca aktualnej usługi:** przed usunięciem `BOOTSTRAP_ADMIN_PIN` sprawdź, czy baza ma trwałe miejsce zapisu. Bez trwałego dysku plik SQLite może zniknąć przy ponownym wdrożeniu, a konto będzie musiało zostać utworzone ponownie z konfiguracji.
 
 ### Kroki wdrożenia na Render
 
-1. W Render Dashboard utwórz nową instancję PostgreSQL w tym samym workspace i regionie co usługa aplikacji (obecnie Frankfurt). Nie twórz jej bez sprawdzenia planu, kosztu, retencji i zgody opiekuna.
-2. Skopiuj **Internal Database URL** nowej bazy. Nie umieszczaj go w plikach repozytorium ani w czacie.
-3. W ustawieniach Render Environment usługi testowej dodaj `DATABASE_URL` jako sekret, `DB_POOL_MAX=5`, `APP_SECRET` (losowy, co najmniej 32 znaki) i wymagane zmienne początkowego administratora.
-4. Wdróż gałąź migracyjną na osobnej usłudze/stagingu; ustaw `healthCheckPath` na `/api/health` i sprawdź, czy odpowiedź zawiera `ok: true` oraz `database: "ok"`.
-5. Sprawdź logowanie, role, ankiety, wydarzenia, zapisy, punkty i opinie. Testy CI używają tymczasowego PostgreSQL, ale nie zastępują smoke testu na Render.
-6. Po utworzeniu konta administratora usuń `BOOTSTRAP_ADMIN_PASSWORD` z Environment. Nie uruchamiaj konta „Uczeń Testowy” na produkcji bez świadomej potrzeby.
-7. Przed użyciem szkolnym wykonaj próbny `pg_dump` i odtworzenie na oddzielnej bazie. Dopiero po akceptacji wyników można zaplanować osobne przełączenie produkcji.
+1. Umieść zawartość tego folderu w prywatnym repozytorium Git, do którego dostęp ma osoba odpowiedzialna za wdrożenie.
+2. Dopiero po świadomym sprawdzeniu kosztów skopiuj `render.yaml.example` do `render.yaml`, a następnie połącz repozytorium z Blueprintem w Render.
+3. Sprawdź wybrany plan i koszt trwałego dysku przed zatwierdzeniem. Plik bazy jest ustawiony na `/var/data/glos.sqlite`.
+4. Po uruchomieniu otwórz terminal usługi i wykonaj `npm run setup-admin` dokładnie raz. Wprowadź unikalny kod i silny PIN administratora.
+5. Sprawdź `https://adres-uslugi/api/health` — prawidłowa odpowiedź zawiera `ok: true`.
+6. Zaloguj się, uruchom `npm run seed-test-student`, jeśli chcesz utworzyć konto testowe „Uczeń Testowy” (3B), a następnie przeprowadź testy akceptacyjne przed przekazaniem adresu uczniom.
+7. Włącz kopie zapasowe bazy i ustal osobę, która będzie odpowiadać za utrzymanie serwera.
 
-**Nie wprowadzaj prawdziwych danych uczniów przed zatwierdzeniem wdrożenia przez szkołę.** Administrator szkoły i IOD (jeżeli został wyznaczony) powinni zatwierdzić sposób przetwarzania danych, okresy retencji, komunikaty o ograniczonym powiązaniu odpowiedzi, kopie zapasowe i procedurę odzyskiwania kont. Projekt do zatwierdzenia i inwentaryzację danych opisuje [`docs/DATA_RETENTION_AND_ANONYMITY.md`](docs/DATA_RETENTION_AND_ANONYMITY.md).
+**Nie wprowadzaj prawdziwych danych uczniów przed zatwierdzeniem wdrożenia przez szkołę.** Administrator szkoły powinien zaakceptować sposób przetwarzania danych, zasady anonimowości, retencję, kopie zapasowe i procedurę odzyskiwania kont. To ważne, bo platforma przechowuje konta użytkowników, aktywność i opinie.
 
 ## 4. Podłączenie do głównej strony szkoły
 
@@ -136,32 +128,19 @@ Jeśli szkoła chce adres w swojej domenie, np. `glos.domena-szkoly.pl`, adminis
 ## 5. Ustawienia i dane
 
 - `APP_SECRET` — długi, losowy sekret; w produkcji serwer odmawia startu bez prawidłowej wartości.
-- `DATABASE_URL` — wymagany w produkcji, najlepiej wewnętrzny adres PostgreSQL Render; nie zapisuj go w repozytorium.
-- `DB_POOL_MAX` — maksymalna liczba połączeń aplikacji (domyślnie 5).
-- `DATABASE_SSL` — ustaw `true` wyłącznie dla połączeń zewnętrznych wymagających TLS; połączenia wewnętrzne Render w tym samym regionie nie wymagają tej opcji.
-- `DB_PATH` — ścieżka do lokalnej bazy SQLite używanej tylko w development/testach.
+- `DB_PATH` — ścieżka do trwałego pliku bazy, domyślnie `./data/glos.sqlite` lokalnie.
 - `PORT` — port przekazany przez hosting.
 - odpowiedzi API mają nagłówek `Cache-Control: no-store`, a operacje zmieniające dane w produkcji muszą pochodzić z tej samej witryny.
 
 Baza zawiera dane osobowe kont i historię działań. Ogranicz dostęp do panelu hostingowego, twórz kopie zapasowe i nie przechowuj sekretów w repozytorium.
 
-## Co sprawdzono w gałęzi migracyjnej
+## Co już sprawdzono w wersji 1.3
 
-- test integracyjny na tymczasowym PostgreSQL 16 w GitHub Actions: schemat, rollback, logowanie, role, głosowanie tylko raz, równoczesne zapisy i punkty;
-- test bootstrapu administratora na PostgreSQL: pierwsze utworzenie konta i brak nadpisania istniejącego konta;
-- kontrola składni backendu i frontendu;
-- health check sprawdza dostępność bazy;
-- brak importu ze starej bazy SQLite oraz brak zmian w produkcyjnym Render.
+- składnia backendu, skryptu administratora i skryptu konta testowego;
+- nowe pola e-mail, tabela jednorazowych tokenów resetu i migracja istniejącej bazy;
+- walidacja przywracania PIN-u i kodu przez dopasowanie e-maila;
+- składnia skryptu strony;
+- schemat SQL uruchomiony na silniku SQLite w teście kontrolnym;
+- brak przykładowych kodów i PIN-ów w interfejsie.
 
-### Stan środowiska staging — 29.11.2026
-
-- Staging: Render web `free`, jedna instancja, auto-deploy wyłączony. Usługa Free usypia się po 15 minutach bez ruchu; nie jest odpowiednim planem do całodziennej dostępności dla szkoły.
-- Baza: PostgreSQL 16, status `available`, plan `0.1c-256mb`, dysk 1 GB, prywatna pusta allowlista IP. Nie otwieraj jej publicznie.
-- Najnowszy deploy stagingu: `dep-dc62pgd6e07s73ckgm40`, commit `fd4cc7bd1818e8a1926e12ac10adb2ccb121294e`, status `live` (29.11.2026, 13:47 UTC). Gałąź: `feat/postgres-backend-migration`; auto-deploy jest wyłączony.
-- Po starcie log potwierdził `db.init()` i rozpoczęcie nasłuchu na porcie 10000. `db.init()` wykonuje inicjalizację schematu oraz `SELECT 1`, więc wewnętrzna inicjalizacja połączenia z bazą zakończyła się przed startem serwera. Bezpośrednia odpowiedź JSON z `/api/health` nie została pobrana przez narzędzie audytowe; nie należy twierdzić, że ręczny GET został wykonany.
-- Próba zewnętrznego połączenia kontrolnego do PostgreSQL została odrzucona, ponieważ allowlista IP jest pusta. To prawidłowe ustawienie ochronne; nie należy dodawać `0.0.0.0/0`.
-- Log startowy z 29.11 nadal pokazuje `[recovery.mail] configured: no`; linkowe odzyskiwanie PIN-u i hasła pozostaje wyłączone.
-- Dla aktualnego HEAD `fd4cc7b` GitHub Actions potwierdził: `npm test` — 20/20 testów, 0 błędów; `npm audit` — 0 wykrytych podatności; build produkcyjnego obrazu Docker — sukces; test bootstrapu administratora — 1/1. Test 110 logowań i 110 aktywacji jest wykonywany w 11 falach po 10 żądań z jednego IP, a nie jako 110 równoczesnych transakcji.
-- Manifest, ikony, service worker i automatyczny test PWA istnieją. Ręczna instalacja i testy na fizycznym iPhonie oraz Androidzie nadal nie zostały wykonane.
-
-Nie udostępniaj prawdziwych danych uczniów przed spełnieniem blokad z raportu odbiorowego oraz uzyskaniem decyzji szkoły/IOD.
+Nie wykonano jeszcze pełnego testu działającego serwera HTTP, bo w środowisku roboczym nie udało się pobrać zależności npm. Nie ma jeszcze publicznego wdrożenia ani skonfigurowanej domeny szkolnej. Te kroki wymagają dostępu do wybranego hostingu i zgody osoby odpowiedzialnej za stronę szkoły.

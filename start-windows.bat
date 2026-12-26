@@ -10,7 +10,7 @@ if errorlevel 1 (
 if not exist .env copy .env.example .env >nul
 if not exist node_modules (
   echo Instalowanie zaleznosci aplikacji...
-  call npm ci
+  call npm install
   if errorlevel 1 goto failed
 )
 echo.
