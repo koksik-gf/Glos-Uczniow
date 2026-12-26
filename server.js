@@ -102,8 +102,12 @@ async function sendRecoveryEmail(message) {
   throw new Error('RECOVERY_EMAIL_PROVIDER_NOT_CONFIGURED');
 }
 function classifyRecoveryEmailError(err) {
-  if (recoveryEmailProvider !== 'brevo') return classifySmtpError(err);
   const message = String(err && err.message || '');
+  if (recoveryEmailProvider !== 'brevo') {
+    // Preserve the established SMTP queue error code used by legacy monitoring/tests.
+    if (message === 'EMAIL_PROVIDER_RECIPIENT_NOT_ACCEPTED') return 'SMTP_RECIPIENT_NOT_ACCEPTED';
+    return classifySmtpError(err);
+  }
   if (/^BREVO_(NETWORK_ERROR|NOT_CONFIGURED|MAILER_NOT_CONFIGURED|MAIL_INVALID_MESSAGE|API_HTTP_\d{3})$/.test(message)) return message;
   if (message === 'EMAIL_PROVIDER_RECIPIENT_NOT_ACCEPTED') return message;
   return 'BREVO_ERROR';
