@@ -72,6 +72,15 @@ async function main() {
   if (!connection.host || !connection.user || !connection.password || !connection.database) {
     fail('DATABASE_URL nie zawiera kompletnych danych połączenia PostgreSQL.');
   }
+  const expectedDatabase = String(process.env.BACKUP_EXPECTED_DATABASE || '').trim();
+  if (!expectedDatabase || connection.database !== expectedDatabase) {
+    fail('Odmowa: BACKUP_EXPECTED_DATABASE musi dokładnie potwierdzać nazwę źródłowej bazy.');
+  }
+
+  const expectedHost = String(process.env.BACKUP_EXPECTED_HOST || '').trim().toLowerCase();
+  if (!expectedHost || connection.host.toLowerCase() !== expectedHost) {
+    fail('Odmowa: BACKUP_EXPECTED_HOST musi dokładnie potwierdzać host źródłowej bazy.');
+  }
   if (['localhost', '127.0.0.1', '::1'].includes(connection.host.toLowerCase())) {
     fail('Eksport wymaga zewnętrznego adresu bazy. Sprawdź, czy używasz External Database URL z Render.');
   }
