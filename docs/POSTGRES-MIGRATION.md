@@ -57,37 +57,37 @@ PR #31 wycofał zmiany #7 ze `staging`. Ten kod jest propozycją przywrócenia m
 
 Po zapisaniu wersji 2 w `glos_migrations` ponowny start aplikacji nie wykonuje DDL. Baza z wersją 1 wykonuje jednorazowo migrację kolejki do wersji 2; wymaga to uprawnień do DDL i może oczekiwać na blokadę. Pierwszy start bez markera wykonuje obie migracje w jednej transakcji. Błąd blokady lub zapytania wycofuje całą transakcję wraz z nowym markerem. Historyczne wpisy bez znanego adresu bazowego linku otrzymują znacznik `https://invalid.invalid`; worker nie wysyła niepoprawnego linku, a po wyczerpaniu prób potrzebna jest nowa prośba o reset.
 
-Wcześniejsze commity PR #33 (`463e2af` i `2c41bf0`) rozpoznają wyłącznie wersję 1 i po migracji do wersji 2 odmówią startu. Rollback kodu nie cofa schematu ani danych. Przed wdrożeniem sprawdź zgodność planowanego commita powrotnego z wersją schematu i przygotuj osobno procedurę odzyskania bazy; nie zmieniaj markera ręcznie.
+Rollback kodu nie cofa schematu ani danych. Nie uruchamiaj starszego commita na bazie z markerem v2 i nie zmieniaj markerów ręcznie. Obraz awaryjny musi pochodzić z dokładnie tego samego, niezależnie zweryfikowanego SHA aplikacji co wydanie; jedyna różnica to migrator w trybie „wymagaj v2, bez DDL”.
 
 Przed scaleniem wymagane są pełne CI, niezależne formalne review oraz odbiór na oddzielnej bazie testowej. Produkcja pozostaje NO-GO do czasu potwierdzenia kopii i odtworzenia produkcji, poczty, odbioru aplikacji i rollbacku.
 
 ### Powrót aplikacji po zatwierdzeniu v2 — PR #33
 
-Zmiana jest addytywna: migracja uzupełnia brakującą kolumnę `recovery_mail_queue.base_url` (adres bazowy linku, nie adres e-mail odbiorcy) oraz dopisuje marker 2. Starszy kod odrzuca wynik `max(version) = 2` przed otwarciem portu. Nie usuwaj kolumny ani markera.
+Migracja v2 jest addytywna: uzupełnia brakującą kolumnę `recovery_mail_queue.base_url` i dopisuje marker 2. Po zatwierdzeniu v2 nie cofaj schematu ani markerów. Stary kod aplikacji może odrzucić marker 2.
 
-**Zakres naprawy:** tylko awaria inicjalizacji po udanej migracji. [Łatka awaryjna](rollback-pr33-v2.patch) dla `2c41bf0` zastępuje migrator kontrolą obecności obu markerów i odczytu kolumny. Pozostały kod aplikacji jest taki sam jak w `cde67b0`. To nie naprawi uszkodzenia danych ani wspólnego błędu logiki.
+**Zakres obrazu awaryjnego:** tylko awaria inicjalizacji po udanej migracji. [Łatka awaryjna](rollback-pr33-v2.patch) jest nakładana na dokładnie ten sam SHA aplikacji co wydanie. Zmienia wyłącznie `db.js`: obraz wymaga markerów 1 i 2 oraz kolumny `base_url`, ale nie wykonuje DDL. Wszystkie poprawki logowania, odzyskiwania, kolejki i backupów pozostają z bieżącej rewizji PR #33. Nie naprawia to uszkodzenia danych ani wspólnego błędu logiki.
 
-Przed wdrożeniem przygotuj osobny artefakt z czystego źródła (z katalogu głównego PR #33, bez lokalnych sekretów):
+Przygotuj obraz z czystego źródła bieżącej, zweryfikowanej rewizji PR #33 (bez lokalnych sekretów):
 
 ```sh
 set -eu
 src=$(mktemp -d)
-git archive -o "$src/base.tar" 2c41bf081fda3d3d3ef0a014c01a178a6a4cca93
 mkdir "$src/app"
-tar -xf "$src/base.tar" -C "$src/app"
-git -C "$src/app" apply --check "$PWD/docs/rollback-pr33-v2.patch"
-git -C "$src/app" apply "$PWD/docs/rollback-pr33-v2.patch"
+git archive HEAD | tar -x -C "$src/app"
 cd "$src/app"
-echo '1b4e7548ace3ad7039d536d150851db3a862e250aaee5c3c4290ae030cd853f5  db.js' | sha256sum -c -
+git apply --check docs/rollback-pr33-v2.patch
+git apply docs/rollback-pr33-v2.patch
+grep -F "SELECT version FROM glos_migrations ORDER BY version" db.js
+grep -F "SELECT base_url FROM recovery_mail_queue LIMIT 0" db.js
 docker build -t glos:pr33-repair-v2 .
 ```
 
 1. Zweryfikuj obraz i zapisz jego niezmienny identyfikator oraz sposób uruchomienia na docelowej usłudze. Przećwicz zmianę obrazu i powrót na osobnym Render z syntetycznymi danymi. Bez dostępnego, sprawdzonego artefaktu wstrzymaj wdrożenie.
-2. W razie awarii wstrzymaj ruch i zadania w tle. Potwierdź usługę, bazę, schemat, kopię i wynik migracji: `SELECT version FROM glos_migrations ORDER BY version` musi zwrócić dokładnie 1, 2; `SELECT base_url FROM recovery_mail_queue LIMIT 0` ma się powieść. Przy innym wyniku zatrzymaj procedurę. Po wycofaniu transakcji do v1 użyj wyłącznie wersji sprawdzonej dla danego schematu v1.
-3. Uruchom zweryfikowany obraz awaryjny na tej samej bazie, bez rotacji administratora ani zmiany sekretów. Sprawdź logi, HTTP 200 i `database: ok` na `/api/health`, odczyt, kontrolowany zapis testowy i restart przed wznowieniem ruchu. Przy błędzie utrzymaj przerwę i eskaluj do administratora. Po poprawce wykonaj te same kontrole przed powrotem do zwykłej aplikacji.
+2. W razie awarii wstrzymaj ruch i zadania w tle. Potwierdź usługę, bazę i schemat: `SELECT version FROM glos_migrations ORDER BY version` musi zwrócić dokładnie 1, 2; `SELECT base_url FROM recovery_mail_queue LIMIT 0` ma się powieść. Przy innym wyniku zatrzymaj procedurę.
+3. Uruchom zweryfikowany obraz awaryjny na tej samej bazie, bez rotacji administratora ani zmiany sekretów. Sprawdź logi, HTTP 200 i `database: ok` na `/api/health`, odczyt, kontrolowany zapis testowy i restart przed wznowieniem ruchu. Przy błędzie utrzymaj przerwę i eskaluj do administratora.
 4. Przy podejrzeniu utraty danych zatrzymaj zapisy. [Odtwarzanie kopii](POSTGRES_BACKUP_RUNBOOK.md) wykonuj osobno do nowej chronionej bazy, bez automatycznego przełączenia.
 
-**Próba lokalna 26.12.2026 — PASS, PostgreSQL 16.16, Node 24.21, dane syntetyczne.** Start `463e2af` (v1), następnie `cde67b0` (v2). Oba stare serwery zakończyły start na v2 kodem 1. Wariant awaryjny odrzucił v1 i v3, a na v2 zaliczył `node --test tests/postgres.integration.test.js` (1/1, lokalna baza glos_test). Po restarcie wariantu i powrocie do `cde67b0`: health 200, markery 1 i 2, bez zmian liczebności (342 konta, 117 wpisów kolejki, 3 ankiety). To kontrola liczebności, nie porównanie wszystkich wartości. **Render: BLOCKED** — brak próby przełączenia na platformie. CI PR #33 buduje obraz testowo, bez publikacji.
+**Wcześniejsza próba lokalna 26.12.2026 — PASS na syntetycznych danych — nie jest odbiorem nowego obrazu awaryjnego.** Dotyczyła starego kodu i nie potwierdza zachowania obecnych zabezpieczeń sesji ani kolejki. Nowy workflow buduje fallback z tego samego SHA co kandydat wydania. **Render: BLOCKED** — nie wykonano próby przełączenia na platformie; odbiór staging i rzeczywisty test odtworzenia nadal są wymagane.
 
 <!-- /coderabbit-ai-generated:v1 -->
 

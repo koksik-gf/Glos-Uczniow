@@ -78,19 +78,23 @@ jobs:
           GLOS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/glos_migration_test
       - name: Zbuduj produkcyjny obraz Docker
         run: docker build --tag glos-uczniow:ci .
-      # Exercise the pinned fallback only while reviewing this migration.
-      - name: Pobierz bazę obrazu awaryjnego PR 33
+      # Build the emergency v2 fallback from the exact reviewed application SHA.
+      # Only db.js changes; all current auth and recovery fixes remain in the image.
+      - name: Pobierz dokładnie rewizję PR #33 dla obrazu awaryjnego
         if: github.event.pull_request.number == 33
         uses: actions/checkout@v7
         with:
-          ref: 2c41bf081fda3d3d3ef0a014c01a178a6a4cca93
+          ref: ${{ github.event.pull_request.head.sha }}
           path: repair-v2
           persist-credentials: false
-      - name: Sprawdź łatkę i zbuduj obraz awaryjny v2
+      - name: Sprawdź migrator v2 i zbuduj zgodny obraz awaryjny
         if: github.event.pull_request.number == 33
         working-directory: repair-v2
         run: |
-          git apply --check ../docs/rollback-pr33-v2.patch
-          git apply ../docs/rollback-pr33-v2.patch
-          echo '1b4e7548ace3ad7039d536d150851db3a862e250aaee5c3c4290ae030cd853f5  db.js' | sha256sum -c -
+          git apply --check docs/rollback-pr33-v2.patch
+          git apply docs/rollback-pr33-v2.patch
+          grep -Fq 'SELECT version FROM glos_migrations ORDER BY version' db.js
+          grep -Fq 'SELECT base_url FROM recovery_mail_queue LIMIT 0' db.js
+          test "$(git diff --name-only | wc -l)" -eq 1
+          test "$(git diff --name-only)" = 'db.js'
           docker build -t glos:pr33-repair-v2 .
